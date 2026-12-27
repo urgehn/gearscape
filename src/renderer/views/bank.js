@@ -11,8 +11,8 @@ import { formatNumber } from '../../shared/format.js';
 import { emptyState } from '../components/emptyState.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { connectPointer } from '../components/getConnected.js';
-import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
-import { marketQuestion } from '../components/market/question.js';
+import { MARKET_FIELDS, RECORD_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { lostPast, marketQuestion } from '../components/market/question.js';
 import { gearList } from '../components/portfolio/card.js';
 import { ACCOUNT_FIELDS, GEAR_ACTIONS, GEAR_INPUTS, closedGear } from '../components/portfolio/handlers.js';
 import { itemPage } from '../components/portfolio/itemPage.js';
@@ -70,7 +70,7 @@ function page(view, state) {
     .map((source) => staleChip({ label: labelOf(CONTAINER_LABELS, source.section), source: source.source, at: source.at }, state.now))
     .filter((chip) => chip !== '');
   return html`<div class="stack">
-      ${pageProblem(state)}${marketQuestion(view.noPrices, state)}${summary(view, state.now)}
+      ${pageProblem(state)}${marketQuestion(view.noPrices, state)}${view.ironman ? '' : lostPast(view.marketView, view)}${summary(view, state.now)}
       ${chips.length === 0 ? '' : html`<div class="chip-row">${chips}</div>`}
       ${notices(view, state.now)}${statusLine(view)}${recording(view, state)}
       ${worthALook(view)}
@@ -136,7 +136,7 @@ export default {
     return page(view, state);
   },
 
-  actions: { ...GEAR_ACTIONS, ...QUESTION_ACTIONS },
+  actions: { ...GEAR_ACTIONS, ...RECORD_ACTIONS },
   inputs: GEAR_INPUTS,
 
   // A smoke run writes a purchase down and takes it back (components/portfolio/smoke.js). An account whose bank is known is

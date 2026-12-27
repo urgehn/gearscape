@@ -3,6 +3,7 @@
 import { vi } from 'vitest';
 import { createTradingDesk } from '../../../src/main/trading/desk.js';
 import { addFill, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
+import { marketView } from '../../../src/shared/market/view.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { playsIn as playsAt } from '../../shared/market/playsIn.js';
 import { MINUTE, NOW, avg, inputs, series } from '../../shared/trading/data.js';
@@ -59,7 +60,9 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   const read = vi.fn(source?.read ?? (async (names) => Object.fromEntries(names.map((name) => [name, data[name] ?? null]))));
   const status = source?.status ?? (() => Object.keys(data).map((name) => ({ name, ttlMs: name === 'prices-1h' ? 3_600_000 : 300_000, stale: state.stale.has(name), error: null })));
   const datasets = { get: async (name, options) => (await read([name], options))[name], refresh: async () => {}, status };
-  const gate = openGate({ datasets, timeseries, market: file.periods.at(-1)?.market ?? 'unknown' });
+  // Of which markets a record can be said to be is a matter of the file.
+  const viewOver = () => ({ canSay: marketView(state.file, { name: null, listed: null, isFirstSight: false, isClockWrong: false }).canSay });
+  const gate = openGate({ datasets, timeseries, market: file.periods.at(-1)?.market ?? 'unknown', viewOver });
   // What the player or a look at the game says of where the character plays: the file and the gate go together.
   const play = (...markets) => {
     state.file = playsIn(...markets);

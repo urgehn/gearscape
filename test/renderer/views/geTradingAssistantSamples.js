@@ -28,9 +28,9 @@ async function answer(options, { other = {}, itemId = 1 } = {}) {
 const { picked, ...full } = await answer({ items: specs(6), ledger: longHistory() }, { other: { tradingIntroSeen: true } });
 const { picked: _none, ...first } = await answer({ items: specs(2) });
 
-// A main that played elsewhere before, and characters without prices: with their trades, on the page of an item, locked, and asked.
+// A main that played elsewhere before, and characters without prices: with their trades, of which some are from before GearScape knew where it plays, on the page of an item, locked, and asked.
 const { picked: _own, ...moved } = await answer({ items: specs(2), ledger: longHistory(), file: playsIn(['hardcore'], ['main', NOW - 60 * HOUR]) });
-const { picked: bare, ...hardcore } = await answer({ items: specs(2), ledger: longHistory(), file: playsIn(['hardcore']) });
+const { picked: bare, ...hardcore } = await answer({ items: specs(2), ledger: longHistory(), file: playsIn([null], ['hardcore', NOW - 60 * HOUR]) });
 const { picked: _shut, ...shut } = await answer({ items: specs(2), unlocked: false, file: playsIn(['hardcore']) });
 const { picked: _new, ...waiting } = await answer({ items: specs(2), file: playsIn([null]) });
 const asked = { ...waiting, noPrices: { ...waiting.noPrices, ask: 'now' } };

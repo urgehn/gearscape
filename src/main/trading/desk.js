@@ -11,7 +11,7 @@
 // of the cache of timeseries.
 
 import { IRON_MODES } from '../../shared/account.js';
-import { marketOfTrade, onlyMainTrades } from '../../shared/market/records.js';
+import { marketOfTrade, namesMarket, onlyMainTrades, wordsOf } from '../../shared/market/records.js';
 import { isCurrentPrices } from '../../shared/prices.js';
 import { readAlertSettings } from '../../shared/trading/alerts.js';
 import { describeTrade, judge, pickTrades, shortlist } from '../../shared/trading/best.js';
@@ -408,11 +408,12 @@ export function createTradingDesk({ gate, marketFile, store, settings, trades, i
   }
 
   // → as view(), or { accountId, open: [trade], finished: [trade], finishedCount, itemId, statistics, elsewhere: [trade],
-  //   elsewhereCount, noPrices }, each trade with its `market`, its `figures` (ledger.js) and `now` ({ sell, ageMs } | null).
+  //   elsewhereCount, noPrices, marketView }, each trade with its `market`, its `wordId`, its `figures` (ledger.js) and `now` ({ sell, ageMs } | null).
   // The newest first. itemId: only the finished trades of the main game in that item; everything else is always there. all: more than the last 50 finished. tradeId: a trade that is in the answer in any case, the one the page is about.
   // open, finished and statistics are of the trades of the main game. elsewhere: the others, the open ones first, without
   // figures, plan or tax. An account without prices has all its trades there, and null for the statistics; noPrices is then what
-  // the page is told of the market, else null. Rejects when the file cannot be read.
+  // the page is told of the market, else null, and marketView is that in any case. wordId: the id of the trade where the player named its
+  // market, by which that is taken back, else null. Rejects when the file cannot be read.
   const list = (accountId, { itemId = null, all = false, tradeId = null } = {}) =>
     gate.settled(accountId, (prices) => listBy(prices, accountId, { itemId, all, tradeId }));
 
@@ -426,17 +427,20 @@ export function createTradingDesk({ gate, marketFile, store, settings, trades, i
     const file = marketFile(accountId);
     const { ledger: own, aside } = hasPrices ? onlyMainTrades(file, ledger) : { ledger: { ...ledger, trades: [] }, aside: ledger.trades };
     const sellNow = hasPrices ? sellPrices(market) : () => null;
+    const [words, marketView] = [wordsOf(file), gate.viewOf(accountId)];
+    const withWord = (trade) => ({ ...trade, wordId: namesMarket(file, words.wordOf(trade)) ? trade.id : null });
     const [main, others] = [arranged(own.trades, asked), arranged(aside, { ...asked, itemId: null })];
     return {
       accountId,
-      open: main.open.map((trade) => shown(trade, sellNow)),
-      finished: main.finished.map((trade) => shown(trade, sellNow)),
+      open: main.open.map((trade) => withWord(shown(trade, sellNow))),
+      finished: main.finished.map((trade) => withWord(shown(trade, sellNow))),
       finishedCount: main.count,
       itemId: asked.itemId,
       statistics: hasPrices ? statistics(own, { now: now(), sellPriceOf: (id) => sellNow(id)?.sell ?? null }) : null,
-      elsewhere: [...others.open, ...others.finished].map((trade) => shownElsewhere(trade, marketOfTrade(file, trade))),
+      elsewhere: [...others.open, ...others.finished].map((trade) => withWord(shownElsewhere(trade, marketOfTrade(file, trade)))),
       elsewhereCount: others.open.length + others.count,
-      noPrices: hasPrices ? null : gate.viewOf(accountId),
+      noPrices: hasPrices ? null : marketView,
+      marketView,
     };
   }
 

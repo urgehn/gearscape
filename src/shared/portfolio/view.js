@@ -12,10 +12,10 @@
 //   use: of use.js, book: of book.js, trades: [trade] of My Trades, each null where its file could not be read. Of the records only
 //     those of the main game are in them,
 //   aside: the rows of all others, of asideRows() (aside.js): they are shown, and no figure is made of them,
-//   repeats: of repeatsOf() (repeats.js), twins: of twinsOf() (states.js), chosen: Set of the ids of the offers the player named a market for, be it
-//     of a part of them. All three are of the whole book, whatever the market of its records is, and count as empty where they are not given,
+//   repeats: of repeatsOf() (repeats.js), twins: of twinsOf() (states.js), chosen: Map(id of a purchase, a sale or an offer the player named a market
+//     for, be it of a part of it → id of the record the word was said of). All three are of the whole book, whatever the market of its records is, and count as empty where they are not given,
 //   noPrices: why the account gets no prices, the MarketView of its market, or null where it does. Then latest and past are null, every
-//     record is in `aside`, and the book holds the marks alone,
+//     record is in `aside`, and the book holds the marks alone. marketView: that MarketView, also where nothing is withheld,
 //   leftOut: what the plugin leaves out, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
 //   otherSave: whether what RuneLite shows now is another save than the own one of the account: false, or { why, canClaim, isKnown, name } as
 //     the judge has it (main/sync/judge.js), canClaim: whether the player may know better,
@@ -35,7 +35,7 @@
 //     otherSave, keptOut: as above }, null where the days of use could not be read,
 //   hasWorn: whether worn gear was ever read, items: { [family key]: an item, as below },
 //   totals: { value, paid, paidItems, worth, change, realized, worn, idle, missing, high }, look: [{ key, why }],
-//   noPrices: as above. With it there is neither a value nor a cost, and of the totals only `worn`,
+//   marketView, noPrices: as above. With the second there is neither a value nor a cost, and of the totals only `worn`,
 //   past: [{ key, itemId, name, image, realized, soldUnknown, isAside: whether none of its records counts }], month, needs: 'ready'|'renewing'|'waiting'|'failed'|'off', unread }
 // an item: { itemId: the id to record it by, value, high, use, mark: { keep, cost }|null, cost, bought, month, advice: { state, about, line } }
 //   use: of useOf(), with more reasons in `lacks`: see judgeable(). judgedFrom() of use.js tells from which day on one that lacks 'new' can be judged.
@@ -59,7 +59,9 @@
 //       stored, 'asked' where it counts and may be that one, else null,
 //     without: for one that may be there twice, what the figures were if it did not count: paid for what is there, or earned by selling. null where
 //       there is no such sum, and for all but the newest 20 of them.
-//     A row that is put aside counts in no figure, so nothing is asked of it: the last two are null.
+//     wordId: the id of the record the player named a market for, by which that is taken back, null where they did not. One of My Trades has none
+//       here, since it is said of the whole trade.
+//     A row that is put aside counts in no figure, so nothing is asked of it: `repeats` and `without` are null.
 //   chart: { itemId, lookback } }
 
 import { dayWords } from '../format.js';
@@ -110,7 +112,7 @@ export function needsByFamily(needed, places, keyOf) {
 // --- how sure Bank is of a record ----------------------------------------------------------------
 
 // What is known of the offers of the book beside what is stored of them. Whoever has none of it leaves it out.
-const doubtsOf = ({ repeats = new Map(), twins = new Map(), chosen = new Set() }) => ({ repeats, twins, chosen });
+const doubtsOf = ({ repeats = new Map(), twins = new Map(), chosen = new Map() }) => ({ repeats, twins, chosen });
 const NO_DOUBTS = doubtsOf({});
 
 const uncounted = (offer) => ({ ...offer, counted: 'no' });
@@ -158,7 +160,8 @@ function historyWith(given, { position, records, aside }) {
   const history = position?.history ?? historyOf(aside);
   const known = { offers: byId([...(given.book?.offers ?? []), ...aside.flatMap(({ offer }) => offer ?? [])]), rows: byId(offersOf(history)) };
   let sums = WITHOUT_ROWS;
-  return history.map((row) => {
+  return history.map((each) => {
+    const row = { ...each, wordId: doubts.chosen.get(each.id) ?? null };
     if (position === null || row.market !== 'main') return { ...judged(row, known, { ...NO_DOUBTS, chosen: doubts.chosen }), without: null };
     const told = judged(row, known, doubts);
     // What may be another record, or one that was left out, is asked about as that alone.
@@ -414,7 +417,7 @@ function isPastAside(rows, complete) {
 
 // → the PortfolioView, whose fields stand at the head of this file.
 export function portfolioView(given) {
-  const { accountId, access, today, settings, bank, use, states, unread, noPrices } = given;
+  const { accountId, access, today, settings, bank, use, states, unread, noPrices, marketView } = given;
   const found = sortOut(given);
   const families = familiesOf(given);
   const held = new Set(families.map(({ key }) => key));
@@ -427,6 +430,7 @@ export function portfolioView(given) {
     today,
     bank,
     noPrices,
+    marketView,
     ironman: access === 'ironman',
     premium: access === 'premium',
     settings,

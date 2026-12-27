@@ -16,7 +16,7 @@
 
 import { IRON_MODES } from '../../shared/account.js';
 import { marketNow } from '../../shared/market/file.js';
-import { marketsOf, onlyMarket, sayLeftOut, wordsOf } from '../../shared/market/records.js';
+import { marketsOf, namesMarket, onlyMarket, sayLeftOut, wordsOf } from '../../shared/market/records.js';
 import { worthTelling } from '../../shared/portfolio/alerts.js';
 import { asideRows } from '../../shared/portfolio/aside.js';
 import { BookError, addEntry, removeEntry, setCounted, setMark } from '../../shared/portfolio/book.js';
@@ -41,17 +41,12 @@ const ANY_MARKET = Object.freeze(['main', 'hardcore', 'unknown']);
 const seesMore = (access, than) => ACCESS.indexOf(access) > ACCESS.indexOf(than);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Whether the player named a market for an offer: a period of the file, or that nobody can tell. A word for a period that is gone is none.
-function isChosen(file, word) {
-  const period = word?.period;
-  return period === null || file.periods.some(({ id }) => id === period);
-}
-
 const byId = (offers) => new Map(offers.map((offer) => [offer.id, offer]));
 
-// The ids of the offers the player named a market for. offers: what joinCuts() made of those of the book. One that is made of several parts is among
-// them for a word about any of its parts: the market of a second one is often not known until the player names it, and by that the two become one.
-// A part without a row of its own is in the row of the part before it, unless nothing came in it. Then that row ends where the part begins.
+// The purchases, sales and offers the player named a market for. offers: what joinCuts() made of those of the book. One that is made of several parts
+// is among them for a word about any of its parts: the market of a second one is often not known until the player names it, and by that the two become
+// one. A part without a row of its own is in the row of the part before it, unless nothing came in it. Then that row ends where the part begins.
+// → Map(id of the row → id of the record the word was said of, by which it can be taken back)
 function chosenOf(file, book, offers, wordOf) {
   const [parts, rows, cuts] = [byId(book.offers), byId(offers), cutsOf(book.offers, file.cuts)];
   const rowOf = ({ id, at }) => {
@@ -59,7 +54,8 @@ function chosenOf(file, book, offers, wordOf) {
     const before = rowOf(parts.get(cuts.get(id)));
     return rows.get(before)?.closedAt === at ? id : before;
   };
-  return new Set(book.offers.filter((offer) => isChosen(file, wordOf(offer))).map(rowOf));
+  const isNamed = (record) => namesMarket(file, wordOf(record));
+  return new Map([...book.entries.filter(isNamed).map(({ id }) => [id, id]), ...book.offers.filter(isNamed).map((offer) => [rowOf(offer), offer.id])]);
 }
 
 // The records of an account by the market they are of. book, trades: as they are stored, null where they could not be read.
@@ -80,7 +76,7 @@ function sortByMarket(file, market, { book, trades }) {
     aside: { ...own.aside, trades: (trades ?? []).filter((trade) => !isOwn(trade)) },
     repeats: repeatsOf(offers, { leftOutAt: words.leftOutAt }),
     twins: twinsOf(offers),
-    chosen: book === null ? new Set() : chosenOf(file, book, offers, words.wordOf),
+    chosen: book === null ? new Map() : chosenOf(file, book, offers, words.wordOf),
   };
 }
 
@@ -166,10 +162,11 @@ export function createPortfolioDesk({
     const file = marketFile(accountId);
     const stored = { book, trades: recorded };
     const { aside, ...records } = sortByMarket(file, none === null ? 'main' : null, stored);
+    const marketView = gate.viewOf(accountId);
     const given = {
       accountId, access, today: dayOf(at), now: at, settings: readPortfolioSettings(settings.get()), bank: bankView, ...items, skilling,
       use, leftOut: leftOut(accountId), otherSave: saves.isOther(accountId), keptOut: saves.keptOut(accountId), ...records,
-      aside: asideRows(file, aside, { bankAt: readAt(bankView, 'bank'), book }), noPrices: none === null ? null : gate.viewOf(accountId), setups: premium ? setupsOf(accountId) : null,
+      aside: asideRows(file, aside, { bankAt: readAt(bankView, 'bank'), book }), noPrices: none === null ? null : marketView, marketView, setups: premium ? setupsOf(accountId) : null,
       past: premium ? past.held()?.prices ?? null : null, needs: premium ? needed.needs : null, unchecked: premium ? needed.unchecked : [],
       states: { month, needs: premium ? needed.state : 'off' }, unread,
     };

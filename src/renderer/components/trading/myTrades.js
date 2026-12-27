@@ -5,7 +5,7 @@ import { formatAge, formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
 import { emptyState } from '../emptyState.js';
 import { itemIcon } from '../itemIcon.js';
-import { elsewhereTrades } from './elsewhere.js';
+import { elsewhereTrades, sayWhere } from './elsewhere.js';
 import { button, exact, gp, percent, problem, signed, stat, toneOf } from './parts.js';
 
 const profitStat = (label, value, sub) => stat(label, signed(value), sub, toneOf(value));
@@ -41,38 +41,39 @@ function totals({ realized, completed, open, winRate, averageProfit, spentAll, t
   ]}</div>`;
 }
 
-const nameCell = (trade) => html`<td><span class="getrade-item">${itemIcon({ name: trade.name, image: trade.icon })}<span class="getrade-name">${trade.name}</span></span></td>`;
+// said: what the player can say of where the trade was.
+const nameCell = (trade, said = '') => html`<td><span class="getrade-item">${itemIcon({ name: trade.name, image: trade.icon })}<span class="getrade-name">${trade.name}</span></span> ${said}</td>`;
 const openButton = (trade, label) => button('trade-open', label, { id: `trade-open-${trade.id}`, small: true, data: { trade: trade.id }, about: trade.name });
 
-function openRow(trade) {
+function openRow(trade, said) {
   const { held, breakEven, unrealized, bought } = trade.figures;
   const paper = unrealized === null ? 'Unknown' : signed(unrealized);
-  return html`<tr>${nameCell(trade)}<td class="num">${formatNumber(held)}</td><td class="num">${breakEven === null ? '' : gp(breakEven)}</td><td class="num">${trade.now === null ? 'Unknown' : gp(trade.now.sell)}</td><td class="num${unrealized === null ? '' : toneOf(unrealized)}">${held === 0 ? '' : paper}</td><td>${openButton(trade, bought === 0 ? 'Write down a buy' : 'Go on')}</td></tr>`;
+  return html`<tr>${nameCell(trade, said)}<td class="num">${formatNumber(held)}</td><td class="num">${breakEven === null ? '' : gp(breakEven)}</td><td class="num">${trade.now === null ? 'Unknown' : gp(trade.now.sell)}</td><td class="num${unrealized === null ? '' : toneOf(unrealized)}">${held === 0 ? '' : paper}</td><td>${openButton(trade, bought === 0 ? 'Write down a buy' : 'Go on')}</td></tr>`;
 }
 
 const table = (head, rows) => html`<div class="getrade-table" data-sideways><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 
-const openTrades = (open) => (open.length === 0 ? '' : html`<h2 class="section-title getrade-heading">Open trades</h2>${table(
+const openTrades = ({ open, marketView }, state) => (open.length === 0 ? '' : html`<h2 class="section-title getrade-heading">Open trades</h2>${table(
   html`<th>Item</th><th class="num">You hold</th><th class="num">Break-even price</th><th class="num">Sells for now</th><th class="num" title="What you hold, sold at the price of now, after tax">On paper</th><th></th>`,
-  open.map(openRow),
+  open.map((trade) => openRow(trade, sayWhere(trade, marketView, state))),
 )}`);
 
 // rest: whether the rest of the history begins here, after "Show all".
-function finishedRow(trade, now, rest) {
+function finishedRow(trade, said, now, rest) {
   const { bought, sold, kept, realized, roi } = trade.figures;
   const row = rest ? html`<tr id="trades-rest" tabindex="-1">` : html`<tr>`;
-  if (trade.status === 'cancelled') return html`${row}${nameCell(trade)}<td>${formatAge(trade.closedAt, now)}</td><td class="num" colspan="3">Cancelled, nothing bought</td><td>${openButton(trade, 'Look')}</td></tr>`;
-  return html`${row}${nameCell(trade)}<td>${formatAge(trade.closedAt, now)}</td><td class="num">${formatNumber(bought)} / ${formatNumber(sold)}${kept > 0 ? ` (kept ${formatNumber(kept)})` : ''}</td><td class="num${toneOf(realized)}">${signed(realized)}</td><td class="num">${roi === null ? '' : percent(roi)}</td><td>${openButton(trade, 'Look')}</td></tr>`;
+  if (trade.status === 'cancelled') return html`${row}${nameCell(trade, said)}<td>${formatAge(trade.closedAt, now)}</td><td class="num" colspan="3">Cancelled, nothing bought</td><td>${openButton(trade, 'Look')}</td></tr>`;
+  return html`${row}${nameCell(trade, said)}<td>${formatAge(trade.closedAt, now)}</td><td class="num">${formatNumber(bought)} / ${formatNumber(sold)}${kept > 0 ? ` (kept ${formatNumber(kept)})` : ''}</td><td class="num${toneOf(realized)}">${signed(realized)}</td><td class="num">${roi === null ? '' : percent(roi)}</td><td>${openButton(trade, 'Look')}</td></tr>`;
 }
 
-function finishedTrades({ finished, finishedCount, itemId, statistics }, { now, tradesFrom }) {
+function finishedTrades({ finished, finishedCount, itemId, statistics, marketView }, state) {
   if (finishedCount === 0 && itemId === null) return '';
   const options = statistics.items.toSorted((a, b) => a.name.localeCompare(b.name)).map((item) => html`<option value="${item.itemId}"${item.itemId === itemId ? html` selected` : ''}>${item.name}</option>`);
   const choice = html`<label class="getrade-choice">Item <select class="input-full input-inline" id="trades-item" data-input="trades-item"><option value="">All items</option>${options}</select></label>`;
   const more = finishedCount > finished.length ? html`<div class="getrade-more">Showing the last ${formatNumber(finished.length)} of ${formatNumber(finishedCount)}. ${button('trades-all', 'Show all', { small: true })}</div>` : '';
   const rows = finishedCount === 0
     ? html`<p class="getrade-hint">None finished in this item yet.</p>`
-    : table(html`<th>Item</th><th>Finished</th><th class="num">Bought / sold</th><th class="num">Profit</th><th class="num">Return</th><th></th>`, finished.map((trade, i) => finishedRow(trade, now, i === tradesFrom)));
+    : table(html`<th>Item</th><th>Finished</th><th class="num">Bought / sold</th><th class="num">Profit</th><th class="num">Return</th><th></th>`, finished.map((trade, i) => finishedRow(trade, sayWhere(trade, marketView, state), state.now, i === state.tradesFrom)));
   return html`<div class="getrade-best-top"><h2 class="section-title getrade-heading">History</h2>${choice}</div>${rows}${more}`;
 }
 
@@ -84,7 +85,7 @@ function byItem(items) {
   return html`<h2 class="section-title getrade-heading">Item by item</h2>${table(html`<th>Item</th><th class="num">Trades</th><th class="num">With a profit</th><th class="num">Bought / sold</th><th class="num">Profit</th>`, items.slice(0, ITEMS_SHOWN).map(itemRow))}${more}`;
 }
 
-// trades: what geTrading.trades() answered. state: { now, anyItem?, anyFound?, tradeProblem?, tradesFrom?, elsewhereFrom? }.
+// trades: what geTrading.trades() answered. state: { now, accountId, anyItem?, anyFound?, tradeProblem?, tradesFrom?, elsewhereFrom? }.
 export function myTrades(trades, state) {
   if (!Array.isArray(trades?.open)) return emptyState('Your trades could not be read', 'The file with your trades is there but could not be opened just now. Nothing is lost. GearScape tries again by itself.');
   const outside = elsewhereTrades(trades, state);
@@ -92,5 +93,5 @@ export function myTrades(trades, state) {
   const none = trades.open.length === 0 && trades.finishedCount === 0 && trades.itemId === null;
   const isAll = trades.elsewhere.length === 0;
   if (none) return html`${problem(state.tradeProblem)}${emptyState(isAll ? 'No trades yet' : 'No trades in the main game yet', 'Start one from the best trade, or look up an item below. What you write down stays on this computer.')}${anyItem(state)}${outside}`;
-  return html`${problem(state.tradeProblem)}${totals(trades.statistics, isAll)}${openTrades(trades.open)}${anyItem(state)}${finishedTrades(trades, state)}${byItem(trades.statistics.items)}${outside}<p class="getrade-estimates">Only what you wrote down is counted here. Market prices are used for "On paper" and "Sells for now" alone.</p>`;
+  return html`${problem(state.tradeProblem)}${totals(trades.statistics, isAll)}${openTrades(trades, state)}${anyItem(state)}${finishedTrades(trades, state)}${byItem(trades.statistics.items)}${outside}<p class="getrade-estimates">Only what you wrote down is counted here. Market prices are used for "On paper" and "Sells for now" alone.</p>`;
 }

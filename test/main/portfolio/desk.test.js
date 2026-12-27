@@ -974,6 +974,32 @@ describe('the offers of the book with how sure Bank is of each', () => {
     }
   });
 
+  // The word lies under the id of the part it was said of, and is taken back by that one.
+  it('says of each row under which record the word about its market lies', async () => {
+    const [cutAt, again] = [SEEN + MINUTE, SEEN + 3 * MINUTE];
+    const part = (id, since, over) => whipSeen(id, since, { total: 3, state: 'running', begun: false, ...over });
+    const parts = [part('first', SEEN, { begun: true, closedAt: cutAt }), part('mid', cutAt, { done: 2, spent: 4 * M, closedAt: again }), part('last', again, { done: 3, spent: 6 * M, state: 'finished' })];
+    const { desk, state } = full({ trades: [], book: { ...bookOf(['buy', WHIP, 1, 3 * M, ago(9)]), offers: parts } });
+    const wordsIn = async () => Object.fromEntries((await desk.item(ID, 'abyssal whip')).history.map(({ id, wordId }) => [id, wordId]));
+    const about = (at_) => ({ side: 'buy', itemId: WHIP, price: 2 * M, total: 3, at: at_ });
+    state.file = { ...state.file, cuts: [['mid', 'first'], ['last', 'mid']] };
+    expect(await wordsIn()).toEqual({ first: null, e1: null });
+    state.file = { ...state.file, records: { mid: { period: 'p1', about: about(cutAt) }, e1: { period: 'p1', about: { side: 'buy', itemId: WHIP, price: 3 * M, total: 1, at: null } } } };
+    expect(await wordsIn()).toEqual({ first: 'mid', e1: 'e1' });
+    // Of a period that is gone nothing is said, and that a record was left out is no word about its market.
+    state.file = { ...state.file, records: { mid: { period: 'gone', about: about(cutAt) }, first: { leftOut: NOW, about: about(SEEN) } } };
+    expect(await wordsIn()).toEqual({ first: null, e1: null });
+  });
+
+  it('has where the character plays beside the figures, also where nothing is withheld', async () => {
+    const { desk, play } = full({ trades: [] });
+    expect(await desk.view(ID)).toMatchObject({ noPrices: null, marketView: { market: 'main' } });
+    play(['hardcore']);
+    const answer = await desk.view(ID);
+    expect(answer.marketView).toMatchObject({ market: 'hardcore' });
+    expect(answer.noPrices).toBe(answer.marketView);
+  });
+
   it('are not the player\'s for what they said of a part in another market', async () => {
     const cutAt = SEEN + MINUTE;
     const marksWith = async (rest) => {

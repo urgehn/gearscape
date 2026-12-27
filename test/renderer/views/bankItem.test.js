@@ -13,7 +13,7 @@ import { playsIn } from '../../shared/market/playsIn.js';
 import { bookOf, offerOf, prices, tradeOf } from '../../shared/portfolio/data.js';
 import { DAY, MINUTE, NOW, count } from './samples.js';
 import {
-  ARROW, BOOK, CLAWS, GLOVES, LEAGUE, M, OLD_BANK, PORTFOLIO_SAMPLES, RAPIER, RING, TODAY, TWO_NAMES, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf, withAside,
+  ARROW, BOOK, CLAWS, GLOVES, LEAGUE, M, OLD_BANK, PORTFOLIO_SAMPLES, RAPIER, RING, TODAY, TWO_NAMES, WEBWEAVER, WHIP, ago, gearPage, noPricesOf, seriesOf, useOf, withAside,
   withUnknown, withoutPrices,
 } from './portfolioSamples.js';
 
@@ -347,7 +347,7 @@ describe('what GearScape saw and is not sure of', () => {
   const running = (over) => [whipSeen('a', SEEN, { total: 3, state: 'running', ...over })];
   // The records with what the desk works out over the whole book. leftOut: when the player left the offer 'a' out.
   const inBook = (offers, { leftOut = null, entries = [] } = {}) => ({
-    book: { ...bookOf(...entries), offers }, repeats: repeatsOf(offers, { leftOutAt: ({ id }) => (id === 'a' ? leftOut : null) }), twins: twinsOf(offers), chosen: new Set(),
+    book: { ...bookOf(...entries), offers }, repeats: repeatsOf(offers, { leftOutAt: ({ id }) => (id === 'a' ? leftOut : null) }), twins: twinsOf(offers), chosen: new Map(),
   });
   // Each record as the page draws it: whether it is dimmed, what is said of it, whether that is a question, and its buttons with what they say of it.
   const drawn = (markup) => [...markup.matchAll(/<li class="gear-record([^"]*)">([\s\S]*?)<\/li>/g)].map(([, dimmed, row]) => {
@@ -379,7 +379,8 @@ describe('what GearScape saw and is not sure of', () => {
 
   it('says of one it left out by itself why, dimmed, with the way back', () => {
     const [left, again] = twice();
-    expect(newest(inBook([{ ...left, counted: 'no' }, again], { leftOut: SEEN + MINUTE }))).toEqual({
+    // The player left the first one out while it stood in its slot.
+    expect(newest(inBook([{ ...left, counted: 'no' }, again], { leftOut: SEEN + MINUTE - 1 }))).toEqual({
       isAside: true, isQuestion: false, note: 'Left out because it looks like one you left out before. It may be a new one.', buttons: [['Count separately', 'yes']],
     });
   });
@@ -462,7 +463,7 @@ describe('what GearScape saw and is not sure of', () => {
     const later = inBook([whipSeen('a', SEEN - 30 * DAY, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })], { leftOut: SEEN - 29 * DAY });
     for (const over of [inBook(twice()), later]) {
       expect(newest(over).isQuestion).toBe(true);
-      expect(newest({ ...over, chosen: new Set(['b']) })).toEqual({ isAside: false, isQuestion: false, note: null, buttons: [LEAVE_OUT] });
+      expect(newest({ ...over, chosen: new Map([['b', 'b']]) })).toEqual({ isAside: false, isQuestion: false, note: null, buttons: [LEAVE_OUT] });
     }
   });
 
@@ -728,6 +729,54 @@ describe('records of another market', () => {
     const asked = (over) => plain(records(render('abyssal whip', { ...near, ...over })).find((row) => row.includes('Grand Exchange')));
     expect(asked()).toContain('Is this the one in My Trades?');
     expect(asked(withAside(whips([900_000, ago(70)])))).toContain('Is this the one in My Trades?');
+  });
+
+  describe('and the word of the player', () => {
+    // It came from Hardcore Worlds, so a record can be of either.
+    const MOVED = noPricesOf('main', { basis: 'player', canSay: ['hardcore', 'main'] });
+    const buttons = (markup) => [...markup.matchAll(/<button [^>]*data-action="market-record"[^>]*>([^<]*)</g)]
+      .map(([tag, label]) => [label, tag.match(/data-record="([^"]*)"/)[1], tag.match(/data-market="([^"]*)"/)[1], tag.match(/data-account="([^"]*)"/)?.[1]]);
+    const unknown = (over) => render('abyssal whip', { ...withUnknown(whips([900_000, ago(70)]), { marketView: MOVED }), book: bookOf(), ...over });
+    const account = gearPage('abyssal whip').accountId;
+
+    it('can be given of one whose market nobody knows', () => {
+      const [row] = records(unknown());
+      expect(plain(row)).toBe(`${shortDay(ago(70), TODAY)} Bought 1 for 900K You added it Main game Hardcore Worlds Remove`);
+      expect(buttons(row)).toEqual([['Main game', 'e1', 'main', account], ['Hardcore Worlds', 'e1', 'hardcore', account]]);
+      expect(row).toContain('id="market-row-e1" tabindex="-1"');
+      // The same two stand at many rows, so each says for a screen reader which record it is about.
+      expect(row).toContain(`aria-label="Main game, the purchase of ${shortDay(ago(70), TODAY)}"`);
+    });
+
+    it('is asked of none that a character of one market has', () => {
+      expect(buttons(unknown({ marketView: noPricesOf('main') }))).toEqual([]);
+      expect(buttons(render('abyssal whip', { marketView: MOVED }))).toEqual([]);
+      expect(buttons(render('abyssal whip', { ...withAside(whips([900_000, ago(70)])), marketView: MOVED }))).toEqual([]);
+    });
+
+    it('is said where it was given, and taken back under the record it was given of', () => {
+      const [counted] = records(render('abyssal whip', { book: whips([900_000, ago(70)]).book, marketView: MOVED, chosen: new Map([['e1', 'e1']]) }));
+      expect(plain(counted)).toBe(`${shortDay(ago(70), TODAY)} Bought 1 for 900K You added it You said so Take it back Remove`);
+      expect(buttons(counted)).toEqual([['Take it back', 'e1', '', account]]);
+      // An offer that a change of market cut in two is one row, and the word can lie at its second part.
+      const [aside] = records(render('abyssal whip', { ...withAside(whips([900_000, ago(70)])), book: bookOf(), marketView: MOVED, chosen: new Map([['e1', 'rest']]) }));
+      expect(buttons(aside)).toEqual([['Take it back', 'rest', '', account]]);
+      expect(aside).toContain('id="market-row-rest"');
+    });
+
+    // What is said of a trade is said of all that was bought and sold in it.
+    it('is given in My Trades for what was written down there', () => {
+      const trades = { book: bookOf(), trades: [tradeOf(WHIP, 1, 900_000, ago(70))] };
+      const [row] = records(render('abyssal whip', { ...withUnknown(trades, { marketView: MOVED }), book: bookOf(), trades: [] }));
+      expect(plain(row)).toBe(`${shortDay(ago(70), TODAY)} Bought 1 for 900K My Trades You can say where this was in My Trades.`);
+      expect(buttons(row)).toEqual([]);
+      const [other] = records(render('abyssal whip', { ...withUnknown(trades, { marketView: noPricesOf('main') }), book: bookOf(), trades: [] }));
+      expect(plain(other)).not.toContain('You can say');
+    });
+
+    it('is sent by the actions of the view', () => {
+      expect(Object.keys(bank.actions)).toContain('market-record');
+    });
   });
 
   it('are not there for a main that has none', () => {

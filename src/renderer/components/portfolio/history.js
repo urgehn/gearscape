@@ -3,7 +3,8 @@
 import { dayWords, formatGp, formatNumber } from '../../../shared/format.js';
 import { parseAmount } from '../../../shared/trading/amount.js';
 import { html } from '../../html.js';
-import { MARKET_NAMES } from '../market/words.js';
+import { recordMarket } from '../market/question.js';
+import { IN_MY_TRADES, MARKET_NAMES } from '../market/words.js';
 import { button } from '../trading/parts.js';
 import { canReadBook, isWithoutPrices } from './list.js';
 import { readDay } from './typedDay.js';
@@ -70,17 +71,26 @@ function sharing(row, history, isAsked) {
   return { text: short, buttons: row.kind === 'offer' ? [['Leave out', 'no']] : [] };
 }
 
+// The market of a record by the word of the player: the buttons that say it of one whose market nobody knows, or that take back what was said. It is
+// taken back under the record it was said of, which can be a part of an offer that was cut in two. A trade is of one market with all that was bought
+// and sold in it, so that is said where the trade stands.
+// view: the MarketView of the account. → markup, '' where there is nothing to say.
+function marketOf({ id, wordId, kind, market }, { marketView, accountId }, about) {
+  if (kind === 'trade') return market === 'unknown' && marketView?.canSay?.length > 0 ? html`<div class="gear-record-note">${IN_MY_TRADES}</div>` : '';
+  return recordMarket(marketView, { id: wordId ?? id, market, isSaid: wordId !== null, about, accountId });
+}
+
 // row: of the history, with isApart: whether it counts in no sum because of its market. history: the rows that count. isAsked: as for sharing().
-// marketName: null where it goes without saying.
-function recordRow(row, history, { today, isAsked, isDimmed, marketName }) {
+// marketName: null where it goes without saying. view: the PortfolioView.
+function recordRow(row, history, { view, isAsked, isDimmed, marketName }) {
   const { kind, id, side, quantity, price, total, day, counted, same, repeats } = row;
   const [verb, thing] = SIDES[side];
-  const when = day === null ? 'No date' : shortDay(day, today);
+  const when = day === null ? 'No date' : shortDay(day, view.today);
   const about = `the ${thing} of ${day === null ? 'an unknown day' : when}`;
   const all = quantity > 1 ? html` <span class="gear-record-all">${gpText(total)} in all</span>` : '';
   const { text, isQuestion = false, buttons } = kind === 'trade' ? { text: null, buttons: [] } : sharing(row, history, isAsked);
   const isAside = isDimmed || counted === 'no' || repeats === 'out' || (same !== null && row.counts === 0 && !isQuestion);
-  return html`<li class="gear-record${isAside ? ' is-aside' : ''}"><span class="gear-record-day">${when}</span> <div class="gear-record-body"><div>${verb} ${formatNumber(quantity)} for ${gpText(price)}${quantity > 1 ? ' each' : ''}${all}</div> <div class="gear-record-from">${SOURCES[kind]}${marketName === null ? '' : `, ${marketName}`}</div>${text === null ? '' : html` <div class="gear-record-note${isQuestion ? ' is-question' : ''}">${text}</div>`}</div> <div class="gear-record-buttons">${[
+  return html`<li class="gear-record${isAside ? ' is-aside' : ''}"><span class="gear-record-day">${when}</span> <div class="gear-record-body"><div>${verb} ${formatNumber(quantity)} for ${gpText(price)}${quantity > 1 ? ' each' : ''}${all}</div> <div class="gear-record-from">${SOURCES[kind]}${marketName === null ? '' : `, ${marketName}`}</div>${text === null ? '' : html` <div class="gear-record-note${isQuestion ? ' is-question' : ''}">${text}</div>`} ${marketOf(row, view, about)}</div> <div class="gear-record-buttons">${[
     ...buttons.map(([label, as]) => button('gear-count', label, { id: `gear-count-${id}-${as}`, small: true, data: { id, counted: as }, about })),
     kind === 'typed' ? button('gear-remove', 'Remove', { id: `gear-remove-${id}`, small: true, data: { id }, about }) : '',
   ]}</div></li>`;
@@ -183,7 +193,7 @@ export function recordsCard(view, item, state) {
   const counting = history.filter(({ isApart }) => !isApart);
   const twins = history.filter(isTwin).length;
   const rowOf = (row) => recordRow(row, counting, {
-    today: view.today, isAsked: twins <= TWINS_ASKED, isDimmed: hasPrices && row.isApart, marketName: row.market !== own && Object.hasOwn(MARKET_NAMES, row.market) ? MARKET_NAMES[row.market] : null,
+    view, isAsked: twins <= TWINS_ASKED, isDimmed: hasPrices && row.isApart, marketName: row.market !== own && Object.hasOwn(MARKET_NAMES, row.market) ? MARKET_NAMES[row.market] : null,
   });
   // Without a price while there are prices, and never bought or sold, it is most likely not traded, and a record needs an item
   // that is.

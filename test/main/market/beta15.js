@@ -15,7 +15,7 @@ import { avg, inputs, series } from '../../shared/trading/data.js';
 
 // The fields that came with the second market and the one judge of whose save RuneLite shows. A page of the main game may have
 // them, and nothing else that is new.
-export const NEW_FIELDS = Object.freeze(['noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut', 'without', 'repeats']);
+export const NEW_FIELDS = Object.freeze(['noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut', 'without', 'repeats', 'marketView', 'wordId']);
 
 export const NOW = portfolio.NOW;
 const DAY_MS = 24 * 60 * 60 * 1000;

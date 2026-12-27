@@ -7,7 +7,7 @@ import { netSell } from '../../../shared/ge.js';
 import { parseAmount } from '../../../shared/trading/amount.js';
 import { html } from '../../html.js';
 import { itemIcon } from '../itemIcon.js';
-import { amountsOf, whyNoProfit } from './elsewhere.js';
+import { amountsOf, sayWhere, whyNoProfit } from './elsewhere.js';
 import { button, exact, field, gp, percent, problem, stat, toneOf } from './parts.js';
 
 const STEPS = ['Buy', 'Sell', 'Result'];
@@ -169,8 +169,8 @@ function foot(trade, state) {
   return html`<div class="getrade-buttons">${main}${isOpen(trade) && bought === 0 ? '' : button('trade-delete-ask', 'Delete')}</div>`;
 }
 
-// trade: as geTrading.trades() gives one, with its figures and the price of now.
-export function tradePage(trade, state) {
+// trade: as geTrading.trades() gives one, with its figures and the price of now. marketView: of the same answer.
+export function tradePage(trade, state, marketView) {
   const step = stepOf(trade);
   const { held, bought } = amountsOf(trade);
   let body = step === 3 ? result(trade) : '';
@@ -180,5 +180,5 @@ export function tradePage(trade, state) {
   let other = '';
   if (step === 1 && bought > 0) other = html`<section class="card"><h3 class="card-title">Sold some already?</h3>${marketNote(trade)}${form(trade, 'sell', state, false)}</section>`;
   if (step === 2) other = html`<section class="card"><h3 class="card-title">Bought more?</h3>${form(trade, 'buy', state, false)}</section>`;
-  return html`<section class="card getrade-trade"><div class="getrade-best-item">${itemIcon({ name: trade.name, image: trade.icon })}<h2 class="getrade-best-name" id="getrade-page" tabindex="-1">${trade.name}</h2></div>${whyNoProfit(trade)}${track(step)}${problem(state.tradeProblem)}${body}${step < 3 ? heldFigures(trade) : ''}${foot(trade, state)}</section>${other}${records(trade)}`;
+  return html`<section class="card getrade-trade"><div class="getrade-best-item">${itemIcon({ name: trade.name, image: trade.icon })}<h2 class="getrade-best-name" id="getrade-page" tabindex="-1">${trade.name}</h2></div>${whyNoProfit(trade)}${sayWhere(trade, marketView, state)}${track(step)}${problem(state.tradeProblem)}${body}${step < 3 ? heldFigures(trade) : ''}${foot(trade, state)}</section>${other}${records(trade)}`;
 }

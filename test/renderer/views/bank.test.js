@@ -3,7 +3,7 @@ import { toString } from '../../../src/renderer/html.js';
 import { filterSlots } from '../../../src/renderer/components/portfolio/list.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bankView, bankViewWithoutPrices, count, fakeContext, family, slots } from './samples.js';
-import { noPricesOf, portfolioOf } from './portfolioSamples.js';
+import { gearPage, gearView, noPricesOf, portfolioOf } from './portfolioSamples.js';
 
 const DASH = '\u2014';
 const WORN_NOTICE = 'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
@@ -336,6 +336,28 @@ describe('render when something is unknown', () => {
   it('asks nothing of a character whose bank was never read', () => {
     const none = bankView({ gp: null, totalValue: null, complete: false, sources: [], slots: slots() });
     expect(watched(none, {}, { noPrices: noPricesOf('unknown', { ask: 'now' }) })).not.toContain('market-box');
+  });
+
+  // The file that said where it played was damaged, and older records count nowhere until the player says where they were.
+  it('says once on the list that what is older was lost, with the one click that puts it right', () => {
+    const lost = (over, { market = 'main', page = gearView, ...rest } = {}) => {
+      const view = noPricesOf(market, { wasLost: true, canSay: ['main'], ...over });
+      return bank.render(page({ marketView: view, ...rest }), { now: NOW, accountId: 'hash:next' });
+    };
+    const LOST = 'GearScape lost what it knew about where Test Main played. Older trades are listed but not counted.';
+    const list = toString(lost());
+    expect(count(list, LOST)).toBe(1);
+    const [button] = list.match(/<button [^>]*id="market-lost"[^>]*>[^<]*</);
+    expect(button).toContain('>It was always the main game<');
+    expect(button).toContain('data-market="main" data-when="always"');
+    // It is about the account the page was drawn from, whichever is open by now.
+    expect(button).toContain(`data-account="${gearView().accountId}"`);
+
+    expect(toString(lost({ wasLost: false }))).not.toContain('market-lost');
+    // Nothing of an ironman is counted, so nothing of theirs is missing.
+    expect(toString(lost({}, { access: 'ironman' }))).not.toContain(LOST);
+    const item = gearPage('abyssal whip', { marketView: noPricesOf('main', { wasLost: true }) });
+    expect(toString(bank.render(item, { now: NOW, gear: 'abyssal whip' }))).not.toContain(LOST);
   });
 
   it('says that the word of the player could not be taken, also where nothing is known', () => {

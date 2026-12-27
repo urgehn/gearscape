@@ -59,8 +59,9 @@ export const FOLLOWS_TEXT = 'Prices follow your new answer. What you paid and yo
 export const TAKE_BACK = 'Take it back';
 export const lostText = (name) => `GearScape lost what it knew about where ${nameOf(name)} played. Older trades are listed but not counted.`;
 
-// Beside a record the player spoke of.
+// Beside a record the player spoke of, and beside one that is spoken of where its trade stands.
 export const SAID_SO = 'You said so';
+export const IN_MY_TRADES = 'You can say where this was in My Trades.';
 
 // --- what came of an answer -----------------------------------------------------------------------
 

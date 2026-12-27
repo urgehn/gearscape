@@ -16,7 +16,7 @@ import { RISK_TOLERANCES, TRADING_DEFAULTS, readTradingPrefs } from '../../share
 import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
-import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { MARKET_FIELDS, RECORD_ACTIONS, closedMarket } from '../components/market/handlers.js';
 import { marketQuestion } from '../components/market/question.js';
 import { priceChart } from '../components/priceChart.js';
 import { alertSettings } from '../components/trading/alertSettings.js';
@@ -280,7 +280,7 @@ const showsIntro = (data, state) => data.introSeen === false || state.introOpen 
 function body(data, state) {
   if (data.picked !== undefined) return itemPage(data, state);
   const trade = openTradeOf(data, state);
-  if (trade !== undefined) return tradePage(trade, state);
+  if (trade !== undefined) return tradePage(trade, state, data.trades.marketView);
   if (tabOf(state) === 'mine') return myTrades(data.trades, state);
   if (tabOf(state) === 'alerts') return alertSettings(readAlertSettings({ tradingAlerts: data.alerts }), state);
   return findTrades(data, state);
@@ -293,7 +293,7 @@ function withoutPrices(data, state) {
   if (isShut(data)) return '';
   const trade = openTradeOf(data, state);
   if (data.picked !== undefined) return itemPage(data, state);
-  return trade === undefined ? myTrades(data.trades, state) : tradePage(trade, state);
+  return trade === undefined ? myTrades(data.trades, state) : tradePage(trade, state, data.trades.marketView);
 }
 
 // market: what came of an answer to where the character plays, '' where nothing is said of it.
@@ -463,7 +463,7 @@ const view = {
 
   actions: {
     ...TRADE_ACTIONS,
-    ...QUESTION_ACTIONS,
+    ...RECORD_ACTIONS,
 
     // Watches the item of a row, or stops watching it. The row and the controls are written anew.
     async 'trading-star'(ctx, dataset) {

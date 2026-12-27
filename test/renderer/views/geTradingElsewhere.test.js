@@ -350,6 +350,69 @@ describe('trades outside the main game on the page of a main', () => {
     expect(await pageOf(playsIn(['main'], ['hardcore', NOW - MINUTE]), 'm')).toContain('Main game. Its profit is back once GearScape has prices for this character.');
   });
 
+  describe('of an unknown market', () => {
+    const lost = playsIn(['hardcore'], [null, MOVED - 2 * HOUR], ['main', MOVED]);
+    const words = (markup) => [...markup.matchAll(/<button [^>]*data-action="market-record"[^>]*>([^<]*)</g)]
+      .map(([tag, label]) => [label, tag.match(/data-record="([^"]*)"/)[1], tag.match(/data-market="([^"]*)"/)[1], tag.match(/data-account="([^"]*)"/)?.[1]]);
+    // The desk of the real app writes the word down in the market file.
+    const said = (made) => {
+      made.api.market.record = vi.fn(async ({ recordId, market }) => {
+        const { state, gate } = made;
+        const { id } = state.file.periods.find((period) => period.market === market) ?? {};
+        const about = { side: null, itemId: 1, price: null, total: null, at: null };
+        state.file = { ...state.file, records: market === null ? {} : { [recordId]: { period: id, about } } };
+        gate.touch();
+        return { ok: true };
+      });
+      return made;
+    };
+
+    it('can be said to be of a market, which counts them, and that can be taken back', async () => {
+      const made = said(await page({ file: lost, ledger: both() }, { tradingTab: 'mine' }));
+      const { act, api, ctx, markup, text } = made;
+      expect(rowsUnder(markup(), TITLE)).toEqual([expect.stringMatching(/Item 1 GearScape doesn't know where Main game Hardcore Worlds /)]);
+      expect(words(markup())).toEqual([['Main game', 'h', 'main', ID], ['Hardcore Worlds', 'h', 'hardcore', ID]]);
+      const alone = text().match(/Since the start (\S+)/)[1];
+
+      await act('market-record', { record: 'h', market: 'main', account: ID });
+      expect(api.market.record).toHaveBeenLastCalledWith({ accountId: ID, recordId: 'h', market: 'main' });
+      expect(ctx.focus).toHaveBeenLastCalledWith('[id="market-row-h"]');
+      expect(rowsUnder(markup(), TITLE)).toBeNull();
+      expect(rowsUnder(markup(), 'History')).toHaveLength(2);
+      expect(words(markup())).toEqual([['Take it back', 'h', '', ID]]);
+      expect(text()).toContain('You said so');
+      expect(text().match(/Since the start (\S+)/)[1]).not.toBe(alone);
+
+      await act('market-record', { record: 'h', market: '', account: ID });
+      expect(api.market.record).toHaveBeenLastCalledWith({ accountId: ID, recordId: 'h', market: null });
+      expect(rowsUnder(markup(), TITLE)).toHaveLength(1);
+      expect(text().match(/Since the start (\S+)/)[1]).toBe(alone);
+    });
+
+    it('have the same buttons on their own page, and an open one in its list', async () => {
+      const ledger = traded(emptyLedger(), 'o', { at: MOVED - HOUR });
+      const { act, markup, text } = said(await page({ file: lost, ledger }, { tradingTab: 'mine' }));
+      await act('trade-open', { trade: 'o' });
+      expect(words(markup()).map(([label]) => label)).toEqual(['Main game', 'Hardcore Worlds']);
+      await act('market-record', { record: 'o', market: 'main', account: ID });
+      expect(words(markup())).toEqual([['Take it back', 'o', '', ID]]);
+      expect(text()).not.toContain('counts no profit');
+      await act('trading-back');
+      expect(rowsUnder(markup(), 'Open trades')).toEqual([expect.stringMatching(/^I1 Item 1 You said so Take it back 100 /)]);
+      expect(words(markup())).toEqual([['Take it back', 'o', '', ID]]);
+    });
+
+    it('have none where the character played in one market, and none where the market is known', async () => {
+      for (const options of [{ file: playsIn([null]), ledger: both() }, { file, ledger: both() }, { file: playsIn(['main']), ledger: both() }]) {
+        const { act, markup } = await page(options, { tradingTab: 'mine' });
+        expect(words(markup())).toEqual([]);
+        await act('trade-open', { trade: 'h' });
+        expect(words(markup())).toEqual([]);
+        expect(markup()).not.toContain('market-row');
+      }
+    });
+  });
+
   it('are listed to the last fifty, and all of them on demand, whatever item the history is narrowed to', async () => {
     let ledger = own(emptyLedger());
     for (let i = 0; i < 60; i += 1) ledger = traded(ledger, `f${i}`, { at: MOVED - HOUR - (60 - i) * MINUTE, itemId: 1 + (i % 2), sell: 1100 });

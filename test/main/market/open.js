@@ -12,8 +12,8 @@ const viewOfMarket = (market) => ({
 
 // → the gate of createPriceGate(), with set(market): what every account plays in from now on, and touch(): the market stays, but
 // what counts for the records changed. Each change has a stamp of its own. datasets: one that cannot be renewed and has no
-// states to tell will do.
-export function openGate({ datasets, timeseries = NO_SERIES, pastPrices = NO_PAST, market = 'main' }) {
+// states to tell will do. viewOver: () → what of the MarketView is not as it is for a character of one market alone.
+export function openGate({ datasets, timeseries = NO_SERIES, pastPrices = NO_PAST, market = 'main', viewOver = () => ({}) }) {
   let current = market;
   let changes = 0;
   const gate = createPriceGate({
@@ -22,7 +22,7 @@ export function openGate({ datasets, timeseries = NO_SERIES, pastPrices = NO_PAS
     pastPrices,
     marketOf: () => current,
     stampOf: () => `${current} ${changes}`,
-    viewOf: () => viewOfMarket(current),
+    viewOf: () => ({ ...viewOfMarket(current), ...viewOver() }),
   });
   return {
     ...gate,

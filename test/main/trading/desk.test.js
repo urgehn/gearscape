@@ -493,6 +493,29 @@ describe('an account outside the main game', () => {
     expect(await desk.item(ID, 2)).toEqual({ locked: true });
   });
 
+  it('says where the character plays beside the trades, and of each whether the player named its market', async () => {
+    const ledger = done(holding(1, 100), 't2', { at: NOW - HOUR, itemId: 2, sell: 1200 });
+    const { desk, state, play } = world({ ledger });
+    const about = (itemId) => ({ side: null, itemId, price: null, total: null, at: null });
+    const wordsIn = (answer) => Object.fromEntries([...answer.open, ...answer.finished, ...answer.elsewhere].map(({ id, wordId }) => [id, wordId]));
+    const before = await desk.trades(ID);
+    expect(before).toMatchObject({ noPrices: null, marketView: { market: 'main' } });
+    expect(wordsIn(before)).toEqual({ t1: null, t2: null });
+    play(['hardcore'], ['main', NOW - 30 * MINUTE]);
+    state.file = { ...state.file, records: { t1: { period: 'p2', about: about(1) }, t2: { period: 'gone', about: about(2) } } };
+    const moved = await desk.trades(ID);
+    expect(moved.open.map(({ id }) => id)).toEqual(['t1']);
+    expect(moved.elsewhere.map(({ id }) => id)).toEqual(['t2']);
+    expect(wordsIn(moved)).toEqual({ t1: 't1', t2: null });
+    // Of a trade that stands beside the sums as well: the player said it was on Hardcore Worlds.
+    state.file = { ...state.file, records: { t2: { period: 'p1', about: about(2) } } };
+    const said = await desk.trades(ID);
+    expect(said.elsewhere.map(({ id, market }) => [id, market])).toContainEqual(['t2', 'hardcore']);
+    expect(wordsIn(said).t2).toBe('t2');
+    play(['hardcore']);
+    expect((await desk.trades(ID)).marketView).toMatchObject({ market: 'hardcore' });
+  });
+
   it('has every trade beside the sums, with what was paid and no figure', async () => {
     const { desk, read } = world({ ...inHardcore, ledger: done(holding(1, 100), 't2', { at: NOW - HOUR, itemId: 2, sell: 1200 }) });
     const answer = await desk.trades(ID);

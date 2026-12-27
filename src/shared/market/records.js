@@ -99,6 +99,10 @@ export function wordsOf(file, book) {
 // that is not sure. book: as for wordFinder(). Without it a word is found by its id alone.
 export const wordOf = (file, record, book) => wordsOf(file, book).wordOf(record);
 
+// Whether a word, as wordOf() has it, says of which market the record is: it names a period of the file, or that nobody can tell. A
+// word for a period that is gone says nothing.
+export const namesMarket = ({ periods }, word) => word?.period === null || periods.some(({ id }) => id === word?.period);
+
 // Writes down that the player left an offer out at that time, or, with null, that it is not left out any more. What was said
 // of its period stays. Only the word under its own id is touched: another record that looks like it may have one of its own.
 // → the file, the same object where nothing changed, as for a time that is none or an offer without an id.

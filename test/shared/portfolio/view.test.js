@@ -27,7 +27,7 @@ const TRADES = [tradeOf(SCYTHE_EMPTY, 1, 450 * M, ago(30))];
 const everything = { book: BOOK, trades: TRADES, use: usedOf({ [WHIP]: { worn: [ago(1)] }, [CLAWS]: {}, [RING]: {} }) };
 
 const VIEW_KEYS = [
-  'accountId', 'today', 'bank', 'noPrices', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'unread',
+  'accountId', 'today', 'bank', 'noPrices', 'marketView', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'unread',
 ];
 const ITEM_KEYS = ['itemId', 'value', 'high', 'use', 'mark', 'cost', 'bought', 'month', 'advice'];
 const COST_KEYS = ['known', 'missing', 'unaccounted', 'onTheWay', 'total', 'average', 'realized', 'soldUnknown', 'sources', 'inTrades'];
@@ -735,12 +735,12 @@ const SEEN = NOW - 5 * DAY_MS;
 const whipSeen = (id, since, over = {}) => ({ ...offerOf(WHIP, 1, 2 * M, TODAY), id, at: since, lastAt: since, inSlot: false, closedAt: since + MINUTE, ...over });
 // The records with what the desk works out over the whole book (main/portfolio/desk.js). leftOut: when the player left one out, by id.
 const inBook = (offers, { leftOut = {}, chosen = [], entries = [] } = {}) => ({
-  book: { ...bookOf(...entries), offers }, repeats: repeatsOf(offers, { leftOutAt: ({ id }) => leftOut[id] ?? null }), twins: twinsOf(offers), chosen: new Set(chosen),
+  book: { ...bookOf(...entries), offers }, repeats: repeatsOf(offers, { leftOutAt: ({ id }) => leftOut[id] ?? null }), twins: twinsOf(offers), chosen: new Map(chosen.map((id) => [id, id])),
 });
 const owning = (qty) => ({ bank: [[WHIP, qty]], inventory: [], equipment: [] });
 const whipOf = (qty, over) => portfolioItem(givenFor(owning(qty), over), 'abyssal whip');
 const ROW_KEYS = [
-  'kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market', 'state', 'repeats', 'without',
+  'kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market', 'wordId', 'state', 'repeats', 'without',
 ];
 const TWICE = [whipSeen('a', SEEN), whipSeen('b', SEEN + 2 * MINUTE)];
 

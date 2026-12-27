@@ -29,6 +29,11 @@ const NEW_USE = Object.freeze({
 const NO_COST = Object.freeze({ known: 0, unaccounted: 0, onTheWay: 0, total: null, average: null, realized: null, soldUnknown: 0, sources: [], inTrades: false });
 const NO_TOTALS = Object.freeze({ paid: null, paidItems: 0, worth: null, change: null, realized: null, worn: null, idle: null, missing: null, high: null });
 
+// Where the account of the samples plays: always in the main game, as was seen there.
+const MAIN = Object.freeze({
+  name: 'Test Main', market: 'main', basis: 'seen', ask: null, doubt: null, listed: false, isFirstSight: false, canUndo: null, periods: [], canSay: [], wasLost: false,
+});
+
 // The portfolio of an account of which nothing was noted and nothing recorded, with this Bank view in it. items: { [key]: the fields that differ }.
 export function portfolioOf(bank, { items = {}, totals = {}, ...over } = {}) {
   const minValue = PORTFOLIO_DEFAULTS.minValue;
@@ -40,7 +45,7 @@ export function portfolioOf(bank, { items = {}, totals = {}, ...over } = {}) {
     };
   };
   return {
-    accountId: bank.accountId, today: TODAY, bank, noPrices: null, ironman: false, premium: false, settings: { ...PORTFOLIO_DEFAULTS },
+    accountId: bank.accountId, today: TODAY, bank, noPrices: null, marketView: MAIN, ironman: false, premium: false, settings: { ...PORTFOLIO_DEFAULTS },
     watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false, keptOut: [] },
     hasWorn: bank.sources.some(({ section }) => section === 'equipment'),
     items: Object.fromEntries(bank.slots.flatMap(({ items: list }) => list).map((item) => [item.key, of(item)])),
@@ -100,7 +105,7 @@ export function gearGiven({ held = HELD, readAgo = 3 * HOUR, latest = latestOf(p
   const bank = bankOf({ ...account, sections }, { latest });
   return givenFor(held, {
     latest, account: { ...account, sections }, use: USE, book: BOOK, trades: TRADES, past,
-    needs: new Map([['ghrazi rapier', NEEDS]]), setups: [{ name: 'Vorkath melee', ids: [RAPIER, WHIP] }], ...over,
+    needs: new Map([['ghrazi rapier', NEEDS]]), setups: [{ name: 'Vorkath melee', ids: [RAPIER, WHIP] }], marketView: over.noPrices ?? MAIN, ...over,
     today: TODAY, now: NOW, bank: { ...bank, slots: bySlot(bank.slots[0].items), dataAt: NOW - HOUR, pricesAt: latest === null ? null : NOW - 2 * MINUTE, ...over.bank },
   });
 }
@@ -154,6 +159,8 @@ export const PORTFOLIO_SAMPLES = () => [
   gearView(withoutPrices('unknown')),
   gearPage('abyssal whip', withoutPrices('unknown', { view: { ask: 'unsure' } })),
   gearPage('dragon arrow', withAside({ book: NEAR })),
+  // Records of which nobody knows where they were, and one of them put right.
+  gearPage('berserker ring', { ...withoutPrices('unknown'), marketView: noPricesOf('unknown', { canSay: ['hardcore'] }), chosen: new Map([['e3', 'e3']]) }),
 ];
 
 // What of it is open or typed. The keys are those of the samples.
