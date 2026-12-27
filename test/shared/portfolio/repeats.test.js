@@ -18,9 +18,9 @@ const bought = (id, at, fields = {}) => ({
 // Ten asked for, `done` of them bought, and still being bought when it was last seen.
 const buying = (id, at, done, fields = {}) => bought(id, at, { total: 10, done, spent: done * 2_000_000, state: 'running', ...fields });
 
-// The player left A out ten seconds after it was gone from its slot at T.
+// The player left A out while it stood in its slot, ten seconds before that was seen empty at T.
 const A = bought('a', T - 10 * MINUTE, { closedAt: T, counted: 'no' });
-const WORD = T + 10 * SECOND;
+const WORD = T - 10 * SECOND;
 const repeats = (offers, words = { a: WORD }) => Object.fromEntries(repeatsOf(offers, { leftOutAt: (offer) => words[offer.id] ?? null }));
 // What becomes of B, the one offer after A.
 const after = (b, a = A, words) => repeats([a, b], words)[b.id] ?? null;
@@ -70,9 +70,49 @@ describe('repeatsOf', () => {
 
   // Of two rows the player left out the earlier. The later one was there and stays.
   it('one that was there before the player left the other out still counts', () => {
-    expect(after(bought('b', T + 5 * SECOND))).toBeNull();
-    expect(after(bought('b', WORD))).toBeNull();
-    expect(after(bought('b', WORD + 1))).toEqual({ of: 'a', isOut: true });
+    const b = bought('b', T + 40 * SECOND);
+    expect(after(b, A, { a: b.at + MINUTE })).toBeNull();
+    expect(after(b, A, { a: b.at })).toBeNull();
+    expect(after(b, A, { a: b.at - 1 })).toEqual({ of: 'a', isOut: false });
+  });
+
+  // It was gone when the player said that. What comes after is most likely the same order given again.
+  it('one that had left its slot when the player left it out: the next counts, and is asked about', () => {
+    const b = bought('b', T + 40 * SECOND);
+    expect(after(b, A, { a: T })).toEqual({ of: 'a', isOut: false });
+    expect(after(b, A, { a: T - 1 })).toEqual({ of: 'a', isOut: true });
+  });
+
+  // A login makes every slot look empty at once. Where another one was filled at that very look, this one was emptied.
+  it('one that left its slot while another was filled: the next counts, and is asked about', () => {
+    const b = bought('b', T + 40 * SECOND);
+    expect(after(b, { ...A, leftAlone: true })).toEqual({ of: 'a', isOut: false });
+    // Also where the one that left like that was left out by this rule.
+    const alone = { ...b, leftAlone: true };
+    expect(repeats([A, alone, bought('c', b.closedAt + 40 * SECOND)])).toEqual({ b: { of: 'a', isOut: true }, c: { of: 'a', isOut: false } });
+  });
+
+  // A login brings back all that stood there. Where the player collected them all, one that comes back alone was given again.
+  describe('where others left their slots at the same look', () => {
+    const b = bought('b', T + 40 * SECOND);
+    const other = bought('x', T - HOUR, { slot: 1, itemId: BOW, closedAt: T });
+    const back = bought('y', T + 45 * SECOND, { slot: 1, itemId: BOW });
+
+    it('and one of them came back too, it is left out', () => {
+      expect(repeats([A, other, b, back])).toEqual({ b: { of: 'a', isOut: true } });
+      expect(repeats([A, other, bought('z', T - HOUR, { slot: 2, closedAt: T }), b, back])).toEqual({ b: { of: 'a', isOut: true } });
+    });
+
+    it('and none came back, it counts, and is asked about', () => {
+      expect(repeats([A, other, b])).toEqual({ b: { of: 'a', isOut: false } });
+      expect(repeats([A, other, b, { ...back, listed: 3 }])).toEqual({ b: { of: 'a', isOut: false } });
+      expect(repeats([A, other, b, bought('y', T + REOPENED_MS + 1, { slot: 1, itemId: BOW })])).toEqual({ b: { of: 'a', isOut: false } });
+    });
+
+    it('is not asked of what left at another moment', () => {
+      expect(repeats([A, { ...other, closedAt: T - SECOND }, b])).toEqual({ b: { of: 'a', isOut: true } });
+      expect(repeats([A, { ...other, closedAt: null, inSlot: true }, b])).toEqual({ b: { of: 'a', isOut: true } });
+    });
   });
 
   it('one that was watched while it filled is a new one', () => {
@@ -112,7 +152,7 @@ describe('repeatsOf', () => {
     const no = bought('b', T + 40 * SECOND, { counted: 'no' });
     const c = bought('c', no.closedAt + 40 * SECOND);
     expect(repeats([A, no, c])).toEqual({});
-    expect(repeats([A, no, c], { a: WORD, b: no.closedAt + SECOND })).toEqual({ c: { of: 'b', isOut: true } });
+    expect(repeats([A, no, c], { a: WORD, b: no.closedAt - SECOND })).toEqual({ c: { of: 'b', isOut: true } });
   });
 
   it('undone, all of them count', () => {

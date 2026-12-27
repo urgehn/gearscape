@@ -175,9 +175,16 @@ function taxOnceGrown({ side, itemId, done, spent, tax }, now) {
   return more > 0 ? tax + taxOf(side, itemId, (now.spent - spent) / more, more) : taxOf(side, itemId, now.spent / now.done, now.done);
 }
 
+// The offer with that said of it, or with nothing said (close()). The same object where it says so already.
+function withLeftAlone(offer, isSo) {
+  if (isSo === (offer.leftAlone === true)) return offer;
+  const { leftAlone: _gone, ...others } = offer;
+  return isSo ? { ...others, leftAlone: true } : others;
+}
+
 function follow(known, { listed, total, done, spent, state }, at) {
   const grew = done !== known.done || spent !== known.spent;
-  return withFields(known, {
+  return withLeftAlone(withFields(known, {
     listed,
     total,
     done,
@@ -188,10 +195,13 @@ function follow(known, { listed, total, done, spent, state }, at) {
     lastAt: grew ? Math.max(known.lastAt, at) : known.lastAt,
     inSlot: true,
     closedAt: null,
-  });
+  }), false);
 }
 
-const close = (known, at) => (known.inSlot ? { ...known, inSlot: false, closedAt: at } : known);
+// leftAlone: whether another slot was filled at the look that showed this one without the offer. It is there only where that is so. A login
+// makes every slot look empty, so such an offer was taken out of its slot and did not only look gone (repeats.js).
+const close = (known, at, leftAlone) =>
+  (known.inSlot ? withLeftAlone({ ...known, inSlot: false, closedAt: at }, leftAlone) : known);
 
 // Whether the end of an offer was not seen: it was running when something else took its slot.
 export const isEndUnseen = ({ state, inSlot, closedAt }) => state === 'running' && !inSlot && closedAt === null;
@@ -200,7 +210,7 @@ export const isEndUnseen = ({ state, inSlot, closedAt }) => state === 'running' 
 // One that was running may have been cancelled, or have filled further first: its end was not seen, and it is not called
 // cancelled for it. It stays running, out of its slot and without a moment it left. That says just this, and nothing can
 // open it again, however soon the same order stands there (isWithin). The version before reads it as it is.
-const endOf = (known, at) => (known.state === 'running' ? withFields(known, { inSlot: false, closedAt: null }) : close(known, at));
+const endOf = (known, at) => (known.state === 'running' ? withFields(known, { inSlot: false, closedAt: null }) : close(known, at, true));
 
 // Whether an offer left its slot at the very moment another one was first seen there. Nothing opens it again then. A running
 // one leaves like that only where it was cut in two (seeOffers), and by that moment its second part is known (cuts.js).
@@ -326,7 +336,7 @@ export function seeOffers(book, { at, offers }, {
     if (again.has(known)) return follow(known, again.get(known), at);
     if (cut.has(known)) return { ...known, inSlot: false, closedAt: at };
     const seen = slots.get(known.slot);
-    if (seen === undefined) return isEmptied(known.slot, slots, slotsBefore) ? close(known, at) : known;
+    if (seen === undefined) return isEmptied(known.slot, slots, slotsBefore) ? close(known, at, slots.size > 0) : known;
     if (!isSeenOffer(seen) || hasLeftTo(known, book.offers)) return known;
     return endOf(known, at);
   });
@@ -352,7 +362,10 @@ function joinOffers(own, other) {
   const further = other.done > own.done ? other : own;
   const first = other.at < own.at ? other : own;
   const state = own.state === 'running' ? other.state : own.state;
-  return withFields(own, {
+  // Where one book saw something else take the slot, the offer is not one that may come back, whatever the other saw.
+  const closedAt = state === 'running' && (isEndUnseen(own) || isEndUnseen(other)) ? null : laterOf(own.closedAt, other.closedAt);
+  const { leftAlone = false } = closedAt === own.closedAt ? own : other;
+  return withLeftAlone(withFields(own, {
     listed: further.listed,
     total: further.total,
     done: further.done,
@@ -363,10 +376,9 @@ function joinOffers(own, other) {
     lastAt: Math.max(own.lastAt, other.lastAt),
     begun: first.begun,
     inSlot: own.inSlot && other.inSlot,
-    // Where one book saw something else take the slot, the offer is not one that may come back, whatever the other saw.
-    closedAt: state === 'running' && (isEndUnseen(own) || isEndUnseen(other)) ? null : laterOf(own.closedAt, other.closedAt),
+    closedAt,
     counted: own.counted === 'auto' ? other.counted : own.counted,
-  });
+  }), leftAlone && closedAt !== null);
 }
 
 const idsOf = (records) => new Set(records.map(({ id }) => id));
@@ -444,9 +456,10 @@ function cleanOffer(raw) {
   if (!isSlot(slot) || !isSeenOffer(raw) || done === 0 || !isTime(at) || !isTime(lastAt) || lastAt < at) return null;
   const tax = cleanTax(raw, spent);
   if (tax === null) return null;
+  const left = !inSlot && isTime(closedAt);
   return {
     id, slot, side, itemId, listed, total, done, spent, tax, state, at, lastAt, begun, inSlot,
-    closedAt: !inSlot && isTime(closedAt) ? closedAt : null, counted: cleanCounted(counted),
+    closedAt: left ? closedAt : null, counted: cleanCounted(counted), ...(left && raw.leftAlone === true && { leftAlone: true }),
   };
 }
 

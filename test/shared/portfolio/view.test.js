@@ -789,13 +789,13 @@ describe('how sure Bank is of a record', () => {
   });
 
   it('a repeat that is out counts nothing and keeps its own answer', () => {
-    const doubts = inBook([whipSeen('a', SEEN, { counted: 'no' }), whipSeen('b', SEEN + 2 * MINUTE)], { leftOut: { a: SEEN + MINUTE } });
+    const doubts = inBook([whipSeen('a', SEEN, { counted: 'no' }), whipSeen('b', SEEN + 2 * MINUTE)], { leftOut: { a: SEEN + MINUTE - 1 } });
     const { history, cost } = whipOf(1, doubts);
     expect(history).toMatchObject([{ id: 'b', counts: 0, counted: 'auto', repeats: 'out', state: 'missing', without: null }, { id: 'a', counts: 0, counted: 'no', repeats: null, state: 'corrected' }]);
     expect(cost).toMatchObject({ known: 0, missing: 1, total: null });
     expect(portfolioView(givenFor(owning(1), doubts)).totals).toMatchObject({ paid: null, paidItems: 0, missing: 1 });
     // Neither is it the same as what the player wrote down: that counts.
-    const beside = whipOf(1, inBook(doubts.book.offers, { leftOut: { a: SEEN + MINUTE }, entries: [['buy', WHIP, 1, 2 * M, ago(5)]] }));
+    const beside = whipOf(1, inBook(doubts.book.offers, { leftOut: { a: SEEN + MINUTE - 1 }, entries: [['buy', WHIP, 1, 2 * M, ago(5)]] }));
     expect(beside.cost).toMatchObject({ known: 1, total: 2 * M, sources: ['typed'] });
     expect(beside.history.find(({ id }) => id === 'b')).toMatchObject({ counts: 0, same: null, near: false, repeats: 'out' });
   });
@@ -803,7 +803,7 @@ describe('how sure Bank is of a record', () => {
   it('a repeat that is asked about counts, and has no sum of its own', () => {
     const month = SEEN - 30 * DAY_MS;
     const offers = [whipSeen('a', month, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })];
-    const { history, cost } = whipOf(2, inBook(offers, { leftOut: { a: month + MINUTE }, entries: [['buy', WHIP, 1, 9 * M, ago(60)]] }));
+    const { history, cost } = whipOf(2, inBook(offers, { leftOut: { a: month + MINUTE - 1 }, entries: [['buy', WHIP, 1, 9 * M, ago(60)]] }));
     expect(history[0]).toMatchObject({ id: 'b', counts: 1, counted: 'auto', repeats: 'asked', state: 'twice', without: null });
     expect(cost).toMatchObject({ known: 2, total: 11 * M });
   });
@@ -842,7 +842,7 @@ describe('how sure Bank is of a record', () => {
     // Nor is it one that may be the one that was left out: it counts nothing beside what was written down.
     const month = SEEN - 30 * DAY_MS;
     const later = [whipSeen('a', month, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })];
-    expect(rowsOf(later, { ...typed(1), leftOut: { a: month + MINUTE } })[0]).toEqual(['b', 0, 'typed', 'confirmed', null]);
+    expect(rowsOf(later, { ...typed(1), leftOut: { a: month + MINUTE - 1 } })[0]).toEqual(['b', 0, 'typed', 'confirmed', null]);
   });
 
   // The answer "yes" counts it beside what the player wrote down.
@@ -871,7 +871,7 @@ describe('how sure Bank is of a record', () => {
   // The player said in which market it was, and not that it is to be left out.
   it('one that is left out by itself is not called the doing of the player, also where they named its market', () => {
     const offers = [whipSeen('a', SEEN, { counted: 'no' }), whipSeen('b', SEEN + 2 * MINUTE)];
-    const { history } = whipOf(1, inBook(offers, { leftOut: { a: SEEN + MINUTE }, chosen: ['b'] }));
+    const { history } = whipOf(1, inBook(offers, { leftOut: { a: SEEN + MINUTE - 1 }, chosen: ['b'] }));
     expect(history).toMatchObject([{ id: 'b', counts: 0, repeats: 'out', state: 'missing' }, { id: 'a', state: 'corrected' }]);
   });
 

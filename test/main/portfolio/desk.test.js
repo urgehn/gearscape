@@ -589,12 +589,15 @@ describe('leaving out what GearScape saw', () => {
   });
 
   it('it stays left out when it is seen again, until the player takes that back', async () => {
-    const made = withOffers([whipSeen('a', NOW - 2 * MINUTE)]);
+    const standing = { inSlot: true, closedAt: null };
+    const made = withOffers([whipSeen('a', NOW - 2 * MINUTE, standing)]);
     const { desk, state, files } = made;
     await desk.count(ID, { id: 'a', counted: 'no' });
     state.now += 10 * SECOND;
-    const again = whipSeen('b', state.now, { inSlot: true, closedAt: null, begun: false });
-    files.book.content = { ...files.book.content, offers: [...files.book.content.offers, again] };
+    // The slots look empty for five seconds.
+    const [left] = files.book.content.offers;
+    const again = whipSeen('b', state.now, { ...standing, begun: false });
+    files.book.content = { ...files.book.content, offers: [{ ...left, inSlot: false, closedAt: NOW + 5 * SECOND }, again] };
     expect(await paidIn(desk)).toBeNull();
     expect(await rowsIn(desk)).toEqual([['b', 0, 'auto', 'out'], ['a', 0, 'no', null]]);
 
@@ -754,10 +757,12 @@ describe('leaving out what GearScape saw', () => {
   });
 
   describe('a look comes in while one is left out', () => {
-    // What the watch does with a look: it writes down what is new, and notes in the market file that the account was seen.
-    const lookIn = ({ files, changeMarket }, offer) => files.book.change(null, async (book) => {
+    // What the watch does with a look: it writes down what is new, and notes in the market file that the account was seen. goneAt: when
+    // the offer that is there already left its slot.
+    const lookIn = ({ files, changeMarket }, offer, goneAt = null) => files.book.change(null, async (book) => {
       await changeMarket(ID, (file) => ({ ...file, periods: file.periods.map((period) => ({ ...period, last: NOW + SECOND })) }));
-      return { book: { ...book, offers: [...book.offers, offer] } };
+      const before = goneAt === null ? book.offers : book.offers.map((one) => ({ ...one, inSlot: false, closedAt: goneAt }));
+      return { book: { ...book, offers: [...before, offer] } };
     });
     const orders = [['before it', (leave, look) => [leave(), look()]], ['after it', (leave, look) => { const seen = look(); return [leave(), seen]; }]];
 
@@ -774,10 +779,11 @@ describe('leaving out what GearScape saw', () => {
 
     // The player saw one row and left it out. That it was seen again in that very moment changes nothing of what they meant.
     it.each(orders)('and brings the same offer once more: it is out as well, where it is left out %s', async (_order, both) => {
-      const made = withOffers([whipSeen('a', NOW - 2 * MINUTE)]);
+      const standing = { inSlot: true, closedAt: null };
+      const made = withOffers([whipSeen('a', NOW - 2 * MINUTE, standing)]);
       const { desk, state } = made;
       const look = async () => {
-        const seen = lookIn(made, whipSeen('b', NOW + SECOND, { inSlot: true, closedAt: null, begun: false }));
+        const seen = lookIn(made, whipSeen('b', NOW + SECOND, { ...standing, begun: false }), NOW + 1);
         state.now = NOW + 2 * SECOND;
         await seen;
       };
@@ -794,7 +800,7 @@ describe('leaving out what GearScape saw', () => {
     const [here, there, back] = [SEEN, SEEN + 90 * SECOND, SEEN + 180 * SECOND];
     const between = { ...offerOf(RING, 1, 2 * M, TODAY), id: 'x', at: there, lastAt: there, inSlot: false, closedAt: there + MINUTE };
     const later = whipSeen('b', back, { begun: false });
-    const leave = { a: { leftOut: here + 70 * SECOND, about: { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: here } } };
+    const leave = { a: { leftOut: here + 50 * SECOND, about: { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: here } } };
     const outWith = async (offers) => {
       const { desk, play, state } = withOffers(offers);
       play(['main'], ['hardcore', here + 80 * SECOND], ['main', there + 80 * SECOND]);
@@ -851,7 +857,7 @@ describe('leaving out what GearScape saw', () => {
     const repeatsWith = async (offers) => {
       const { desk, state } = withOffers(offers);
       // The first period was written down after both. So without the word the second counts: it was there before.
-      state.file = { ...state.file, periods: [{ ...state.file.periods[0], from: { after: null, by: SEEN + DAY } }], records: { old: { leftOut: SEEN + 70 * SECOND, about } } };
+      state.file = { ...state.file, periods: [{ ...state.file.periods[0], from: { after: null, by: SEEN + DAY } }], records: { old: { leftOut: SEEN + 50 * SECOND, about } } };
       return (await rowsIn(desk)).find(([id]) => id === 'b')[3];
     };
     expect(await repeatsWith([left, again])).toBe('out');
@@ -861,7 +867,7 @@ describe('leaving out what GearScape saw', () => {
   it('a purchase that is typed knows what was owned then without the one that is out by itself', async () => {
     const [left, again] = [whipSeen('a', SEEN, { counted: 'no' }), whipSeen('b', SEEN + 100 * SECOND, { begun: false })];
     const { desk, state, files } = withOffers([left], { held: { bank: [[WHIP]], inventory: [], equipment: [] } });
-    state.file = { ...state.file, records: { a: { leftOut: SEEN + 70 * SECOND, about: { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: SEEN } } } };
+    state.file = { ...state.file, records: { a: { leftOut: SEEN + 50 * SECOND, about: { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: SEEN } } } };
     // It is seen again once the records were read, and before the purchase is stored.
     state.meanwhile = () => {
       state.meanwhile = () => {
@@ -901,7 +907,7 @@ describe('the offers of the book with how sure Bank is of each', () => {
   it('are left out by themselves with what the player left out, and are the player\'s where they chose the market', async () => {
     const { desk, state } = full({ trades: [], book: { ...bookOf(), offers: [{ ...TWO[0], counted: 'no' }, TWO[1], whipSeen('m', at(ago(2)), { slot: 6 })] } });
     const about = { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: SEEN };
-    const word = (period) => { state.file = { ...state.file, records: { a: { leftOut: SEEN + 70 * SECOND, about }, m: { period, about: { ...about, at: at(ago(2)) } } } }; };
+    const word = (period) => { state.file = { ...state.file, records: { a: { leftOut: SEEN + 50 * SECOND, about }, m: { period, about: { ...about, at: at(ago(2)) } } } }; };
     word('p1');
     expect(await marksIn(desk)).toEqual([['a', 'corrected'], ['b', 'missing'], ['m', 'corrected']]);
     // A word for a period that is gone says nothing, as it gives the record no market (shared/market/records.js).
@@ -919,7 +925,7 @@ describe('the offers of the book with how sure Bank is of each', () => {
 
   it('are left out by themselves also where the player wrote down one like it: that one counts', async () => {
     const { desk, state } = full({ trades: [], book: { ...bookOf(['buy', WHIP, 1, 2 * M, ago(5)]), offers: [{ ...TWO[0], counted: 'no' }, TWO[1]] } });
-    state.file = { ...state.file, records: { a: { leftOut: SEEN + 70 * SECOND, about: { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: SEEN } } } };
+    state.file = { ...state.file, records: { a: { leftOut: SEEN + 50 * SECOND, about: { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: SEEN } } } };
     expect(await marksIn(desk)).toEqual([['a', 'corrected'], ['b', 'missing']]);
     expect((await desk.item(ID, 'abyssal whip')).history.filter(({ kind }) => kind === 'offer').map(({ id, state: how }) => [id, how])).toEqual([['b', 'missing'], ['a', 'corrected']]);
   });
@@ -928,7 +934,7 @@ describe('the offers of the book with how sure Bank is of each', () => {
   it('are left out by themselves also where the player named the market', async () => {
     const { desk, state } = full({ trades: [], book: { ...bookOf(), offers: [{ ...TWO[0], counted: 'no' }, TWO[1]] } });
     const about = { side: 'buy', itemId: WHIP, price: 2 * M, total: 1, at: SEEN };
-    state.file = { ...state.file, records: { a: { leftOut: SEEN + 70 * SECOND, about }, b: { period: 'p1', about: { ...about, at: TWO[1].at } } } };
+    state.file = { ...state.file, records: { a: { leftOut: SEEN + 50 * SECOND, about }, b: { period: 'p1', about: { ...about, at: TWO[1].at } } } };
     expect(await marksIn(desk)).toEqual([['a', 'corrected'], ['b', 'missing']]);
   });
 

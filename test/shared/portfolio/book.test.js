@@ -348,6 +348,24 @@ describe('seeOffers', () => {
     expect(offers).toEqual([expect.objectContaining({ id: 'o1', done: 4, state: 'running', inSlot: false, closedAt: NOW + 2 * MINUTE })]);
   });
 
+  // After a login every slot looks empty. So this tells one that was collected from one that only looked gone (repeats.js).
+  it('says of an offer that it left its slot alone, where another slot was filled at that look', () => {
+    const lobsters = { slot: 3, side: 'buy', itemId: LOBSTER, listed: 150, total: 100, done: 3, spent: 450, state: 'running' };
+    const last = (looks) => watch(looks).offers.find(({ id }) => id === 'o1');
+    expect(last([[buying(4), lobsters], [lobsters], [lobsters]])).toMatchObject({ inSlot: false, leftAlone: true });
+    expect(last([[buying(10, { state: 'finished' })], [], [lobsters]])).toMatchObject({ inSlot: false, leftAlone: true });
+    // Something else in the very slot is another one as well.
+    expect(last([[buying(10, { state: 'finished' })], [{ ...lobsters, slot: 0 }]])).toMatchObject({ inSlot: false, leftAlone: true });
+    for (const looks of [[[buying(4), lobsters], ...EMPTIED], [[buying(4)], ...EMPTIED], [[buying(4)]]]) expect(last(looks)).not.toHaveProperty('leftAlone');
+  });
+
+  it('says so no more of an offer that stands there again', () => {
+    const lobsters = { slot: 3, side: 'buy', itemId: LOBSTER, listed: 150, total: 100, done: 3, spent: 450, state: 'running' };
+    const { offers } = watch([[buying(4), lobsters], [lobsters], [lobsters], [buying(4), lobsters]]);
+    expect(offers).toMatchObject([{ id: 'o1', inSlot: true, closedAt: null }]);
+    expect(offers[0]).not.toHaveProperty('leftAlone');
+  });
+
   it('keeps the moment an offer was closed, and is the same book while the slot stays empty', () => {
     const closed = watch([[buying(4)], ...EMPTIED]);
     expect(watch([[], [], [], [buying(1, { slot: 5, itemId: LOBSTER })]], { book: closed, from: NOW + DAY })).toBe(closed);
@@ -916,6 +934,13 @@ describe('cleanBook', () => {
     expect(cleanBook({ ...GOOD, offers: [...GOOD.offers, ...bad] })).toEqual({ book: GOOD, dropped: bad.length });
   });
 
+  it('knows that an offer left its slot alone only of one that left it, and where it says just so', () => {
+    const cleaned = (fields) => cleanBook({ ...GOOD, offers: [{ ...BOUGHT, ...fields }] }).book.offers[0];
+    expect(cleaned({ inSlot: false, closedAt: NOW, leftAlone: true })).toMatchObject({ leftAlone: true });
+    expect(cleaned({ inSlot: true, closedAt: null, leftAlone: true })).not.toHaveProperty('leftAlone');
+    for (const leftAlone of [undefined, false, 'yes', 1]) expect(cleaned({ inSlot: false, closedAt: NOW, leftAlone })).not.toHaveProperty('leftAlone');
+  });
+
   it('knows no moment an offer was closed for one that stands in its slot, or where it is damaged', () => {
     const closedAtOf = (fields) => cleanBook({ ...GOOD, offers: [{ ...BOUGHT, ...fields }] }).book.offers[0].closedAt;
     expect(closedAtOf({ inSlot: false, closedAt: NOW })).toBe(NOW);
@@ -1056,6 +1081,16 @@ describe('mergeBooks', () => {
     const other = { ...emptyBook(), offers: [seen('r1', 4, 50, 120), seen('r2', 5, 110, 200)] };
     const { offers } = twice(own, other);
     expect(offers.map(({ id, done, spent }) => [id, done, spent])).toEqual([['o1', 4, 8_000_000], ['r2', 5, 10_000_000]]);
+  });
+
+  it('goes by the book that saw an offer leave last, for whether it left alone', () => {
+    const [offer] = watch([[buying(10, { state: 'finished' })]]).offers;
+    const left = (id, minutes, fields = {}) => ({ ...offer, id, inSlot: false, closedAt: NOW + minutes * MINUTE, ...fields });
+    const both = (own, other) => mergeBooks({ ...emptyBook(), offers: [own] }, { ...emptyBook(), offers: [other] }).offers;
+    expect(both(left('a', 5), left('b', 9, { leftAlone: true }))).toMatchObject([{ id: 'a', leftAlone: true }]);
+    expect(both(left('a', 9), left('b', 5, { leftAlone: true }))[0]).not.toHaveProperty('leftAlone');
+    expect(both(left('a', 5, { leftAlone: true }), left('b', 9))[0]).not.toHaveProperty('leftAlone');
+    expect(both(left('a', 9, { leftAlone: true }), left('b', 5))).toMatchObject([{ id: 'a', leftAlone: true }]);
   });
 
   it('takes a finished offer that still stands in its slot for one', () => {
