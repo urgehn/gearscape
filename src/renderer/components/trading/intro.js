@@ -8,7 +8,7 @@ const POINTS = [
   ['Write down what you bought', 'How many, and the price you paid. In several goes if it takes that.'],
   ['Break-even', 'The lowest price that gets your money back after the 2% tax. Below it you lose money.'],
   ['Write down what you sold', 'You see at once what you earned.'],
-  ['My trades', 'All your trades and your real profit. Kept on this computer only.'],
+  ['My trades', 'The trades you write down and your real profit. Kept on this computer only.'],
   ['Confidence', 'How well past trades support the plan. High is not certain: prices move, and offers may not fill.'],
 ];
 

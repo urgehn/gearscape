@@ -25,22 +25,29 @@ const hourOf = (url) => ({
 
 const fileError = (code) => Object.assign(new Error(`The file could not be used: ${code}`), { code });
 
-// A file of an account in memory. state.broken: what cannot be read, state.full: what cannot be written, each with a code.
+// A file of an account in memory. state.broken: what cannot be read, state.full: what cannot be written, each with a code. One
+// change goes after the other, as those of an account do (main/accountFiles.js), however long one of them takes.
 function memoryFile(name, content, state) {
   let ids = 0;
+  let last = Promise.resolve();
   const file = { content };
+  const inTurn = (work) => {
+    const run = last.then(work);
+    last = run.catch(() => {});
+    return run;
+  };
   return Object.assign(file, {
     get: vi.fn(async () => {
       if (state.broken[name]) throw fileError(state.broken[name]);
       return file.content;
     }),
-    change: vi.fn(async (_account, fn) => {
+    change: vi.fn((_account, fn) => inTurn(async () => {
       const { [name]: next, ...rest } = await fn(file.content, { now: state.now, newId: () => `n${(ids += 1)}` });
       const code = state.broken[name] ?? state.full[name];
       if (code) throw fileError(code);
       file.content = next;
       return { ...rest, [name]: next };
-    }),
+    })),
   });
 }
 
@@ -84,8 +91,16 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
   const wait = vi.fn(() => new Promise((resolve) => patient.push(resolve)));
   const emit = vi.fn();
   const store = { get: (id) => accounts.get(id) ?? null };
+  // As the market store has it (main/market/store.js): what is held changes at once, also where the disk says no.
+  const changeMarket = vi.fn(async (_id, fn) => {
+    if (state.broken.market) throw fileError(state.broken.market);
+    state.file = fn(state.file);
+    const isSaved = !state.full.market;
+    await settle();
+    return { file: state.file, isSaved };
+  });
   const desk = createPortfolioDesk({
-    gate, marketFile: () => state.file, store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger,
+    gate, marketFile: () => state.file, changeMarket, store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger,
     bank: async (id) => (accounts.has(id) ? bankOf(accounts.get(id), { latest: latestNow() }) : null),
     setupsOf, leftOut: () => state.leftOut, saves, emit, now: () => state.now, wait,
   });
@@ -104,5 +119,5 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
     gate.set(markets.at(-1)[0] ?? 'unknown');
     gate.touch();
   };
-  return { desk, gate, play, state, accounts, change, files, ledger, http, needs, setupsOf, saves, itemData, emit, release, wait, runOut };
+  return { desk, gate, play, state, accounts, change, changeMarket, files, ledger, http, needs, setupsOf, saves, itemData, emit, release, wait, runOut };
 }

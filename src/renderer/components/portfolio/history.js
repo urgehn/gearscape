@@ -33,33 +33,53 @@ const otherOf = (row, history) => {
   return row.kind === 'offer' && history.some(({ kind, side }) => kind === 'typed' && side === row.side) ? 'typed' : 'trade';
 };
 
-// What there is to say and to do about a record that may stand somewhere else too.
-// → { text, buttons: [[label, what it is counted as]] }
-function sharing(row, history) {
+// With more records than this that may be there twice, that is said once above the list and not at each of them. Thirty questions teach a player to
+// look past them, or to leave out what they bought.
+const TWINS_ASKED = 3;
+
+// Whether GearScape may have written an offer down twice. What may be one the player wrote down, or one they left out, is asked about as that.
+const isTwin = ({ state, near, repeats }) => state === 'twice' && !near && repeats === null;
+
+const twinText = ({ side, without }) =>
+  (without === null ? 'May be there twice.' : html`May be there twice. Without it you ${side === 'buy' ? 'paid' : 'earned'} ${gpText(without)}.`);
+
+// What there is to say and to do about a record that may stand somewhere else too, or may be short. isAsked: whether one that may be there twice is
+// asked about at its own row. "Count both" is offered only where both count already. One that stands for what the player wrote down would count
+// beside that with it, so there the button says that.
+// → { text, isQuestion?, buttons: [[label, what it is counted as]] }
+function sharing(row, history, isAsked) {
   const [, thing] = SIDES[row.side];
   // One of another market counts nowhere, so there is nothing to leave out or to count. What was said before can be taken back.
   if (row.isApart) return row.counted === 'no' ? { text: 'Left out.', buttons: [['Undo', 'auto']] } : { text: null, buttons: [] };
   if (row.counted === 'yes') return { text: 'Counted separately.', buttons: [['Undo', 'auto']] };
   if (row.counted === 'no') return { text: 'Left out.', buttons: [['Undo', 'auto']] };
+  if (row.repeats === 'out') return { text: 'Left out because it looks like one you left out before. It may be a new one.', buttons: [['Count separately', 'yes']] };
+  const isDoubted = isAsked && isTwin(row);
+  if (isTwin(row) && row.same === null) return { text: isDoubted ? twinText(row) : null, isQuestion: isDoubted, buttons: [['Leave out', 'no'], ['Count both', 'yes']] };
   const other = RECORDED[otherOf(row, history)];
+  // It was still running when it was last seen, and is not in its slot any more.
+  const short = row.state === 'missing' ? `More may have been ${row.side === 'buy' ? 'bought' : 'sold'} after GearScape last looked.` : null;
   if (row.same !== null) {
     const rest = row.counts > 0 ? `${formatNumber(row.quantity - row.counts)} of these are the same as ${other}. The other ${formatNumber(row.counts)} count too.` : `The same ${thing} as ${other}, counted once.`;
-    return { text: rest, buttons: [['Count separately', 'yes'], ['Leave out', 'no']] };
+    const more = isDoubted ? twinText(row) : short;
+    return { text: more === null ? rest : html`${rest} ${more}`, isQuestion: isDoubted, buttons: [['Count separately', 'yes'], ['Leave out', 'no']] };
   }
   if (row.near) return { text: `Is this ${other}?`, isQuestion: true, buttons: [['Yes, count it once', 'no'], ['No, count both', 'yes']] };
+  if (row.repeats === 'asked' && row.state === 'twice') return { text: 'Is this the one you left out?', isQuestion: true, buttons: [['Leave out', 'no'], ['Count it', 'yes']] };
   // What was typed can be removed. What was seen cannot, as it would be seen again.
-  return { text: null, buttons: row.kind === 'offer' ? [['Leave out', 'no']] : [] };
+  return { text: short, buttons: row.kind === 'offer' ? [['Leave out', 'no']] : [] };
 }
 
-// row: of the history, with isApart: whether it counts in no sum because of its market. history: the rows that count. marketName: null where it goes without saying.
-function recordRow(row, history, { today, isDimmed, marketName }) {
-  const { kind, id, side, quantity, price, total, day, counted, same } = row;
+// row: of the history, with isApart: whether it counts in no sum because of its market. history: the rows that count. isAsked: as for sharing().
+// marketName: null where it goes without saying.
+function recordRow(row, history, { today, isAsked, isDimmed, marketName }) {
+  const { kind, id, side, quantity, price, total, day, counted, same, repeats } = row;
   const [verb, thing] = SIDES[side];
   const when = day === null ? 'No date' : shortDay(day, today);
   const about = `the ${thing} of ${day === null ? 'an unknown day' : when}`;
   const all = quantity > 1 ? html` <span class="gear-record-all">${gpText(total)} in all</span>` : '';
-  const { text, isQuestion = false, buttons } = kind === 'trade' ? { text: null, buttons: [] } : sharing(row, history);
-  const isAside = isDimmed || counted === 'no' || (same !== null && row.counts === 0);
+  const { text, isQuestion = false, buttons } = kind === 'trade' ? { text: null, buttons: [] } : sharing(row, history, isAsked);
+  const isAside = isDimmed || counted === 'no' || repeats === 'out' || (same !== null && row.counts === 0 && !isQuestion);
   return html`<li class="gear-record${isAside ? ' is-aside' : ''}"><span class="gear-record-day">${when}</span> <div class="gear-record-body"><div>${verb} ${formatNumber(quantity)} for ${gpText(price)}${quantity > 1 ? ' each' : ''}${all}</div> <div class="gear-record-from">${SOURCES[kind]}${marketName === null ? '' : `, ${marketName}`}</div>${text === null ? '' : html` <div class="gear-record-note${isQuestion ? ' is-question' : ''}">${text}</div>`}</div> <div class="gear-record-buttons">${[
     ...buttons.map(([label, as]) => button('gear-count', label, { id: `gear-count-${id}-${as}`, small: true, data: { id, counted: as }, about })),
     kind === 'typed' ? button('gear-remove', 'Remove', { id: `gear-remove-${id}`, small: true, data: { id }, about }) : '',
@@ -121,6 +141,14 @@ function remarks({ cost, qty }) {
   ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);
 }
 
+// How sure GearScape is of what it saw, above the list of it.
+function seenText(history, twins) {
+  return [
+    history.some(({ kind }) => kind === 'offer') && "What GearScape saw in the Grand Exchange hasn't been checked against the game's own list yet.",
+    twins > TWINS_ASKED && `${formatNumber(twins)} of these may be there twice. GearScape can't tell the same order given again from one it saw twice.`,
+  ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);
+}
+
 // That records of another market are in no sum, under the list of them.
 function asideText(rows) {
   const [hardcore, unknown] = ['hardcore', 'unknown'].map((market) => rows.filter((row) => row.market === market).length);
@@ -153,13 +181,14 @@ export function recordsCard(view, item, state) {
   const own = hasPrices ? 'main' : view.noPrices.market;
   const history = item.history.map((row) => ({ ...row, isApart: !hasPrices || row.market !== 'main' }));
   const counting = history.filter(({ isApart }) => !isApart);
+  const twins = history.filter(isTwin).length;
   const rowOf = (row) => recordRow(row, counting, {
-    today: view.today, isDimmed: hasPrices && row.isApart, marketName: row.market !== own && Object.hasOwn(MARKET_NAMES, row.market) ? MARKET_NAMES[row.market] : null,
+    today: view.today, isAsked: twins <= TWINS_ASKED, isDimmed: hasPrices && row.isApart, marketName: row.market !== own && Object.hasOwn(MARKET_NAMES, row.market) ? MARKET_NAMES[row.market] : null,
   });
   // Without a price while there are prices, and never bought or sold, it is most likely not traded, and a record needs an item
   // that is.
   const canRecord = item.price !== null || view.bank.pricesAt === null || history.length > 0;
-  return html`<section class="card gear-records-card">${head}${remarks(item)}${problemAt(state, key, 'records')}${
+  return html`<section class="card gear-records-card">${head}${remarks(item)}${seenText(history, twins)}${problemAt(state, key, 'records')}${
     history.length === 0 ? '' : html`<ul class="gear-records">${history.map(rowOf)}</ul>`
   }${hasPrices ? asideText(history) : ''}${canRecord ? html`${costMarks(item)}${form(item, state, view.today)}` : html`<p class="gear-hint">No market price is known for it, so there is nothing to record.</p>`}</section>`;
 }

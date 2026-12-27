@@ -268,9 +268,9 @@ export const ASKED_TOO = [
 
 // The engines over the parts of a world, with the one way to a price before them.
 function enginesOf({ datasets, timeseries, pastPrices, marketStore, marketDesk, ...parts }) {
-  const { marketOf, stampOf, held } = marketStore;
+  const { marketOf, stampOf, held, change } = marketStore;
   const gate = createPriceGate({ datasets, timeseries, pastPrices, marketOf, stampOf, viewOf: marketDesk.view });
-  return createEngines({ gate, marketFile: held, ...parts });
+  return createEngines({ gate, marketFile: held, changeMarket: (id, fn) => change(parts.store.get(id), fn), ...parts });
 }
 
 // The registry of the app over the values of the fixtures and the prices of the world, each file there from the start.

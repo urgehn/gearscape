@@ -6,11 +6,16 @@ import { shortDay } from '../../../src/renderer/components/portfolio/words.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { asideRows } from '../../../src/shared/portfolio/aside.js';
 import { addEntry, emptyBook, setCounted } from '../../../src/shared/portfolio/book.js';
+import { repeatsOf } from '../../../src/shared/portfolio/repeats.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
+import { twinsOf } from '../../../src/shared/portfolio/states.js';
 import { playsIn } from '../../shared/market/playsIn.js';
 import { bookOf, offerOf, prices, tradeOf } from '../../shared/portfolio/data.js';
-import { DAY, NOW, count } from './samples.js';
-import { ARROW, BOOK, CLAWS, GLOVES, LEAGUE, M, OLD_BANK, RAPIER, RING, TODAY, TWO_NAMES, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf, withAside, withUnknown, withoutPrices } from './portfolioSamples.js';
+import { DAY, MINUTE, NOW, count } from './samples.js';
+import {
+  ARROW, BOOK, CLAWS, GLOVES, LEAGUE, M, OLD_BANK, PORTFOLIO_SAMPLES, RAPIER, RING, TODAY, TWO_NAMES, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf, withAside,
+  withUnknown, withoutPrices,
+} from './portfolioSamples.js';
 
 const draw = (page, state = {}) => toString(bank.render(page, { now: NOW, gear: page.item.key, ...state }));
 const render = (key, over, state = {}) => draw(gearPage(key, over), state);
@@ -329,6 +334,179 @@ describe('its purchases and sales', () => {
     const scimitar = card(render('dragon scimitar'), 'gear-records-card');
     expect(plain(scimitar)).toContain("You said you didn't buy this.");
     expect(scimitar).toContain('id="gear-mark-undo" data-action="gear-mark" data-cost=""');
+  });
+});
+
+describe('what GearScape saw and is not sure of', () => {
+  const SEEN = NOW - 5 * DAY;
+  const NOT_CHECKED = "What GearScape saw in the Grand Exchange hasn't been checked against the game's own list yet.";
+  // A whip for 2M in the first slot, which left it a minute after it was seen. What is different is told by `over`.
+  const whipSeen = (id, since, over = {}) => ({ ...offerOf(WHIP, 1, 2 * M, TODAY), id, at: since, lastAt: since, inSlot: false, closedAt: since + MINUTE, ...over });
+  const twice = (over) => [whipSeen('a', SEEN, over), whipSeen('b', SEEN + 2 * MINUTE, over)];
+  const SOLD = { side: 'sell', listed: 3 * M, spent: 3 * M, tax: 60_000 };
+  const running = (over) => [whipSeen('a', SEEN, { total: 3, state: 'running', ...over })];
+  // The records with what the desk works out over the whole book. leftOut: when the player left the offer 'a' out.
+  const inBook = (offers, { leftOut = null, entries = [] } = {}) => ({
+    book: { ...bookOf(...entries), offers }, repeats: repeatsOf(offers, { leftOutAt: ({ id }) => (id === 'a' ? leftOut : null) }), twins: twinsOf(offers), chosen: new Set(),
+  });
+  // Each record as the page draws it: whether it is dimmed, what is said of it, whether that is a question, and its buttons with what they say of it.
+  const drawn = (markup) => [...markup.matchAll(/<li class="gear-record([^"]*)">([\s\S]*?)<\/li>/g)].map(([, dimmed, row]) => {
+    const [, asks, note] = row.match(/<div class="gear-record-note([^"]*)">([\s\S]*?)<\/div>/) ?? [null, '', null];
+    const buttons = [...row.matchAll(/data-action="gear-count"[^>]*data-counted="(\w+)"[^>]*>([^<]*)</g)].map(([, as, label]) => [label, as]);
+    return { isAside: dimmed === ' is-aside', isQuestion: asks === ' is-question', note: note === null ? null : plain(note), buttons };
+  });
+  const newest = (over) => drawn(render('abyssal whip', over))[0];
+  const LEAVE_OUT = ['Leave out', 'no'];
+
+  it.each([
+    ['a purchase that may be there twice', inBook(twice()), 'May be there twice. Without it you paid 2M.', [LEAVE_OUT, ['Count both', 'yes']]],
+    ['a sale that may be there twice', inBook(twice(SOLD), { entries: [['buy', WHIP, 3, 1 * M, ago(30)]] }), 'May be there twice. Without it you earned 1.94M.', [LEAVE_OUT, ['Count both', 'yes']]],
+    ['one of which there is no sum', inBook(twice(SOLD)), 'May be there twice.', [LEAVE_OUT, ['Count both', 'yes']]],
+    ['one that may be the one that was left out', inBook([whipSeen('a', SEEN - 30 * DAY, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })], { leftOut: SEEN - 29 * DAY }), 'Is this the one you left out?', [LEAVE_OUT, ['Count it', 'yes']]],
+    ['one near what was written down', inBook([whipSeen('a', SEEN)], { entries: [['buy', WHIP, 1, 2_300_000, ago(5)]] }), 'Is this the one you added?', [['Yes, count it once', 'no'], ['No, count both', 'yes']]],
+  ])('asks about %s', (_what, over, note, buttons) => {
+    expect(newest(over)).toEqual({ isAside: false, isQuestion: true, note, buttons });
+  });
+
+  it.each([
+    ['a purchase', {}, 'More may have been bought after GearScape last looked.'],
+    ['a sale', { ...SOLD, tax: 60_000 }, 'More may have been sold after GearScape last looked.'],
+  ])('says of %s that was running when it was last seen that it may be short, and asks nothing', (_what, over, note) => {
+    expect(newest(inBook(running(over)))).toEqual({ isAside: false, isQuestion: false, note, buttons: [LEAVE_OUT] });
+    // One that is still in its slot goes on, and GearScape sees it.
+    expect(newest(inBook(running({ ...over, inSlot: true, closedAt: null })))).toEqual({ isAside: false, isQuestion: false, note: null, buttons: [LEAVE_OUT] });
+  });
+
+  it('says of one it left out by itself why, dimmed, with the way back', () => {
+    const [left, again] = twice();
+    expect(newest(inBook([{ ...left, counted: 'no' }, again], { leftOut: SEEN + MINUTE }))).toEqual({
+      isAside: true, isQuestion: false, note: 'Left out because it looks like one you left out before. It may be a new one.', buttons: [['Count separately', 'yes']],
+    });
+  });
+
+  it('says both of one that was written down too and may be short', () => {
+    expect(newest(inBook(running({ done: 1 }), { entries: [['buy', WHIP, 1, 2 * M, ago(5)]] }))).toEqual({
+      isAside: true, isQuestion: false, note: 'The same purchase as the one you added, counted once. More may have been bought after GearScape last looked.', buttons: [['Count separately', 'yes'], LEAVE_OUT],
+    });
+  });
+
+  describe('of one that was written down too and may be there twice', () => {
+    const SEPARATELY = ['Count separately', 'yes'];
+    const SAME = 'The same purchase as the one you added, counted once.';
+    const held = { bank: [[WHIP, 9]], inventory: [], equipment: [] };
+    const typed = (quantity) => ({ entries: [['buy', WHIP, quantity, 2 * M, ago(5)]] });
+    const threes = (first) => [whipSeen(first, SEEN), whipSeen('b', SEEN + 2 * MINUTE)].map((offer) => ({ ...offer, total: 3, done: 3, spent: 6 * M }));
+    const ones = (first) => [whipSeen(first, SEEN), whipSeen('b', SEEN + 2 * MINUTE)];
+    const beside = (offers, over) => ({ ...inBook(offers, over), held });
+
+    // It is the second of the two that is asked about, whichever of them is taken for the one that was written down.
+    it.each([
+      ['in full, where the one before it counts beside that', beside(ones('z'), typed(1)), `${SAME} May be there twice. Without it you paid 2M.`],
+      ['in full, where some of the one before it count beside that', beside(threes('z'), typed(4)), `${SAME} May be there twice. Without it you paid 8M.`],
+      ['in part', beside(threes('a'), typed(4)), '1 of these are the same as the one you added. The other 2 count too. May be there twice. Without it you paid 8M.'],
+    ])('it says both, and asks (%s)', (_what, over, note) => {
+      expect(newest(over)).toEqual({ isAside: false, isQuestion: true, note, buttons: [SEPARATELY, LEAVE_OUT] });
+    });
+
+    it('asks nothing where the one before it is counted separately: there are two then in any case', () => {
+      const [first, second] = ones('a');
+      expect(newest(beside([{ ...first, counted: 'yes' }, second], typed(1)))).toEqual({ isAside: true, isQuestion: false, note: SAME, buttons: [SEPARATELY, LEAVE_OUT] });
+    });
+
+    it('says why it is dimmed also where all of them are asked about once', () => {
+      const six = Array.from({ length: 6 }, (_, i) => whipSeen(`w${5 - i}`, SEEN + i * 2 * MINUTE));
+      const markup = render('abyssal whip', beside(six, typed(1)));
+      expect(plain(markup)).toContain('5 of these may be there twice.');
+      expect(drawn(markup).slice(0, 2)).toEqual([
+        { isAside: true, isQuestion: false, note: SAME, buttons: [SEPARATELY, LEAVE_OUT] }, { isAside: false, isQuestion: false, note: null, buttons: [LEAVE_OUT, ['Count both', 'yes']] },
+      ]);
+    });
+
+    // Both are counted already, so to say so may never make more of them.
+    it('"Count both" changes nothing of what was paid, wherever it stands', () => {
+      const [first, second] = ones('a');
+      const books = [
+        [ones('a'), {}], [ones('a'), typed(1)], [ones('z'), typed(1)], [ones('a'), typed(2)], [threes('a'), {}], [threes('a'), typed(4)], [threes('z'), typed(4)],
+        [[{ ...first, counted: 'yes' }, second], typed(1)], [[{ ...first, counted: 'yes' }, second], {}],
+      ];
+      const pageOf = (offers, over) => gearPage('abyssal whip', beside(offers, over));
+      let pressed = 0;
+      for (const [offers, over] of books) {
+        const page = pageOf(offers, over);
+        drawn(draw(page)).forEach(({ buttons }, i) => {
+          if (!buttons.some(([label]) => label === 'Count both')) return;
+          pressed += 1;
+          const { id } = page.item.history[i];
+          const after = pageOf(offers.map((offer) => (offer.id === id ? { ...offer, counted: 'yes' } : offer)), over);
+          expect(after.item.cost.total, JSON.stringify([offers, over])).toBe(page.item.cost.total);
+        });
+      }
+      expect(pressed).toBe(4);
+    });
+  });
+
+  // It may be the one the player added, and the one they left out. What they wrote down goes first, since a "no" says there that it is counted once.
+  it('asks first whether it is the one that was written down', () => {
+    const offers = [whipSeen('a', SEEN - 30 * DAY, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })];
+    expect(newest(inBook(offers, { leftOut: SEEN - 29 * DAY, entries: [['buy', WHIP, 1, 2_300_000, ago(5)]] }))).toEqual({
+      isAside: false, isQuestion: true, note: 'Is this the one you added?', buttons: [['Yes, count it once', 'no'], ['No, count both', 'yes']],
+    });
+  });
+
+  it('asks no more once the player has answered', () => {
+    const [first, second] = twice();
+    for (const [counted, note] of [['yes', 'Counted separately.'], ['no', 'Left out.']]) {
+      expect(newest(inBook([first, { ...second, counted }]))).toEqual({ isAside: counted === 'no', isQuestion: false, note, buttons: [['Undo', 'auto']] });
+    }
+    // Nor where they said in which market it was: that they know this record is an answer too.
+    const later = inBook([whipSeen('a', SEEN - 30 * DAY, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })], { leftOut: SEEN - 29 * DAY });
+    for (const over of [inBook(twice()), later]) {
+      expect(newest(over).isQuestion).toBe(true);
+      expect(newest({ ...over, chosen: new Set(['b']) })).toEqual({ isAside: false, isQuestion: false, note: null, buttons: [LEAVE_OUT] });
+    }
+  });
+
+  it('thirty of the same are asked about once', () => {
+    const many = (n) => inBook(Array.from({ length: n + 1 }, (_, i) => whipSeen(`w${i}`, SEEN + i * 2 * MINUTE)));
+    const manyText = (n) => `${n} of these may be there twice. GearScape can't tell the same order given again from one it saw twice.`;
+    const markup = render('abyssal whip', many(30));
+    expect(count(plain(markup), 'may be there twice')).toBe(1);
+    const [hint] = [...markup.matchAll(/<p class="gear-hint">([\s\S]*?)<\/p>/g)].map(([, text]) => plain(text)).filter((text) => text.includes('twice'));
+    expect(hint).toBe(manyText(30));
+    // It stands above the list, and every one of them can be answered.
+    expect(markup.indexOf('30 of these may be there twice')).toBeLessThan(markup.indexOf('<ul class="gear-records">'));
+    expect(drawn(markup)).toEqual([...Array(30).fill({ isAside: false, isQuestion: false, note: null, buttons: [LEAVE_OUT, ['Count both', 'yes']] }), { isAside: false, isQuestion: false, note: null, buttons: [LEAVE_OUT] }]);
+    // Three are asked about one by one.
+    expect(plain(render('abyssal whip', many(4)))).toContain(manyText(4));
+    const three = render('abyssal whip', many(3));
+    expect(plain(three)).not.toContain('of these may be there twice');
+    expect(drawn(three).map(({ note, isQuestion }) => [note, isQuestion])).toEqual([...Array(3).fill(['May be there twice. Without it you paid 2M.', true]), [null, false]]);
+  });
+
+  it('says once that what it saw has not been checked', () => {
+    const markup = render('abyssal whip', inBook(twice()));
+    expect(count(plain(markup), NOT_CHECKED)).toBe(1);
+    expect(markup.indexOf('been checked against')).toBeLessThan(markup.indexOf('<ul class="gear-records">'));
+    expect(markup).toContain(`<p class="gear-hint">${NOT_CHECKED.replaceAll("'", '&#39;')}</p>`);
+    // Also of what counts nowhere, as it was seen all the same.
+    expect(count(plain(render('dragon arrow', withoutPrices())), NOT_CHECKED)).toBe(1);
+    // What the player wrote down, here or in My Trades, was not seen by GearScape.
+    expect(plain(render('abyssal whip'))).not.toContain('been checked');
+    expect(plain(render('ghrazi rapier'))).not.toContain('been checked');
+    expect(plain(render('dragon scimitar'))).not.toContain('been checked');
+    expect(plain(render('abyssal whip', { ...inBook(twice()), access: 'ironman' }))).not.toContain('been checked');
+  });
+
+  it('a player with nothing in doubt sees no note', () => {
+    const own = PORTFOLIO_SAMPLES().filter((page) => page.item && !page.item.history.some(({ same, near }) => same !== null || near)).map((page) => draw(page));
+    expect(own.length).toBeGreaterThan(5);
+    for (const markup of own) {
+      expect(markup).not.toContain('gear-record-note');
+      expect(plain(markup)).not.toMatch(/twice|left out|last looked/i);
+    }
+    // Nor does the list of all gear say anything of it, whatever is in doubt.
+    const page = gearPage('abyssal whip', inBook(twice()));
+    expect(plain(toString(bank.render(page, { now: NOW })))).not.toMatch(/twice|been checked/);
   });
 });
 

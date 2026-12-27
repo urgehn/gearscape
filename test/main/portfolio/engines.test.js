@@ -1,13 +1,20 @@
 // The portfolio through the engines, over the fixtures of the wiki: where the gear of an account is needed is worked out from its
 // bank as every setup is, in the background, and kept for as long as nothing changed that decides it.
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEngines } from '../../../src/main/engines.js';
+import { createPriceGate } from '../../../src/main/market/gate.js';
+import { createMarketStore } from '../../../src/main/market/store.js';
 import { DEFAULT_SETTINGS } from '../../../src/main/settings.js';
 import { createDatasets } from '../../../src/main/wiki/index.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf } from '../../../src/shared/portfolio/days.js';
 import { emptyUse } from '../../../src/shared/portfolio/use.js';
 import { xpForLevel } from '../../../src/shared/skills.js';
+import { playsIn } from '../../shared/market/playsIn.js';
+import { WHIP, offerOf } from '../../shared/portfolio/data.js';
 import * as fx from '../../shared/setup/data.js';
 import { openGate } from '../market/open.js';
 
@@ -62,6 +69,7 @@ const again = (account, sections = {}, more = {}) => ({
 });
 
 // The engines over those values, with a portfolio in memory. without: datasets that cannot be fetched. loads: loaders in place of those of the values.
+// more: what the engines are given beside or in place of that, or a function that makes it from the datasets.
 function world({ accounts = [holding()], without = [], loads = {}, more = {} } = {}) {
   const clock = { now: fx.FIXTURE_NOW };
   const stored = new Map(accounts.map((account) => [account.id, account]));
@@ -81,7 +89,7 @@ function world({ accounts = [holding()], without = [], loads = {}, more = {} } =
   const gate = openGate({ datasets, pastPrices: { ask: async () => false, held: () => ({ at: clock.now, prices: {} }), state: () => 'ready' } });
   const engines = createEngines({
     gate, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, waitImpl, emit, now: () => clock.now,
-    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [] }, ...more,
+    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [] }, ...(typeof more === 'function' ? more(datasets) : more),
   });
   const [{ id }] = accounts;
   return {
@@ -451,6 +459,72 @@ describe('the engines without the parts of the portfolio', () => {
     expect(view).toMatchObject({ premium: true, needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false, keptOut: [] }, totals: { paid: null } });
     expect(view.bank).toBe(await all.engines.bank(all.id));
     expect(await all.portfolio.record(all.id, { side: 'buy', itemId: CLAWS, quantity: 1, price: 5, day: null })).toEqual({ error: 'not-saved' });
+  });
+});
+
+describe('what the player leaves out', () => {
+  // A book in memory, with one purchase of a whip that GearScape saw.
+  const whip = { ...offerOf(WHIP, 1, 2_000_000, dayOf(fx.FIXTURE_NOW - 5 * DAY)), inSlot: false };
+  const bookFile = () => {
+    const file = { content: { ...emptyBook(), offers: [whip] } };
+    file.get = async () => file.content;
+    file.change = vi.fn(async (_account, fn) => {
+      file.content = (await fn(file.content, {})).book;
+    });
+    return file;
+  };
+  const filesOf = (book) => ({ book, use: { get: async () => emptyUse() } });
+  const PAST = { ask: async () => false, held: () => ({ at: fx.FIXTURE_NOW, prices: {} }), state: () => 'ready' };
+
+  let dir;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-left-out-'));
+  });
+  afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+  it('does not count as a change of market', async () => {
+    const onChange = vi.fn();
+    const markets = createMarketStore({ dir, onChange, now: () => fx.FIXTURE_NOW });
+    const player = { id: holding().id, rsn: 'Test Main' };
+    await markets.change(player, () => playsIn(fx.FIXTURE_NOW, ['main']));
+    const book = bookFile();
+    const all = await made({ more: (datasets) => ({
+      gate: createPriceGate({
+        datasets, timeseries: { get: async () => null, held: () => null }, pastPrices: PAST, marketOf: markets.marketOf, stampOf: markets.stampOf, viewOf: () => ({ market: 'main' }),
+      }),
+      marketFile: markets.held, changeMarket: (id, fn) => markets.change({ ...player, id }, fn), portfolioFiles: filesOf(book),
+    }) });
+    const upgrades = await all.engines.upgrades(all.id);
+    await quietIn(all);
+    for (const spy of [onChange, all.yieldImpl]) spy.mockClear();
+    expect((await all.portfolio.view(all.id)).totals.paid).toBe(2_000_000);
+
+    for (const [counted, paid] of [['no', null], ['auto', 2_000_000], ['no', null]]) {
+      expect(await all.portfolio.count(all.id, { id: whip.id, counted })).toEqual({ ok: true });
+      expect((await all.portfolio.view(all.id)).totals.paid, counted).toBe(paid);
+      expect(await all.engines.upgrades(all.id)).toBe(upgrades);
+    }
+    expect(markets.held(all.id).records[whip.id].leftOut).toBe(fx.FIXTURE_NOW);
+    await quietIn(all);
+    for (const spy of [onChange, all.yieldImpl]) expect(spy).not.toHaveBeenCalled();
+
+    // What a change of market does, so that this can be told from none.
+    await markets.change(player, () => playsIn(fx.FIXTURE_NOW, ['main'], ['hardcore', fx.FIXTURE_NOW - DAY]));
+    await all.engines.upgrades(all.id);
+    for (const spy of [onChange, all.yieldImpl]) expect(spy).toHaveBeenCalled();
+  });
+
+  it('is not left out by engines that cannot write down when it was', async () => {
+    const book = bookFile();
+    const { portfolio, id } = world({ more: { portfolioFiles: filesOf(book) } });
+    expect(await portfolio.count(id, { id: whip.id, counted: 'no' })).toEqual({ error: 'not-saved' });
+    expect(book.change).not.toHaveBeenCalled();
+    expect(said.mock.calls).toEqual([['Could not store a change of the portfolio:', 'unknown']]);
+  });
+
+  it('is handed out with the rest of the book, each offer with how sure Bank is of it', async () => {
+    const { portfolio, id } = world({ more: { portfolioFiles: filesOf(bookFile()) } });
+    expect(await portfolio.marked(id)).toEqual([{ ...whip, mark: 'confirmed' }]);
   });
 });
 

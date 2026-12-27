@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanMarket, emptyMarket, marketNow } from '../../../src/shared/market/file.js';
 import { HARDCORE_OPENED, MARKETS } from '../../../src/shared/market/markets.js';
 import {
-  leftOutAt, marketOfRecord, marketOfTrade, onlyMain, onlyMainTrades, onlyMarket, sayLeftOut, stampOf, wordOf,
+  leftOutAt, marketOfRecord, marketOfTrade, onlyMain, onlyMainTrades, onlyMarket, sayLeftOut, stampOf, wordOf, wordsOf,
 } from '../../../src/shared/market/records.js';
 import { addEntry, cleanBook, emptyBook } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf, timeOfDay } from '../../../src/shared/portfolio/days.js';
@@ -1234,6 +1234,37 @@ describe('made-up characters whose true course is known', () => {
       expect(sayLeftOut(value, offer, or(T))).toBeTypeOf('object');
     }
     expect(kept).toBeGreaterThan(1_000);
+  });
+});
+
+describe('wordsOf', () => {
+  const COUNT = 400;
+  // As many offers as that in one slot, each of another price, and a word for each. Every other one lost the id its word was said of.
+  const offers = Array.from({ length: COUNT }, (_, index) => seen(T + index * HOUR, T + index * HOUR, { id: `o${index}`, listed: 1_000_000 + index, counted: 'no' }));
+  const saidOf = ({ side, itemId, listed: price, total, at }) => ({ leftOut: at + MIN, about: { side, itemId, price, total, at } });
+  const records = Object.fromEntries(offers.map((offer, index) => [index % 2 === 0 ? offer.id : `gone${index}`, saidOf(offer)]));
+  const book = { entries: [], offers };
+
+  it('says of every record what wordOf() and leftOutAt() say of it', () => {
+    const file = withWords(MOVED, records);
+    const words = wordsOf(file, book);
+    for (const offer of offers) {
+      expect(words.wordOf(offer)).toBe(wordOf(file, offer, book));
+      expect(words.wordOf(offer)).not.toBeNull();
+      expect(words.leftOutAt(offer)).toBe(offer.at + MIN);
+    }
+    for (const other of [typed(null), trade([T]), seen(T, T, { id: 'x', side: 'sell' }), null]) expect(words.wordOf(other)).toBeNull();
+  });
+
+  // The book of a player who corrects much grows without a limit, and Bank asks about every offer of it each time it is opened.
+  it('goes through the words once, however many records it is asked about', () => {
+    let [listed, looked] = [0, 0];
+    const counted = Object.fromEntries(Object.entries(records).map(([id, word]) => [id, { leftOut: word.leftOut, get about() { looked += 1; return word.about; } }]));
+    const file = { ...MOVED, records: new Proxy(counted, { ownKeys: (target) => { listed += 1; return Reflect.ownKeys(target); } }) };
+    const words = wordsOf(file, book);
+    for (const offer of offers) expect(words.leftOutAt(offer)).toBe(offer.at + MIN);
+    expect(listed).toBeLessThanOrEqual(2);
+    expect(looked).toBeLessThan(10 * COUNT);
   });
 });
 

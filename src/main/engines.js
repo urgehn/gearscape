@@ -119,6 +119,7 @@ const GOAL_READ = [...PROGRESS_READ, 'prices'];
 const NO_TRADES = Object.freeze({ get: async () => emptyLedger(), change: () => Promise.reject(new Error('no store for trades')) });
 // The same of a build without what is known of the markets: of no trade it is known where it was made, so none is counted.
 const NO_MARKET_FILE = () => emptyMarket();
+const NO_MARKET_CHANGE = () => Promise.reject(new Error('no store for the market'));
 // And of one without what the portfolio is kept in.
 const NO_PORTFOLIO_FILES = Object.freeze({
   book: Object.freeze({ get: async () => emptyBook(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
@@ -601,7 +602,8 @@ function taskOfSetup(task, { activity, entry }) {
 }
 
 // gate: createPriceGate(), the one way to the datasets and to every price. marketFile(accountId): the market file of an account as
-// it is now, for the desk of the GE Trading Assistant. store: the account store. settings: the settings store.
+// it is now, for the desk of the GE Trading Assistant and the portfolio. changeMarket(accountId, fn): one change of that file, → a promise of
+// { file, isSaved }, for what the player leaves out of the portfolio. store: the account store. settings: the settings store.
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop. isUnlocked: () → whether the account has the
@@ -616,7 +618,7 @@ function taskOfSetup(task, { activity, entry }) {
 //     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries, geTradingRefusal,
 //     trading: the whole desk, portfolio: the whole desk, isGear }
 export function createEngines({
-  gate, marketFile = NO_MARKET_FILE, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, trades = NO_TRADES, emit,
+  gate, marketFile = NO_MARKET_FILE, changeMarket = NO_MARKET_CHANGE, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, trades = NO_TRADES, emit,
   portfolioFiles = NO_PORTFOLIO_FILES, gearWatch = NO_WATCH, saves = NO_SAVES, now = Date.now, waitImpl,
 }) {
   if (typeof gate?.pricesOf !== 'function') throw new TypeError('createEngines: expected a price gate');
@@ -2308,7 +2310,7 @@ export function createEngines({
   }
 
   const portfolio = createPortfolioDesk({
-    gate, marketFile, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
+    gate, marketFile, changeMarket, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
     setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, saves, emit, now, wait: waitImpl,
   });
 

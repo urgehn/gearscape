@@ -79,6 +79,32 @@ describe('twinsOf', () => {
     for (const offers of [[A, b, c], [c, b, A], [b, c, A]]) expect(twins(offers)).toEqual({ b: 'a', c: 'b' });
   });
 
+  // One purchase that was written down three times. The player leaves out the one in the middle: the other two still count, and
+  // are still the same one.
+  it('of three, leaving out the middle one keeps the question at the third, now about the first', () => {
+    const b = bought('b', T + 2 * MINUTE, { counted: 'no' });
+    const c = bought('c', b.closedAt + 2 * MINUTE);
+    const d = bought('d', c.closedAt + 2 * MINUTE);
+    expect(twins([A, b, c, d])).toEqual({ c: 'a', d: 'c' });
+    expect(twins([A, b, { ...c, counted: 'no' }, d])).toEqual({ d: 'a' });
+    // With all before it left out there is none that it could be the same as.
+    expect(twins([{ ...A, counted: 'no' }, b, c])).toEqual({});
+  });
+
+  it('it goes over one that was left out only where each of them came just after the one before', () => {
+    const b = bought('b', T + 2 * MINUTE, { counted: 'no' });
+    const c = bought('c', b.closedAt + 2 * MINUTE);
+    const of = (first, middle, last) => twins([first, middle, last])[last.id] ?? null;
+    expect(of(A, b, c)).toBe('a');
+    // Five minutes are counted from the one that left the slot last, and not from the first.
+    expect(of(A, { ...b, closedAt: T + 4 * MINUTE }, { ...c, at: T + 9 * MINUTE, lastAt: T + 9 * MINUTE })).toBe('a');
+    expect(of(A, b, bought('c', b.closedAt + REOPENED_MS + 1))).toBeNull();
+    // The one in the middle is another purchase, was running, or was watched while it filled.
+    const late = bought('b', T + REOPENED_MS + 1, { counted: 'no' });
+    expect(of(A, late, bought('c', late.closedAt + 2 * MINUTE))).toBeNull();
+    for (const other of [{ itemId: BOW }, { state: 'running' }, { lastAt: T + 3 * MINUTE - 1 }, { closedAt: null }]) expect(of(A, { ...b, ...other }, c), JSON.stringify(other)).toBeNull();
+  });
+
   it('refuses what is no list of offers, and changes nothing it is given', () => {
     expect(() => twinsOf(null)).toThrow(TypeError);
     expect(() => twinsOf({})).toThrow(TypeError);

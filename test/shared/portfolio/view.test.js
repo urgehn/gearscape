@@ -2,8 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { asideRows } from '../../../src/shared/portfolio/aside.js';
 import { setCounted, setMark } from '../../../src/shared/portfolio/book.js';
-import { needsByFamily, portfolioItem, portfolioNews, portfolioView } from '../../../src/shared/portfolio/view.js';
+import { repeatsOf } from '../../../src/shared/portfolio/repeats.js';
+import { twinsOf } from '../../../src/shared/portfolio/states.js';
+import { marksOf, needsByFamily, portfolioItem, portfolioNews, portfolioView } from '../../../src/shared/portfolio/view.js';
 import { addFill } from '../../../src/shared/trading/ledger.js';
+import { BOOK as SAMPLE_BOOK, gearGiven } from '../../renderer/views/portfolioSamples.js';
 import { playsIn } from '../market/playsIn.js';
 import {
   ARROW, CLAWS, COINS, GLOVES, HOUR, M, NOW, PICKAXE, RAPIER, RING, SCIMITAR, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WEBWEAVER, WHIP,
@@ -721,5 +724,197 @@ describe('an account that gets no prices', () => {
   it('does not call gear gone that may lie in a container nobody read', () => {
     const pastOf = (records) => portfolioView({ ...without('premium', { aside: asideOf(records) }), bank: givenFor({ bank: [[CLAWS]] }, { latest: null }).bank }).past.map(({ key }) => key);
     expect(pastOf(BOOK)).toEqual(['ghrazi rapier']);
+  });
+});
+
+// --- how sure Bank is of a record -----------------------------------------------------------------
+
+const MINUTE = 60 * 1000;
+const SEEN = NOW - 5 * DAY_MS;
+// A Whip bought for 2M in the first slot, which left it a minute after it was seen. What is different is told by `over`.
+const whipSeen = (id, since, over = {}) => ({ ...offerOf(WHIP, 1, 2 * M, TODAY), id, at: since, lastAt: since, inSlot: false, closedAt: since + MINUTE, ...over });
+// The records with what the desk works out over the whole book (main/portfolio/desk.js). leftOut: when the player left one out, by id.
+const inBook = (offers, { leftOut = {}, chosen = [], entries = [] } = {}) => ({
+  book: { ...bookOf(...entries), offers }, repeats: repeatsOf(offers, { leftOutAt: ({ id }) => leftOut[id] ?? null }), twins: twinsOf(offers), chosen: new Set(chosen),
+});
+const owning = (qty) => ({ bank: [[WHIP, qty]], inventory: [], equipment: [] });
+const whipOf = (qty, over) => portfolioItem(givenFor(owning(qty), over), 'abyssal whip');
+const ROW_KEYS = [
+  'kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market', 'state', 'repeats', 'without',
+];
+const TWICE = [whipSeen('a', SEEN), whipSeen('b', SEEN + 2 * MINUTE)];
+
+describe('how sure Bank is of a record', () => {
+  it('a purchase that may be there twice says what was paid without it', () => {
+    for (const [qty, total] of [[1, 2 * M], [2, 4 * M]]) {
+      const { history, cost } = whipOf(qty, inBook(TWICE));
+      expect(cost.total).toBe(total);
+      expect(history).toMatchObject([
+        { id: 'b', counts: 1, counted: 'auto', state: 'twice', without: 2 * M, repeats: null }, { id: 'a', counts: 1, counted: 'auto', state: 'confirmed', without: null, repeats: null },
+      ]);
+    }
+  });
+
+  // Two bought for 1M each, and a sale of one for 3M, less 60K tax, that is there twice.
+  it('a sale that may be there twice says what was earned without it', () => {
+    const sale = (id, since) => whipSeen(id, since, { side: 'sell', listed: 3 * M, spent: 3 * M, tax: 60_000 });
+    const { history, cost } = whipOf(1, inBook([sale('a', SEEN), sale('b', SEEN + 2 * MINUTE)], { entries: [['buy', WHIP, 2, 1 * M, ago(30)]] }));
+    expect(cost.realized).toBe(2 * 1_940_000);
+    expect(history[0]).toMatchObject({ id: 'b', side: 'sell', state: 'twice', without: 1_940_000 });
+  });
+
+  it('says no sum where there is none without it, or where it would be a loss', () => {
+    // None of them is there any more, so nothing was paid for what is.
+    const gone = portfolioItem(givenFor({ bank: [[CLAWS]], inventory: [], equipment: [] }, inBook(TWICE)), 'abyssal whip');
+    expect(gone.history[0]).toMatchObject({ id: 'b', state: 'twice', without: null });
+    const sale = (id, since) => whipSeen(id, since, { side: 'sell' });
+    const sold = [sale('a', SEEN), sale('b', SEEN + 2 * MINUTE)];
+    for (const [paid, without] of [[3 * M, null], [2 * M, null], [2 * M - 1, 1]]) {
+      expect(whipOf(1, inBook(sold, { entries: [['buy', WHIP, 2, paid, ago(30)]] })).history[0], String(paid)).toMatchObject({ id: 'b', state: 'twice', without });
+    }
+    // What the sales earned is not known where nothing says what they cost.
+    expect(whipOf(1, inBook(sold)).history[0]).toMatchObject({ state: 'twice', without: null });
+  });
+
+  it('of 300 such rows the newest 20 have a sum', () => {
+    const many = Array.from({ length: 301 }, (_, i) => whipSeen(`w${i}`, SEEN + i * 2 * MINUTE));
+    const { history } = whipOf(301, inBook(many));
+    expect(history.filter(({ state }) => state === 'twice')).toHaveLength(300);
+    expect(history.map(({ without }) => without)).toEqual([...Array(20).fill(600 * M), ...Array(281).fill(null)]);
+    expect(history[0].id).toBe('w300');
+    // What was written down since is none of them.
+    const beside = whipOf(301, inBook(many, { entries: Array.from({ length: 25 }, () => ['buy', WHIP, 1, 9 * M, TODAY]) })).history;
+    expect(beside.slice(0, 25).every(({ kind }) => kind === 'typed')).toBe(true);
+    expect(beside.filter(({ without }) => without !== null).map(({ id }) => id)).toEqual(Array.from({ length: 20 }, (_, i) => `w${300 - i}`));
+  });
+
+  it('a repeat that is out counts nothing and keeps its own answer', () => {
+    const doubts = inBook([whipSeen('a', SEEN, { counted: 'no' }), whipSeen('b', SEEN + 2 * MINUTE)], { leftOut: { a: SEEN + MINUTE } });
+    const { history, cost } = whipOf(1, doubts);
+    expect(history).toMatchObject([{ id: 'b', counts: 0, counted: 'auto', repeats: 'out', state: 'missing', without: null }, { id: 'a', counts: 0, counted: 'no', repeats: null, state: 'corrected' }]);
+    expect(cost).toMatchObject({ known: 0, missing: 1, total: null });
+    expect(portfolioView(givenFor(owning(1), doubts)).totals).toMatchObject({ paid: null, paidItems: 0, missing: 1 });
+    // Neither is it the same as what the player wrote down: that counts.
+    const beside = whipOf(1, inBook(doubts.book.offers, { leftOut: { a: SEEN + MINUTE }, entries: [['buy', WHIP, 1, 2 * M, ago(5)]] }));
+    expect(beside.cost).toMatchObject({ known: 1, total: 2 * M, sources: ['typed'] });
+    expect(beside.history.find(({ id }) => id === 'b')).toMatchObject({ counts: 0, same: null, near: false, repeats: 'out' });
+  });
+
+  it('a repeat that is asked about counts, and has no sum of its own', () => {
+    const month = SEEN - 30 * DAY_MS;
+    const offers = [whipSeen('a', month, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })];
+    const { history, cost } = whipOf(2, inBook(offers, { leftOut: { a: month + MINUTE }, entries: [['buy', WHIP, 1, 9 * M, ago(60)]] }));
+    expect(history[0]).toMatchObject({ id: 'b', counts: 1, counted: 'auto', repeats: 'asked', state: 'twice', without: null });
+    expect(cost).toMatchObject({ known: 2, total: 11 * M });
+  });
+
+  it('one that was running when it was last seen may be short, and one in its slot is not', () => {
+    const running = (over) => whipSeen('a', SEEN, { total: 3, state: 'running', ...over });
+    const stateOf = (offer) => whipOf(1, inBook([offer])).history[0].state;
+    expect(stateOf(running())).toBe('missing');
+    expect(stateOf(running({ inSlot: true, closedAt: null }))).toBe('confirmed');
+  });
+
+  it('what the player wrote or said stands, also of its market alone', () => {
+    const entries = [['buy', WHIP, 1, 2 * M, ago(9)]];
+    const statesOf = (over) => Object.fromEntries(whipOf(4, over).history.map(({ kind, id, state }) => [kind === 'trade' ? 'trade' : id, state]));
+    const offers = [...TWICE, whipSeen('c', SEEN - 2 * DAY_MS, { slot: 1, counted: 'yes' })];
+    expect(statesOf({ ...inBook(offers, { entries }), trades: [tradeOf(WHIP, 1, 9 * M, ago(20))] })).toEqual({ trade: 'corrected', e1: 'corrected', a: 'confirmed', b: 'twice', c: 'corrected' });
+    const chosen = whipOf(2, inBook(TWICE, { chosen: ['b'] })).history[0];
+    expect(chosen).toMatchObject({ id: 'b', state: 'corrected', without: null, repeats: null });
+  });
+
+  // It is asked whether it is the one that was written down, so there is no second question and no sum for one.
+  it('one that is near another record is asked about as that alone', () => {
+    const { history } = whipOf(2, inBook(TWICE, { entries: [['buy', WHIP, 1, 2_300_000, ago(5)]] }));
+    expect(history.filter(({ kind }) => kind === 'offer')).toMatchObject([{ id: 'b', near: true, state: 'twice', without: null }, { id: 'a', near: true, state: 'twice', without: null }]);
+  });
+
+  // "Count both" would count the second one beside the two that the player wrote down.
+  it('two that the player wrote down as well are no question', () => {
+    const typed = (quantity) => ({ entries: [['buy', WHIP, quantity, 2 * M, ago(5)]] });
+    const rowsOf = (offers, over) => whipOf(2, inBook(offers, over)).history.filter(({ kind }) => kind === 'offer').map(({ id, counts, same, state, repeats }) => [id, counts, same, state, repeats]);
+    expect(rowsOf(TWICE, typed(2))).toEqual([['b', 0, 'typed', 'confirmed', null], ['a', 0, 'typed', 'confirmed', null]]);
+    // Of one that was written down the other counts too, whichever of the two is taken for that one.
+    expect(rowsOf(TWICE, typed(1))).toEqual([['b', 1, null, 'twice', null], ['a', 0, 'typed', 'confirmed', null]]);
+    const turned = [whipSeen('z', SEEN), whipSeen('b', SEEN + 2 * MINUTE)];
+    expect(rowsOf(turned, typed(1))).toEqual([['b', 0, 'typed', 'twice', null], ['z', 1, null, 'confirmed', null]]);
+    // Nor is it one that may be the one that was left out: it counts nothing beside what was written down.
+    const month = SEEN - 30 * DAY_MS;
+    const later = [whipSeen('a', month, { counted: 'no' }), whipSeen('b', SEEN, { begun: false })];
+    expect(rowsOf(later, { ...typed(1), leftOut: { a: month + MINUTE } })[0]).toEqual(['b', 0, 'typed', 'confirmed', null]);
+  });
+
+  // The answer "yes" counts it beside what the player wrote down.
+  it('one that stands for what the player wrote down is a question only where something counts that would not without it', () => {
+    const typed = (quantity) => [['buy', WHIP, quantity, 2 * M, ago(5)]];
+    const second = (over) => {
+      const { cost, history } = whipOf(9, over);
+      const { counts, same, state, without } = history.find(({ id }) => id === 'b');
+      return [cost.total, counts, same, state, without];
+    };
+    // Four were written down, and three were seen twice. Two of the six count beside the four, be it of the second three or of the first.
+    const threes = (first) => [whipSeen(first, SEEN), whipSeen('b', SEEN + 2 * MINUTE)].map((offer) => ({ ...offer, total: 3, done: 3, spent: 6 * M }));
+    expect(second(inBook(threes('a'), { entries: typed(4) }))).toEqual([12 * M, 2, 'typed', 'twice', 8 * M]);
+    expect(second(inBook(threes('z'), { entries: typed(4) }))).toEqual([12 * M, 0, 'typed', 'twice', 8 * M]);
+    // The player counts the first one beside what they wrote down, so there are two, with the second or without it.
+    const [first, later] = TWICE;
+    expect(second(inBook([{ ...first, counted: 'yes' }, later], { entries: typed(1) }))).toEqual([4 * M, 0, 'typed', 'confirmed', null]);
+    // The first one is of another market and counts nowhere.
+    const { book, ...doubts } = inBook(TWICE, { entries: typed(1) });
+    for (const market of ['hardcore', null]) {
+      const aside = asideOf({ offers: [first] }, playsIn(NOW, [market], ['main', SEEN + 90_000]));
+      expect(second({ ...doubts, book: { ...book, offers: [later] }, aside }), String(market)).toEqual([2 * M, 0, 'typed', 'confirmed', null]);
+    }
+  });
+
+  // The player said in which market it was, and not that it is to be left out.
+  it('one that is left out by itself is not called the doing of the player, also where they named its market', () => {
+    const offers = [whipSeen('a', SEEN, { counted: 'no' }), whipSeen('b', SEEN + 2 * MINUTE)];
+    const { history } = whipOf(1, inBook(offers, { leftOut: { a: SEEN + MINUTE }, chosen: ['b'] }));
+    expect(history).toMatchObject([{ id: 'b', counts: 0, repeats: 'out', state: 'missing' }, { id: 'a', state: 'corrected' }]);
+  });
+
+  it('changes no figure of an account that has nothing in doubt', () => {
+    const { repeats, twins, chosen } = inBook(SAMPLE_BOOK.offers);
+    for (const access of ['premium', 'free']) {
+      const [plain, told] = [gearGiven({ access }), gearGiven({ access, repeats, twins, chosen })];
+      const [before, after] = [portfolioView(plain), portfolioView(told)];
+      expect(after.totals).toEqual(before.totals);
+      expect(after.items).toEqual(before.items);
+      for (const key of Object.keys(before.items)) expect(portfolioItem(told, key), key).toEqual(portfolioItem(plain, key));
+      expect(portfolioItem(told, 'berserker ring').history.map(({ kind, state, without, repeats: again }) => [kind, state, without, again])).toEqual([['offer', 'confirmed', null, null], ['typed', 'corrected', null, null]]);
+    }
+  });
+
+  // They count in no figure, so there is nothing to ask of them. The fields are there all the same: the page reads every row alike.
+  it('of another market it asks nothing, and its rows have the same fields', () => {
+    const offers = [...TWICE, whipSeen('c', SEEN - DAY_MS, { slot: 1, state: 'running', total: 3 }), whipSeen('d', SEEN - 2 * DAY_MS, { slot: 2, counted: 'no' })];
+    const away = playsIn(NOW, ['hardcore']);
+    const { repeats, twins, chosen } = inBook(offers, { chosen: ['a'] });
+    expect([...twins.keys()]).toEqual(['b']);
+    const { history } = portfolioItem(givenFor(owning(2), { aside: asideOf({ offers, entries: bookOf(['buy', WHIP, 1, 2 * M, ago(40)]).entries }, away), repeats, twins, chosen }), 'abyssal whip');
+    expect(history.map(({ id, market, counts, state, without, repeats: again }) => [id, market, counts, state, without, again])).toEqual([
+      ['b', 'hardcore', 0, 'confirmed', null, null], ['a', 'hardcore', 0, 'corrected', null, null], ['c', 'hardcore', 0, 'missing', null, null],
+      ['d', 'hardcore', 0, 'corrected', null, null], ['e1', 'hardcore', 0, 'corrected', null, null],
+    ]);
+    for (const row of [...history, ...whipOf(2, inBook(TWICE)).history]) expect(Object.keys(row)).toEqual(ROW_KEYS);
+    // Where the account gets no prices all of them stand like that.
+    const none = portfolioItem({ ...givenFor(owning(2), { latest: null, past: null, noPrices: VIEW_OF_HARDCORE, aside: asideOf({ offers }, away) }), repeats, twins, chosen }, 'abyssal whip');
+    expect(none.history).toMatchObject([{ id: 'b', state: 'confirmed' }, { id: 'a', state: 'corrected' }, { id: 'c', state: 'missing' }, { id: 'd', state: 'corrected' }]);
+  });
+
+  it('is not told in the list of all gear', () => {
+    const view = portfolioView(givenFor(owning(2), inBook(TWICE)));
+    expect(JSON.stringify([view.items, view.totals, view.past])).not.toMatch(/"(without|repeats|twice|records)"/);
+    expect(Object.keys(view.items['abyssal whip'])).toEqual(ITEM_KEYS);
+  });
+});
+
+describe('the marks of a whole book', () => {
+  it('are those of the rows of each item, and leave out what is typed', () => {
+    const offers = [...TWICE, whipSeen('r', SEEN, { slot: 2, itemId: RING, listed: 2_300_000, spent: 2_300_000 })];
+    const { book, ...doubts } = inBook(offers, { entries: [['buy', RING, 1, 2 * M, ago(5)], ['buy', WHIP, 1, 9 * M, ago(5)]] });
+    expect(marksOf({ index, access: 'premium', trades: [], ...doubts, book })).toEqual(new Map([['a', 'confirmed'], ['b', 'twice'], ['r', 'twice']]));
   });
 });

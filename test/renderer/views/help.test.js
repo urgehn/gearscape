@@ -61,6 +61,10 @@ describe('the Help view', () => {
     expect(answerTo(markup, 'How does GearScape know what I paid?')).toContain(COUNT_APART);
   });
 
+  it('says that a purchase in doubt says so on its own row', () => {
+    expect(answerTo(markup, 'How does GearScape know what I paid?')).toContain('A purchase that may be there twice, or may be short, says so beside it.');
+  });
+
   it('is a static view that needs no data', async () => {
     expect(help.id).toBe('help');
     expect(help.title).toBe('Help');

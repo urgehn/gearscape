@@ -12,6 +12,8 @@
 //   use: of use.js, book: of book.js, trades: [trade] of My Trades, each null where its file could not be read. Of the records only
 //     those of the main game are in them,
 //   aside: the rows of all others, of asideRows() (aside.js): they are shown, and no figure is made of them,
+//   repeats: of repeatsOf() (repeats.js), twins: of twinsOf() (states.js), chosen: Set of the ids of the offers the player named a market for, be it
+//     of a part of them. All three are of the whole book, whatever the market of its records is, and count as empty where they are not given,
 //   noPrices: why the account gets no prices, the MarketView of its market, or null where it does. Then latest and past are null, every
 //     record is in `aside`, and the book holds the marks alone,
 //   leftOut: what the plugin leaves out, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
@@ -51,7 +53,14 @@
 // portfolioItem(): { accountId, key, name, slot, image, qty, locations, counts, price, the fields of an item, its advice with reasons and missing,
 //   needs: [{ activityId, name, slayer, how, wanted }], saved: [name of a RuneLite setup],
 //   sale: of saleOf(), of one sold now, with gain: { gp, share }, what it brings after tax against the average paid, null where that is not known,
-//   history: of positionOf(), or of the rows put aside alone, chart: { itemId, lookback } }
+//   history: of positionOf(), or of the rows put aside alone, each row with
+//     state: how sure Bank is of it, one of STATES (states.js),
+//     repeats: 'out' where it looks like one the player left out and is left out with it, so that it counts nothing though `counted` says what is
+//       stored, 'asked' where it counts and may be that one, else null,
+//     without: for one that may be there twice, what the figures were if it did not count: paid for what is there, or earned by selling. null where
+//       there is no such sum, and for all but the newest 20 of them.
+//     A row that is put aside counts in no figure, so nothing is asked of it: the last two are null.
+//   chart: { itemId, lookback } }
 
 import { dayWords } from '../format.js';
 import { midPrice } from '../prices.js';
@@ -60,6 +69,7 @@ import { adviseOn } from './advice.js';
 import { historyOf, positionOf } from './cost.js';
 import { dayOf, daysBetween } from './days.js';
 import { blindFamily, isSpent } from './scope.js';
+import { stateOf } from './states.js';
 import { changeOf, lookbackFor, moveOf, saleOf } from './trend.js';
 import { useOf, watchOf, watchedFrom } from './use.js';
 
@@ -67,6 +77,8 @@ import { useOf, watchOf, watchedFrom } from './use.js';
 export const ACCESS = Object.freeze(['ironman', 'free', 'premium']);
 
 const LOOKS = 5;
+// For how many records of an item that may be there twice it is worked out what the figures were without them.
+const WITHOUT_ROWS = 20;
 // The assessments that ask for a look, in the order they are shown.
 const TO_LOOK_AT = ['sell', 'review'];
 
@@ -95,6 +107,82 @@ export function needsByFamily(needed, places, keyOf) {
   return new Map([...families].map(([key, byPlace]) => [key, places.map(({ activityId }) => byPlace.get(activityId)).filter((need) => need !== undefined)]));
 }
 
+// --- how sure Bank is of a record ----------------------------------------------------------------
+
+// What is known of the offers of the book beside what is stored of them. Whoever has none of it leaves it out.
+const doubtsOf = ({ repeats = new Map(), twins = new Map(), chosen = new Set() }) => ({ repeats, twins, chosen });
+const NO_DOUBTS = doubtsOf({});
+
+const uncounted = (offer) => ({ ...offer, counted: 'no' });
+// The offers as they count: one that is left out by itself counts as if the player had said so.
+const asTheyCount = (offers, { repeats }) => offers.map((offer) => (repeats.get(offer.id)?.isOut === true ? uncounted(offer) : offer));
+
+const byId = (offers) => new Map(offers.map((offer) => [offer.id, offer]));
+
+// Whether all of an offer stands in what the player wrote down, so that it counts nothing beside that.
+const isWritten = ({ same, counts }) => same !== null && counts === 0;
+
+// Whether one of two offers that may be one counts too much, if they are. It does where the second counts, or would leave what the player wrote
+// down to the first, which then counts no more beside that. It does not where the player wrote down both, where they count the first beside what
+// they wrote down, or where the first is of another market (undefined, or a row that counts nothing): there is nothing to ask then, and "Leave
+// out" would change no figure.
+const countsTwice = (row, first) => !isWritten(row) || (first !== undefined && first.counts > 0 && first.counted === 'auto');
+
+// A row of the history with its state, whether it repeats one that was left out, and the answer of the player as it is stored. offers: by id, as they
+// are stored. rows: the rows of the offers beside it, by id.
+// What is left out by itself is never put down to the player, also where they named its market: they did not say that it is to be left out.
+function judged(row, { offers, rows }, { repeats, twins, chosen }) {
+  const { id, kind } = row;
+  if (kind !== 'offer') return { ...row, state: stateOf(row), repeats: null };
+  const offer = offers.get(id);
+  const stored = { ...row, counted: offer.counted };
+  const repeat = isWritten(row) ? null : repeats.get(id) ?? null;
+  const isOut = repeat?.isOut === true;
+  const isTwin = twins.has(id) && countsTwice(row, rows.get(twins.get(id)));
+  const hasWord = chosen.has(id) && !isOut;
+  return { ...stored, state: stateOf(stored, { offer, repeat, isTwin, hasWord }), repeats: repeat === null ? null : isOut ? 'out' : 'asked' };
+}
+
+const offersOf = (history) => history.filter(({ kind }) => kind === 'offer');
+
+// What the player paid for what is there, or earned by selling, if that one did not count. records: what positionOf() was given.
+function figureWithout(records, { id, side }) {
+  const { cost, realized } = positionOf({ ...records, offers: records.offers.map((offer) => (offer.id === id ? uncounted(offer) : offer)) });
+  const gp = side === 'buy' ? cost : realized;
+  return gp !== null && gp > 0 ? gp : null;
+}
+
+// The history of an item as its page shows it. position, records, aside: of describe().
+function historyWith(given, { position, records, aside }) {
+  const doubts = doubtsOf(given);
+  const history = position?.history ?? historyOf(aside);
+  const known = { offers: byId([...(given.book?.offers ?? []), ...aside.flatMap(({ offer }) => offer ?? [])]), rows: byId(offersOf(history)) };
+  let sums = WITHOUT_ROWS;
+  return history.map((row) => {
+    if (position === null || row.market !== 'main') return { ...judged(row, known, { ...NO_DOUBTS, chosen: doubts.chosen }), without: null };
+    const told = judged(row, known, doubts);
+    // What may be another record, or one that was left out, is asked about as that alone.
+    const isTwin = told.state === 'twice' && !told.near && told.repeats === null;
+    if (isTwin) sums -= 1;
+    return { ...told, without: isTwin && sums >= 0 ? figureWithout(records, row) : null };
+  });
+}
+
+// The offers of a book of one market, each with how sure Bank is of it: the same as on the page of its item. access, index, book, trades and the
+// three of repeats, twins and chosen: as for portfolioView(), the book here never null. → Map(id of an offer → one of STATES)
+export function marksOf({ access, index, book, trades, ...more }) {
+  const doubts = doubtsOf(more);
+  // What is no gear any more, or not known to be any, is only itself.
+  const keyOf = ({ itemId }) => index.familyOf(itemId)?.key ?? itemId;
+  const [entries, traded] = [Map.groupBy(book.entries, keyOf), Map.groupBy(access === 'premium' ? trades ?? [] : [], keyOf)];
+  const stored = byId(book.offers);
+  return new Map([...Map.groupBy(asTheyCount(book.offers, doubts), keyOf)].flatMap(([key, offers]) => {
+    const { history } = positionOf({ entries: entries.get(key) ?? [], offers, trades: traded.get(key) ?? [], owned: 0, bankAt: null, heldSince: null });
+    const known = { offers: stored, rows: byId(offersOf(history)) };
+    return offersOf(history).map((row) => [row.id, judged(row, known, doubts).state]);
+  }));
+}
+
 // --- by family ----------------------------------------------------------------------------------
 
 // Whether a trade still accounts for a copy: one that is to be sold, or one that was kept when it was finished.
@@ -107,7 +195,8 @@ const isHeldBy = (trade) => {
 export const readAt = (bank, name) => bank?.sources.find(({ section }) => section === name)?.at ?? null;
 
 // Everything that is told by item id, by the family the id is of. Records of what is no gear any more go under null.
-function sortOut({ access, bank, index, use, book, trades, setups, aside }) {
+function sortOut(given) {
+  const { access, bank, index, use, book, trades, setups, aside } = given;
   const keyOf = (id) => index.familyOf(id)?.key ?? null;
   const byFamily = (list, idOf) => Map.groupBy(list, (each) => keyOf(idOf(each)));
   const itemOf = ({ itemId }) => itemId;
@@ -121,7 +210,7 @@ function sortOut({ access, bank, index, use, book, trades, setups, aside }) {
   // A trade that is only planned bought nothing.
   const traded = byFamily((trades ?? []).filter(({ buys }) => buys.length > 0), itemOf);
   Object.assign(found, {
-    marks: byFamily(Object.entries(book?.marks ?? {}), ([id]) => Number(id)), entries: byFamily(book?.entries ?? [], itemOf), offers: byFamily(book?.offers ?? [], itemOf),
+    marks: byFamily(Object.entries(book?.marks ?? {}), ([id]) => Number(id)), entries: byFamily(book?.entries ?? [], itemOf), offers: byFamily(asTheyCount(book?.offers ?? [], doubtsOf(given)), itemOf),
     aside: byFamily(aside.filter(({ kind }) => kind !== 'trade' || access === 'premium'), itemOf),
   });
   // One of which all was sold says nothing of what is there now.
@@ -178,7 +267,7 @@ function saleBeside(sale, average) {
 }
 
 // owned: a family of the Bank view, or of goneFamily(). → what the list and the page of the item show of it, and beside
-// that: isWorn, blind, seen: its use before judgeable(), position: of cost.js.
+// that: isWorn, blind, seen: its use before judgeable(), position: of cost.js, records: what that was worked out from.
 function describe(given, found, owned) {
   const { access, today, now, settings, bank, index, mapping, latest } = given;
   const { key, qty, price, priceId } = owned;
@@ -195,7 +284,7 @@ function describe(given, found, owned) {
   const item = {
     ...owned, tradeId, itemId: tradeId ?? owned.ownedIds[0] ?? family.best.id, value, high: value === null ? null : value >= settings.minValue,
     isWorn, spent, blind, seen, use: seen === null ? null : judgeable(seen, { spent, blind }),
-    mark: null, aside: found.aside.get(key) ?? [], position: null, cost: null, bought: null, month: null, advice: null, needs: null, saved: null, sale: null,
+    mark: null, aside: found.aside.get(key) ?? [], records: null, position: null, cost: null, bought: null, month: null, advice: null, needs: null, saved: null, sale: null,
   };
   if (access === 'ironman') return item;
 
@@ -204,10 +293,11 @@ function describe(given, found, owned) {
   if (given.noPrices !== null) return item;
   const trades = found.trades.get(key) ?? [];
   if (given.book !== null) {
-    const position = positionOf({
+    item.records = {
       entries: found.entries.get(key) ?? [], offers: found.offers.get(key) ?? [], trades, owned: qty, bankAt: found.bankAt, heldSince: seen?.first ?? null,
       aside: item.aside,
-    });
+    };
+    const position = positionOf(item.records);
     item.position = position;
     item.cost = costOf(position, { complete: bank.complete, inTrades: found.hidden.has(key) });
     item.bought = position.cost === null || price === null ? null : changeOf(position.cost, price * position.known);
@@ -367,10 +457,10 @@ export function portfolioItem(given, key) {
   const owned = familiesOf(given).find((family) => family.key === key) ?? (recordedKeys(found).has(key) ? goneFamily(given, key) : null);
   if (owned === null) return null;
   const item = describe(given, found, owned);
-  const { name, slot, image, qty, locations, counts, price, advice, needs, saved, sale, position, tradeId, aside } = item;
+  const { name, slot, image, qty, locations, counts, price, advice, needs, saved, sale, tradeId } = item;
   return {
     accountId: given.accountId, key, name, slot, image, qty, locations, counts, price, ...listed(item), advice, needs, saved, sale,
-    history: position?.history ?? historyOf(aside),
+    history: historyWith(given, item),
     chart: given.access === 'premium' && tradeId !== null && given.noPrices === null ? { itemId: tradeId, lookback: lookbackFor(sinceWhen(item), given.today) } : null,
   };
 }

@@ -50,7 +50,7 @@ const FAQ = [
   },
   {
     q: html`How does GearScape know what I paid?`,
-    a: html`You type it in on the item's page in Bank, or GearScape sees you buy it on the Grand Exchange while RuneLite and GearScape are both open. An offer you make and collect while GearScape is closed isn't seen, and the very same order placed again within a few minutes or after a restart can be taken for the first one. Add what's missing yourself. If it's then counted as one with the offer GearScape saw, press "Count separately" beside that offer. Ironman accounts see value and use only.`,
+    a: html`You type it in on the item's page in Bank, or GearScape sees you buy it on the Grand Exchange while RuneLite and GearScape are both open. An offer you make and collect while GearScape is closed isn't seen, and the very same order placed again within a few minutes or after a restart can be taken for the first one. Add what's missing yourself. If it's then counted as one with the offer GearScape saw, press "Count separately" beside that offer. A purchase that may be there twice, or may be short, says so beside it. Ironman accounts see value and use only.`,
   },
   {
     q: html`How does it know which gear I use?`,

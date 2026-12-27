@@ -44,6 +44,7 @@ const isOffer = (record) => record?.lastAt !== undefined || record?.begun !== un
 const saysLeftOut = ({ leftOut }) => leftOut !== undefined;
 const saysAnything = (word) => word.period !== undefined || saysLeftOut(word);
 
+const orderOf = ({ side, itemId, price, total }) => [side, itemId, price, total].join(' ');
 const isAbout = ({ side, itemId, price, total, at }, offer) =>
   side === offer.side && itemId === offer.itemId && price === offer.listed && total === offer.total
   && at !== null && at >= offer.at - SEEN_BEFORE_MS && at <= offer.lastAt;
@@ -57,7 +58,8 @@ const isAbout = ({ side, itemId, price, total, at }, offer) =>
 // book: { entries, offers }, all that the account has. isSure: false where the word may be about another offer: one of the book
 // fits as well, or no book is given and nobody can say whether the record of the word is gone.
 function wordFinder({ records }, book, says) {
-  const words = Object.entries(records).filter(([, word]) => says(word));
+  // By what they are about, so that not every word is held against every record.
+  const words = Map.groupBy(Object.entries(records).filter(([, word]) => says(word)), ([, { about }]) => orderOf(about));
   const { entries, offers } = book ?? { entries: [], offers: [] };
   let ids = null; // of the book, gathered when a word is first looked for by what it is about
   const isThere = (id) => {
@@ -68,19 +70,34 @@ function wordFinder({ records }, book, says) {
   return (record) => {
     const id = record?.id;
     if (Object.hasOwn(records, id) && says(records[id])) return { word: records[id], isSure: true };
-    const fitting = isOffer(record) ? words.filter(([other, { about }]) => isAbout(about, record) && !isThere(other)) : [];
+    const alike = isOffer(record) ? words.get(orderOf({ ...record, price: record.listed })) ?? [] : [];
+    const fitting = alike.filter(([other, { about }]) => isAbout(about, record) && !isThere(other));
     if (fitting.length !== 1) return null;
     const [[, word]] = fitting;
     return { word, isSure: (book ?? null) !== null && !fitsAnother(word, id) };
   };
 }
 
+// What the player said of the records of a book, for any number of them: the words are gone through once. book: as for
+// wordFinder(). → { wordOf, leftOutAt }, each from one record, as the two functions of these names below say it.
+export function wordsOf(file, book) {
+  const [findAny, findLeftOut] = [wordFinder(file, book, saysAnything), wordFinder(file, book, saysLeftOut)];
+  return {
+    wordOf(record) {
+      const found = findAny(record);
+      return found?.isSure ? found.word : null;
+    },
+    leftOutAt(offer) {
+      const found = findLeftOut(offer);
+      if (found !== null) return found.word.leftOut;
+      return offer?.counted === 'no' ? firstSettledAt(file) : null;
+    },
+  };
+}
+
 // → what the player said of a record, { period?, leftOut?, about } as the file holds it, or null where they said nothing or
 // that is not sure. book: as for wordFinder(). Without it a word is found by its id alone.
-export function wordOf(file, record, book) {
-  const found = wordFinder(file, book, saysAnything)(record);
-  return found?.isSure ? found.word : null;
-}
+export const wordOf = (file, record, book) => wordsOf(file, book).wordOf(record);
 
 // Writes down that the player left an offer out at that time, or, with null, that it is not left out any more. What was said
 // of its period stays. Only the word under its own id is touched: another record that looks like it may have one of its own.
@@ -113,11 +130,7 @@ function firstSettledAt({ periods, events }) {
 // What was seen after that time and looks like the offer may be left out with it (portfolio/repeats.js). So a time that is too
 // early takes a purchase out of the sums, and one that is too late only lets a record count that is there twice. That is why a
 // word is taken here also where it is not sure.
-export function leftOutAt(file, offer, book) {
-  const found = wordFinder(file, book, saysLeftOut)(offer);
-  if (found !== null) return found.word.leftOut;
-  return offer?.counted === 'no' ? firstSettledAt(file) : null;
-}
+export const leftOutAt = (file, offer, book) => wordsOf(file, book).leftOutAt(offer);
 
 // --- when a record can have been ------------------------------------------------------------------
 
@@ -168,7 +181,7 @@ function canHold({ from, to }, [begin, until]) {
 
 // What holds of a file for any number of records, worked out once. → { ofRecord, ofTrade }, each from one to its market.
 // book: as for wordFinder().
-function readerOf(file, book) {
+export function marketsOf(file, book) {
   const stretches = stretchesOf(file);
   const isOff = (from, until) => isClockOff(file, from, until);
   // Of each stretch, whether it began at a time nobody knows, since a wrong clock wrote that down.
@@ -219,8 +232,8 @@ function readerOf(file, book) {
 
 // record: an entry or an offer of the book, or a fill of a trade, as they are stored. trade: one of the ledger. book: as for
 // wordFinder(). It says something of an offer alone. → 'main', 'hardcore' or 'unknown', never anything else.
-export const marketOfRecord = (file, record, book) => readerOf(file, book).ofRecord(record);
-export const marketOfTrade = (file, trade) => readerOf(file).ofTrade(trade);
+export const marketOfRecord = (file, record, book) => marketsOf(file, book).ofRecord(record);
+export const marketOfTrade = (file, trade) => marketsOf(file).ofTrade(trade);
 
 // --- the records of one market --------------------------------------------------------------------
 
@@ -237,7 +250,7 @@ function split(list, isOwn) {
 // that joinCuts() made of several records, all of one market, is of the market of the stored one it has the id of: by the times
 // of the row, which are those of all of them, it could be of two.
 export function onlyMarket(file, market, { entries, offers }, book) {
-  const { ofRecord } = readerOf(file, book);
+  const { ofRecord } = marketsOf(file, book);
   const stored = new Map((book?.offers ?? []).map((offer) => [offer.id, offer]));
   const isOwn = (record) => ofRecord(stored.get(record.id) ?? record) === market;
   const [[ownEntries, otherEntries], [ownOffers, otherOffers]] = [split(entries, isOwn), split(offers, isOwn)];
@@ -248,7 +261,7 @@ export const onlyMain = (file, records, book) => onlyMarket(file, 'main', record
 
 // → { ledger, aside }: the ledger with the trades of the main game alone, itself where those are all, and the others.
 export function onlyMainTrades(file, ledger) {
-  const { ofTrade } = readerOf(file);
+  const { ofTrade } = marketsOf(file);
   const [trades, aside] = split(ledger.trades, (trade) => ofTrade(trade) === 'main');
   return { ledger: trades === ledger.trades ? ledger : { ...ledger, trades }, aside };
 }

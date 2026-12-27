@@ -15,7 +15,7 @@ import { avg, inputs, series } from '../../shared/trading/data.js';
 
 // The fields that came with the second market and the one judge of whose save RuneLite shows. A page of the main game may have
 // them, and nothing else that is new.
-export const NEW_FIELDS = Object.freeze(['noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut']);
+export const NEW_FIELDS = Object.freeze(['noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut', 'without', 'repeats']);
 
 export const NOW = portfolio.NOW;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,13 +29,16 @@ function timeOf(value) {
   if (Math.abs(value * 1000 - NOW) < 60 * DAY_MS) return `seconds ${value - NOW / 1000}`;
   return value;
 }
+// How sure Bank is of a row of a history is new as well. Its field is called `state`, as are others that were there before, so it
+// is told by the two new ones beside it.
+const isNew = (value, key) => NEW_FIELDS.includes(key) || (key === 'state' && Object.hasOwn(value, 'repeats') && Object.hasOwn(value, 'without'));
 function plain(value) {
   if (value instanceof Map) return ['Map', [...value].map(plain)];
   if (value instanceof Set) return ['Set', [...value].map(plain)];
   if (Array.isArray(value)) return value.map((entry) => plain(entry) ?? null);
   if (typeof value === 'number') return timeOf(value);
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.keys(value).filter((key) => !NEW_FIELDS.includes(key)).toSorted().map((key) => [key, plain(value[key])]));
+  return Object.fromEntries(Object.keys(value).filter((key) => !isNew(value, key)).toSorted().map((key) => [key, plain(value[key])]));
 }
 export const nameOf = (answer) => createHash('sha256').update(JSON.stringify(plain(answer)) ?? 'undefined').digest('hex').slice(0, 24);
 
