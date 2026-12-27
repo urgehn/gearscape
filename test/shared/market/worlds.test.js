@@ -6,7 +6,8 @@ import { LIST_READ_AT, WORLD_ROWS } from '../../../src/shared/market/worldList.j
 import { LIST_LASTS_MS, signOf, wasHardcore, worldAt, worldsOf } from '../../../src/shared/market/worlds.js';
 
 const DAY = 24 * 60 * 60_000;
-const NOW = Date.UTC(2026, 11, 27, 12);
+// A time after the list was read.
+const NOW = Date.UTC(2026, 11, 28, 12);
 const KINDS = ['ordinary', 'hardcore', 'other'];
 // The nine worlds that Jagex took out of Hardcore Worlds on 16 December 2026. Only the day is known, so they end as it begins.
 const ENDED = [642, 643, 650, 651, 655, 656, 669, 670, 672];
@@ -20,7 +21,7 @@ const HARDCORE_NOW = [
 // Worlds that carry a flag of another mode or of a rule of their own, such as Deadman, speedrunning, PvP or Last Man Standing.
 // What save such a world is of was read only from a file that is not approved as a source, so none of them has a row.
 const FLAGGED = [326, 345, 365, 392, 469, 474, 502, 533, 540, 549, 558, 560, 561, 568, 570, 576, 578, 579, 580];
-// The other numbers from 301 to 700 without a row: the worlds whose kind proves nothing, those that were not up at either
+// The other numbers from 301 to 700 without a row: the worlds whose kind proves nothing, those that were not up at any
 // reading, those only the wiki knows, and the numbers that stood in no list at all.
 const NO_ROW = [
   318, 319, 334, 354, 383, 400, 401, 423, 460, 539, 548, 559, 565, 569, 572, 577, 581, 583, 584, 585, 586, 587, 588, 589,
@@ -94,8 +95,8 @@ describe('the list of worlds', () => {
     }
   });
 
-  it('was read on 27 December 2026 at 02:04:32 UTC, and lasts 60 days', () => {
-    expect(new Date(LIST_READ_AT).toISOString()).toBe('2026-12-27T02:04:32.000Z');
+  it('was read on 27 December 2026 at 23:00:32 UTC, and lasts 60 days', () => {
+    expect(new Date(LIST_READ_AT).toISOString()).toBe('2026-12-27T23:00:32.000Z');
     expect(LIST_LASTS_MS).toBe(60 * DAY);
   });
 });

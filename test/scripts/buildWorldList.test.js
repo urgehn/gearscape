@@ -11,6 +11,8 @@ import { FACTS_FILE, LIST_FILE, argsOf, buildWorldList, writeWorldList } from '.
 const OPENED = '2026-11-04T11:00:00Z';
 const OPENED_MS = Date.UTC(2026, 10, 4, 11);
 const READ = '2026-12-27T02:04:32Z';
+// When the list that is shipped was read.
+const SHIPPED = '2026-12-27T23:00:32Z';
 const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 // A world as worlds.json writes it, and as worldList.js does: nothing but the four fits either.
 const FACT_LINE = /^ {4}\{ "world": \d+, "kind": "(ordinary|hardcore|other)", "from": ("[-0-9T:]+Z"|null), "until": ("[-0-9T:]+Z"|null) \},?$/;
@@ -231,7 +233,7 @@ describe('build-world-list', () => {
       const factsText = read(FACTS_FILE);
       const facts = JSON.parse(factsText);
       expect(Object.keys(facts)).toEqual(['readAt', 'worlds']);
-      expect(facts.readAt).toBe(READ);
+      expect(facts.readAt).toBe(SHIPPED);
       expect(facts.worlds).toHaveLength(327);
       for (const each of facts.worlds) {
         expect(Object.keys(each), JSON.stringify(each)).toEqual(['world', 'kind', 'from', 'until']);
@@ -241,7 +243,7 @@ describe('build-world-list', () => {
       }
       // One world on a line and nothing between them: no word in the file but these.
       const lines = factsText.split('\n');
-      expect(lines.slice(0, 3)).toEqual(['{', `  "readAt": "${READ}",`, '  "worlds": [']);
+      expect(lines.slice(0, 3)).toEqual(['{', `  "readAt": "${SHIPPED}",`, '  "worlds": [']);
       expect(lines.slice(-3)).toEqual(['  ]', '}', '']);
       expect(lines).toHaveLength(327 + 6);
       for (const line of lines.slice(3, -3)) expect(line).toMatch(FACT_LINE);

@@ -6,8 +6,8 @@
 // Written by scripts/data/build-world-list.mjs from scripts/data/worlds.json: never edit this file by hand. A row holds
 // these four things and nothing else. The owner made that a condition of shipping the list (docs/DATA-SOURCES.md).
 
-// When the list was read: 2026-12-27T02:04:32Z.
-export const LIST_READ_AT = 1798337072000;
+// When the list was read: 2026-12-27T23:00:32Z.
+export const LIST_READ_AT = 1798412432000;
 
 export const WORLD_ROWS = Object.freeze([
   [301, 'ordinary', 1793790000000, null],
