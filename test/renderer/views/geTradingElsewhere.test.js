@@ -85,6 +85,20 @@ describe.each(NO_PRICES)('a character without prices (%s)', (market, said) => {
     expect(text()).not.toMatch(NONSENSE);
   });
 
+  it('is looked at for the reason in a smoke run, and for no list', async () => {
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { ctx } = await page({ file });
+    for (const sights of [['.market-line'], [], ['.market-line', '.getrade-row']]) {
+      ctx.seen = (selector) => sights.includes(selector);
+      await geTrading.smoke(() => ctx);
+    }
+    expect(failed.mock.calls).toEqual([
+      ['The smoke steps of GE Trading failed: the page does not say why there are no prices'],
+      ['The smoke steps of GE Trading failed: flips are listed without prices'],
+    ]);
+    failed.mockRestore();
+  });
+
   it('is not sent to the shop where the app is locked', async () => {
     const { text, markup, ctx } = await page({ file, unlocked: false }, { picked: 1 });
     expect(text()).toMatch(said);

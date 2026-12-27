@@ -17,7 +17,7 @@ import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
 import { MARKET_FIELDS, RECORD_ACTIONS, closedMarket } from '../components/market/handlers.js';
-import { marketQuestion } from '../components/market/question.js';
+import { SMOKE_REASON_SIGHT, marketQuestion } from '../components/market/question.js';
 import { priceChart } from '../components/priceChart.js';
 import { alertSettings } from '../components/trading/alertSettings.js';
 import { bestTrade, itemPage } from '../components/trading/bestTrade.js';
@@ -549,6 +549,11 @@ const view = {
   // app or without the latest prices. A profile that holds those is a seeded one, which lists flips.
   async smoke(getContext) {
     const { data } = getContext();
+    if ((data?.noPrices ?? null) !== null) {
+      if (getContext().seen?.(SMOKE_REASON_SIGHT) !== true) smokeFailed('the page does not say why there are no prices');
+      if (getContext().seen?.(SMOKE_TRADING_SIGHTS.row) === true) smokeFailed('flips are listed without prices');
+      return;
+    }
     const first = rowsOfData(data)[0];
     if (first === undefined) {
       if (Number.isFinite(data?.prices?.fetchedAt)) smokeFailed(`no flip is listed (5-minute averages: ${averagesState(data)})`);

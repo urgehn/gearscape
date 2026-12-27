@@ -14,28 +14,23 @@ import { wildernessCheck, wildernessCheckData } from '../../scripts/dry-run-wild
 import { mainGate } from '../../scripts/main-gate.mjs';
 import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount, withSkillingPages, withWildernessPages } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
-import { createAccounts } from '../../src/main/accounts.js';
+import { assemble } from '../../src/main/assemble.js';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
 import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
 import { createPastPrices } from '../../src/main/portfolio/past.js';
-import { createGearWatch } from '../../src/main/portfolio/watch.js';
 import { createSettings } from '../../src/main/settings.js';
 import { SMOKE_CA_POINTS, SMOKE_GEAR, SMOKE_OPEN_QUESTS, SMOKE_SAVED_SETUP, SMOKE_SKILL_COUNT, seededRunProblems, smokeAnswerFile } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { parseExporterSnapshot } from '../../src/main/sync/exporter.js';
-import { tableOfMarket } from '../../src/main/sync/hiscores.js';
-import { createSync } from '../../src/main/sync/index.js';
 import { createTrades } from '../../src/main/trades.js';
 import { DATASETS, createDatasets, createTimeseriesCache, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
 import { addDays, dayOf } from '../../src/shared/portfolio/days.js';
-import { readPortfolioSettings } from '../../src/shared/portfolio/settings.js';
 import { checkProgress } from '../../src/shared/progress/check.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
-import { openGate } from '../main/market/open.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
 import * as progress from '../shared/progress/data.js';
 import * as fx from '../shared/setup/data.js';
@@ -82,22 +77,15 @@ async function profileServices(at) {
     cache: createCache(path.join(at, 'wiki-cache')),
     defs: appDefinitions(),
   });
-  // Offline from the start, so no server has said what time it is.
-  const { store, markets, files, trades, judge, load } = createAccounts({ dir: at, app: '0.0.0', clock: { now: () => null, isWrong: () => false } });
-  await load();
   const settings = createSettings(path.join(at, 'settings.json'));
   await settings.load();
-  const gearWatch = createGearWatch({
-    files, isGear: () => engines.isGear(), isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
+  // Put together as the app does it. Offline from the start, so no server has said what time it is.
+  const { engines, sync, store, markets, load } = assemble({
+    dir: at, app: '0.0.0', clock: { now: () => null, isWrong: () => false }, settings, tables: appTables(), datasets, timeseries: createTimeseriesCache({ http }), pastPrices: createPastPrices({ http }),
+    hiscoresHttp: createHttp({ fetchImpl: offline, userAgent: 'GearScape/test' }), homedir: at, detectWindows: async () => ({ running: false, rsns: [] }), isUnlocked: () => true, emit: () => {},
+    pickFile: async () => null, writeFile: async () => {}, onSync: () => {},
   });
-  const engines = createEngines({
-    gate: openGate({ datasets, timeseries: createTimeseriesCache({ http }), pastPrices: createPastPrices({ http }) }), marketFile: markets.held, store, settings, tables: appTables(), trades,
-    portfolioFiles: files, gearWatch, saves: judge,
-  });
-  const sync = createSync({
-    settings, store, markets, judge, tableOf: (id) => tableOfMarket(markets.marketOf(id)), http: createHttp({ fetchImpl: offline, userAgent: 'GearScape/test' }), homedir: at,
-    detectWindows: async () => ({ running: false, rsns: [] }), emit: () => {}, onSnapshot: gearWatch.seen,
-  });
+  await load();
   return { engines, sync, store, settings, markets, fetchImpl };
 }
 
@@ -559,6 +547,27 @@ describe('smoke profile', () => {
     markets.close();
   });
 
+  // The other market: no price anywhere, and every page still has something to say.
+  it('smoke profile: the seeded run of a character of Hardcore Worlds finds the reason where the prices would be', async () => {
+    const { accountId } = await buildSmokeProfile(dir, { market: 'hardcore' });
+    const { engines, sync, settings, markets, fetchImpl } = await profileServices(dir);
+    fetchImpl.mockImplementation((url) => profileAnswer(dir, url));
+    expect(markets.held(accountId).periods).toEqual([expect.objectContaining({ market: 'hardcore', basis: 'player' })]);
+
+    expect(await seededRunProblems({ sync, engines, settings, market: 'hardcore' })).toEqual([]);
+    const { noPrices, totals } = await engines.portfolio.view(accountId);
+    expect(noPrices).toMatchObject({ market: 'hardcore' });
+    expect(totals).toMatchObject({ value: null, paid: null, worth: null });
+    // Held to what a character of the main game has, it fails at every place the prices would be.
+    const problems = await seededRunProblems({ sync, engines, settings });
+    expect(problems).toEqual(expect.arrayContaining([
+      'the boss list says that the account plays "hardcore", not "main"',
+      'the portfolio says that the account plays "hardcore", not "main"',
+      expect.stringMatching(/^the Wilderness boss ".+" has no figure in bank mode$/),
+    ]));
+    markets.close();
+  });
+
   it('smoke profile: brings the averaged prices as answers the app takes, so that GE Trading lists flips and recommends one', async () => {
     const { accountId } = await buildSmokeProfile(dir);
     const { engines, fetchImpl } = await profileServices(dir);
@@ -939,7 +948,7 @@ describe('smoke profile', () => {
   });
 });
 
-// How scripts/smoke.mjs reads the output of a pass and sums the two passes up.
+// How scripts/smoke.mjs reads the output of a pass and sums the passes up.
 describe('smoke script', () => {
   it('finds the verdict line of the app in its output', () => {
     expect(passVerdict('SMOKE OK (images 12, outbound 0)')).toBe('SMOKE OK (images 12, outbound 0)');
@@ -957,7 +966,7 @@ describe('smoke script', () => {
     expect(passVerdict('')).toBeNull();
   });
 
-  it('is SMOKE OK only when both passes are', () => {
+  it('is SMOKE OK only when every pass is', () => {
     const fresh = { name: 'fresh', verdict: 'SMOKE OK (images 0, outbound 0)' };
     const seeded = { name: 'seeded', verdict: 'SMOKE OK (images 31, outbound 0)' };
     const failed = { name: 'seeded', verdict: 'SMOKE FAIL: no item icon was asked for' };

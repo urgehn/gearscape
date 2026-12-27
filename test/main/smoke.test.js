@@ -21,6 +21,7 @@ import {
   runSmokeStep,
   seededRunProblems,
   smokeAnswerFile,
+  smokeMarket,
   smokeReport,
   smokeRequestRule,
   smokeSeedDir,
@@ -410,6 +411,15 @@ describe('smokeSeedDir', () => {
 
 // The averaged prices are held in memory only, so no profile brings them: a seeded run is given the
 // wiki's answers for them as files.
+// Which market the account of a seeded profile plays in is told to the run, so that a character of the main game who lost its
+// prices is not taken for one who has none on purpose.
+describe('smokeMarket', () => {
+  it('is the main game unless the run is told otherwise', () => {
+    expect(smokeMarket({ GEARSCAPE_SMOKE_MARKET: 'hardcore' })).toBe('hardcore');
+    for (const env of [{}, { GEARSCAPE_SMOKE_MARKET: '' }, { GEARSCAPE_SMOKE_MARKET: 'main' }, { GEARSCAPE_SMOKE_MARKET: 'unknown' }]) expect(smokeMarket(env)).toBe('main');
+  });
+});
+
 describe('smokeAnswerFile', () => {
   // One file per item, whatever the period: a history of one item says nothing of another.
   it('names a file for the price history of an item', () => {
@@ -1070,6 +1080,61 @@ describe('seededRunProblems', () => {
     expect(await problemsWith(({ items }) => { items[SMOKE_GEAR.worn] = { needs: [], saved: null, history: [] }; })).toEqual([
       'the portfolio names no boss for "abyssal whip"', 'the portfolio does not name the setup "Slayer" of "abyssal whip"',
     ]);
+  });
+
+  // The run of a character that gets no prices: it holds the pages to giving no figure and the reason instead.
+  describe('of a character of Hardcore Worlds', () => {
+    const noPrices = { name: 'Test Main', market: 'hardcore' };
+    // Every price taken out of an answer, as the app leaves it out.
+    const bare = (view, mode) => {
+      for (const alt of altsIn(view)) alt.risk = null;
+      if (mode === 'bank') Object.assign(view.result, { slots: {}, withheld: { why: 'hardcore' }, risk: { ...view.result.risk, active: false, why: 'noPrices', total: null } });
+      return { ...view, noPrices };
+    };
+    const altsIn = ({ result }) => Object.values(result.slots).flatMap((slot) => slot.rows ?? []).flatMap((row) => row.parts).flatMap((part) => part.tiers).flatMap((tier) => tier.alts);
+    const bareGear = (answers) => {
+      const items = Object.fromEntries(Object.entries(answers.view.items).map(([key, item]) => [key, { ...item, value: null, cost: null, month: null }]));
+      Object.assign(answers.view, { noPrices, month: 'off', needs: 'off', look: [], items });
+      return answers;
+    };
+    const run = ({ list = {}, wild = (view) => view, gear = () => {} } = {}) => seededRunProblems({
+      ...services({
+        list: { rows: rows(SMOKE_BOSS_COUNT), errors: 0, noPrices, ...list },
+        wild: (view, mode) => wild(bare(structuredClone(view), mode), mode),
+        gear: (answers) => { const without = bareGear(answers); gear(without); return without; },
+      }),
+      market: 'hardcore',
+    });
+
+    it('seededRunProblems: finds nothing where every page gives the reason', async () => {
+      expect(await run()).toEqual([]);
+    });
+
+    it('seededRunProblems: says which page has the prices of the main game, or gives another reason', async () => {
+      expect(await run({ list: { noPrices: null } })).toEqual(['the boss list says that the account plays "main", not "hardcore"']);
+      expect(await run({ list: { noPrices: { ...noPrices, market: 'unknown' } } })).toEqual(['the boss list says that the account plays "unknown", not "hardcore"']);
+      expect(await run({ gear: ({ view }) => { view.noPrices = null; } })).toEqual(['the portfolio says that the account plays "main", not "hardcore"']);
+    });
+
+    it('seededRunProblems: says where a figure is given all the same', async () => {
+      const what = 'the Wilderness boss "Boss 1"';
+      expect(await run({ wild: (view, mode) => { if (mode === 'bank') view.result.withheld = null; return view; } })).toEqual([`${what} is not held back without prices in bank mode`]);
+      expect(await run({ wild: (view, mode) => { if (mode === 'bank') view.result.risk.total = 0; return view; } })).toEqual([`${what} has a figure without prices in bank mode`]);
+      expect(await run({ wild: (view, mode) => { if (mode !== 'bank') altsIn(view)[0].risk = { loss: 1 }; return view; } })).toEqual([`${what} says without prices what 1 alternative costs to lose in recommended mode`]);
+      expect(await run({ gear: ({ view }) => { view.items[SMOKE_GEAR.typed].cost = { sources: ['typed'] }; view.items[SMOKE_GEAR.worn].value = 1; view.items[SMOKE_GEAR.idle].month = { gp: 1 }; } }))
+        .toEqual(['the portfolio has figures without prices of: amulet of fury, abyssal whip, archers ring']);
+    });
+
+    it('seededRunProblems: holds the days of use and the offers to what they are for anybody', async () => {
+      expect(await run({ gear: ({ view }) => { view.watch = null; view.items[SMOKE_GEAR.idle].use = null; } })).toEqual([
+        'the days of use in the portfolio are not known, not ready', 'the portfolio says of "archers ring" that it is not known, not idle',
+      ]);
+    });
+
+    it('seededRunProblems: says of a character of the main game that its prices are gone', async () => {
+      expect(await seededRunProblems(services({ list: { rows: rows(SMOKE_BOSS_COUNT), errors: 0, noPrices } }))).toEqual(['the boss list says that the account plays "hardcore", not "main"']);
+      expect(await seededRunProblems(services({ gear: (answers) => { answers.view.noPrices = { ...noPrices, market: 'unknown' }; return answers; } }))).toEqual(['the portfolio says that the account plays "unknown", not "main"']);
+    });
   });
 
   it('seededRunProblems: waits for what the portfolio learns after its first answer, and says what never came', async () => {

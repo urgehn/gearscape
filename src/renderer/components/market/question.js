@@ -80,6 +80,9 @@ const withNotice = (state, reason) => {
   return notice === '' && reason === '' ? '' : html`${notice}${reason}`;
 };
 
+// By this a smoke run of a character of Hardcore Worlds finds the reason on a page.
+export const SMOKE_REASON_SIGHT = '.market-line';
+
 // What a page says in place of its prices. view: the `noPrices` of its answer, null where it has them. → markup, '' where
 // there is nothing to say. After an answer the page has its prices, and only what came of it is said.
 export const marketQuestion = (view, state = {}) => withNotice(state, (view ?? null) === null ? '' : reasonOf(view, state));

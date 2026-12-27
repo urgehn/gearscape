@@ -48,6 +48,7 @@ import {
   registerSmokeSteps,
   seededRunProblems,
   smokeAnswerFile,
+  smokeMarket,
   smokeReport,
   smokeSeedDir,
 } from './smoke.js';
@@ -490,7 +491,7 @@ async function onReady() {
     // run answers the channel it asks for them over.
     if (smokeSeedDir(process.env) !== null) {
       registerSmokeSteps({ ipcMain, isTrustedSender, sync: services.sync, store: services.store, settings: services.settings });
-      smokeCheck.hold(seededRunProblems({ ...services, checkProgress }).then((problems) => problems.forEach(smokeCheck.problem)));
+      smokeCheck.hold(seededRunProblems({ ...services, checkProgress, market: smokeMarket(process.env) }).then((problems) => problems.forEach(smokeCheck.problem)));
     }
   }
   createWindow();

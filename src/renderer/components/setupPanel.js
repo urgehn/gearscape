@@ -36,7 +36,7 @@ import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLin
 import { inventoryGrid } from './inventoryGrid.js';
 import { packCaption, packLabel } from './invPanel.js';
 import { isLive, setLive } from './liveGear.js';
-import { marketNotice, marketQuestion } from './market/question.js';
+import { SMOKE_REASON_SIGHT, marketNotice, marketQuestion } from './market/question.js';
 import { spellbookNote } from './spellbookNote.js';
 import { itemIcon } from './itemIcon.js';
 import { prayerCard } from './prayerCard.js';
@@ -392,23 +392,40 @@ export async function toggleRiskMode(ctx, setup) {
 // What the smoke steps of a seeded run must see on the page of a Wilderness setup (the Wilderness
 // plan, task 9): in "From my bank" the switch "Wilderness risk mode" and a line beside it (its
 // RISK_MODE or RISK_MODE_OFF), in "Recommended (wiki)" the loss of an alternative.
-// [mode, what is missing where it is not seen, selector], in that order. They are the sights of a run
-// with prices. Without prices the setup is held back, with the switch, no line beside it and a box
-// (heldBackBox()), so a run that has none on purpose fails here until it is given sights of its own.
+// [mode, what is missing where it is not seen, selector], in that order. They are the sights of a character
+// that gets prices.
 export const SMOKE_RISK_SIGHTS = Object.freeze([
   Object.freeze(['bank', 'switch', '#setup-risk-switch']),
   Object.freeze(['bank', 'risk note', '.setup-risk .reason']),
   Object.freeze(['recommended', 'loss of an alternative', '.rec-risk']),
 ]);
 
+// The same for a character that gets none, in "From my bank": with the switch on the setup is held back, a box in its place
+// (heldBackBox()), and with it off the setup is there, with a line beside the switch. ['on'|'off', what, selector]
+const SMOKE_HELD_SIGHTS = Object.freeze([
+  Object.freeze(['on', 'switch', '#setup-risk-switch']),
+  Object.freeze(['on', 'setup that is held back', '.setup-panel .note-box']),
+  Object.freeze(['off', 'switch', '#setup-risk-switch']),
+  Object.freeze(['off', 'risk note', '.setup-risk .reason']),
+]);
+
 // ctx: the handler context of the moment, whose seen(selector) says whether the page on screen
 // holds such an element. mode: the mode the setup on screen is in. where: the words that name the
-// page. Logs one line, which fails a smoke run, for each sight of SMOKE_RISK_SIGHTS of that mode
-// the page does not show.
-export function smokeSeesRisk(ctx, mode, where) {
-  for (const [of, what, selector] of SMOKE_RISK_SIGHTS) {
-    if (of === mode && ctx?.seen?.(selector) !== true) console.error(`The smoke steps of the Wilderness failed: ${where} shows no ${what} in ${mode} mode`);
+// page. hasPrices: whether the character gets prices. isOn: whether the switch is on. Logs one line, which fails a smoke run,
+// for each sight of that mode the page does not show, and for a loss where there are no prices to count it by.
+export function smokeSeesRisk(ctx, mode, where, { hasPrices = true, isOn = true } = {}) {
+  const sees = (selector) => ctx?.seen?.(selector) === true;
+  const failed = (what) => console.error(`The smoke steps of the Wilderness failed: ${where} shows ${what} in ${mode} mode`);
+  if (hasPrices) {
+    for (const [of, what, selector] of SMOKE_RISK_SIGHTS) if (of === mode && !sees(selector)) failed(`no ${what}`);
+    return;
   }
+  if (!sees(SMOKE_REASON_SIGHT)) failed('no reason why there are no prices');
+  if (mode !== 'bank') {
+    if (sees('.rec-risk')) failed('a loss without prices');
+    return;
+  }
+  for (const [of, what, selector] of SMOKE_HELD_SIGHTS) if (of === (isOn ? 'on' : 'off') && !sees(selector)) failed(`no ${what}`);
 }
 
 // The notes of the setup (amendment 16.6), in the order the main process sends them, in five

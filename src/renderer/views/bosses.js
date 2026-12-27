@@ -1037,20 +1037,22 @@ function smokeBoss(list) {
 // mode" off and on again, shows it as the wiki recommends it and from the bank again, and goes back
 // to the list. Where the page does not show the switch and its line in bank mode, or the loss of an
 // alternative in Recommended, it logs one line for each (smokeSeesRisk), which fails the run: the
-// seeded profile holds the six Wilderness pages of the fixtures, and prices.
+// seeded profile holds the six Wilderness pages of the fixtures, and prices. For a character that gets no prices it looks for
+// the reason and for the setup that is held back instead.
 async function wildernessSmoke(getContext) {
   const row = listOf(getContext().data?.list?.rows).find((entry) => entry?.hasSetup === true && isRecord(entry.wilderness));
   if (!row) return;
   const where = `the page of the Wilderness boss "${isText(row.name) ? row.name : row.key}"`;
+  const hasPrices = !isRecord(getContext().data.list.noPrices);
   await view.actions['open-boss'](getContext(), { boss: row.key });
   await view.actions['setup-mode'](getContext(), { mode: 'bank' });
-  smokeSeesRisk(getContext(), 'bank', where);
-  for (let turn = 0; turn < 2; turn += 1) {
+  smokeSeesRisk(getContext(), 'bank', where, { hasPrices });
+  for (const isOn of [false, true]) {
     await view.actions['setup-risk'](getContext(), {});
-    smokeSeesRisk(getContext(), 'bank', where);
+    smokeSeesRisk(getContext(), 'bank', where, { hasPrices, isOn });
   }
   await view.actions['setup-mode'](getContext(), { mode: 'recommended' });
-  smokeSeesRisk(getContext(), 'recommended', where);
+  smokeSeesRisk(getContext(), 'recommended', where, { hasPrices });
   await view.actions['setup-mode'](getContext(), { mode: 'bank' });
   await view.actions['close-boss'](getContext(), {});
 }

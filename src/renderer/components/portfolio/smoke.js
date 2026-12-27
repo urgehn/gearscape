@@ -1,7 +1,9 @@
 // What a smoke run does on the Bank page: looks at the list and at a filter of it, opens the first item without a purchase
-// price, writes a purchase down and takes it back. A part that does not come up is logged, which fails the run.
+// price, writes a purchase down and takes it back. For a character that gets no prices it looks for the reason in place of the
+// figures. A part that does not come up is logged, which fails the run.
+import { SMOKE_REASON_SIGHT } from '../market/question.js';
 import { GEAR_ACTIONS, GEAR_INPUTS } from './handlers.js';
-import { listedGear } from './list.js';
+import { isWithoutPrices, listedGear } from './list.js';
 
 const CHECK_MS = 5000;
 const POLL_MS = 100;
@@ -22,18 +24,26 @@ export async function smokeGear(getContext, failed) {
   // The purchase of the steps, as the open item lists it.
   const written = () => getContext().data?.item?.history.find(({ kind, price }) => kind === 'typed' && price === PRICE);
   const why = () => getContext().state.gearProblem?.code ?? 'no reason given';
+  const expectNone = (selector, what) => {
+    if (getContext().seen?.(selector) === true) failed(`${what} is shown without prices`);
+  };
+  const hasPrices = !isWithoutPrices(getContext().data);
 
-  // What needs the gear takes longer to work out than the list.
-  const until = Date.now() + CHECK_MS;
-  while (getContext().data?.needs !== 'ready' && Date.now() < until) {
-    await wait(POLL_MS);
-    await getContext().reload();
+  if (hasPrices) {
+    // What needs the gear takes longer to work out than the list.
+    const until = Date.now() + CHECK_MS;
+    while (getContext().data?.needs !== 'ready' && Date.now() < until) {
+      await wait(POLL_MS);
+      await getContext().reload();
+    }
+    expectSeen('.gear-top', 'what the gear is worth');
+    expectSeen('.gear-look', 'what is worth a look');
+    await act('gear-filter', { filter: 'missing' });
+    expectSeen('#gear-filter-missing[aria-pressed="true"]', 'the filter that was chosen');
+  } else {
+    expectSeen(SMOKE_REASON_SIGHT, 'why there are no prices');
+    expectNone('.gear-look', 'what is worth a look');
   }
-  expectSeen('.gear-top', 'what the gear is worth');
-  expectSeen('.gear-look', 'what is worth a look');
-
-  await act('gear-filter', { filter: 'missing' });
-  expectSeen('#gear-filter-missing[aria-pressed="true"]', 'the filter that was chosen');
   const { data, state } = getContext();
   const [first] = listedGear(data, state).items;
   if (first === undefined) {
@@ -41,8 +51,12 @@ export async function smokeGear(getContext, failed) {
   } else {
     await act('gear-open', { key: first.key });
     expectSeen('#gear-page', 'the page of the item');
-    expectSeen('#gear-chart-body', 'the price chart of the item');
-    if (!((getContext().state.gearChart?.series?.points ?? []).length > 0)) failed('the price history of the item did not come');
+    if (hasPrices) {
+      expectSeen('#gear-chart-body', 'the price chart of the item');
+      if (!((getContext().state.gearChart?.series?.points ?? []).length > 0)) failed('the price history of the item did not come');
+    } else {
+      expectNone('#gear-chart-body', 'the price chart of the item');
+    }
 
     type('gear-quantity', '1');
     type('gear-each', String(PRICE));
