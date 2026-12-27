@@ -143,7 +143,8 @@ export function setMark(book, itemId, { keep, cost }) {
 
 // --- what GearScape sees ------------------------------------------------------------------------
 
-const asksTheSame = (a, b) => a.side === b.side && a.itemId === b.itemId && a.listed === b.listed && a.total === b.total;
+// Whether two offers are the same order, by what was asked for.
+export const asksTheSame = (a, b) => a.side === b.side && a.itemId === b.itemId && a.listed === b.listed && a.total === b.total;
 
 // Whether an offer that showed `before` can show `after` later on. One that ended stays as it is.
 const canBecome = (before, after) =>

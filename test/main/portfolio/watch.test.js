@@ -8,6 +8,7 @@ import { createPortfolioFiles } from '../../../src/main/portfolio/files.js';
 import { createGearWatch } from '../../../src/main/portfolio/watch.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
 import { parseExporterSnapshot } from '../../../src/main/sync/exporter.js';
+import { lastLook, note, readNotes } from '../../../src/shared/exchange/notes.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf, timeOfDay } from '../../../src/shared/portfolio/days.js';
 import { emptyUse, useOf as judgeUse } from '../../../src/shared/portfolio/use.js';
@@ -270,13 +271,64 @@ describe('from one snapshot to the next', () => {
     ['it was collected beside another, and ordered again before a change of world', [[0, 'bought', 4], [5, null, 4], [10, 'ordered', 4], [22, 'bought', 4, 302]]],
     ['the same, with a look at empty slots after the change of world', [[0, 'bought', 4], [5, null, 4], [10, 'ordered', 4], [22, null, null, 302], [27, 'bought', 4, 302]]],
     ['it was collected alone, and ordered again before a change of world', [[0, 'bought'], [5], [10], [15, 'ordered'], [22, 'bought', null, 302]]],
+    ['one beside it did not fill, and was asked for again at another price', [[0, 'bought', 0], [5], [10], [15, null, 0, WORLD, 2_100_000], [20, 'bought', 0, WORLD, 2_100_000]]],
+    ['the same, with some of that one bought before and after', [[0, 'bought', 2], [5], [10], [15, null, 3, WORLD, 2_100_000], [20, 'bought', 3, WORLD, 2_100_000]]],
+    ['one beside it did not fill, and both were ordered again as they were', [[0, 'bought', 0], [5], [10], [18, 'bought', 0]]],
+    ['it was collected in sight, and ordered again on another world', [[0, 'bought'], [5], [8], [17, null, null, 302], [25, 'bought', null, 302]]],
+    ['the same, with its slot seen empty once before the change of world', [[0, 'bought'], [5], [12, null, null, 302], [15, null, null, 302], [23, 'bought', null, 302]]],
+    ['the same, with another order first', [[0, 'bought'], [5], [8], [20, null, 0, 302], [27, 'bought', 0, 302]]],
   ])('counts it twice when %s', async (_label, looks) => {
     const whips = { bought: buying(10, { state: 'finished' }), ordered: buying(0) };
-    for (const [seconds, whip = null, bows = null, world = WORLD] of looks) {
-      const slots = [...(whip === null ? [] : [whips[whip]]), ...(bows === null ? [] : [buying(bows, { slot: 1, itemId: BOW })])];
+    for (const [seconds, whip = null, bows = null, world = WORLD, listed = 2_000_000] of looks) {
+      const slots = [...(whip === null ? [] : [whips[whip]]), ...(bows === null ? [] : [buying(bows, { slot: 1, itemId: BOW, listed })])];
       await see(T0 + seconds * SECOND, { offers: slots, world });
     }
     expect((await offers()).filter(({ itemId }) => itemId === WHIP)).toMatchObject([{ done: 10, inSlot: false }, { done: 10, inSlot: true }]);
+  });
+
+  // What the snapshots cannot tell: two courses that make the very same picture. Bank takes the likelier one, and is wrong in the
+  // other. The player can leave out what is counted twice and write down what is missing. The notes of the offers match nothing,
+  // so they hold every look as it was. Each course is told in docs/superpowers/plans/2026-12-26-safe-recording.md.
+  describe('is wrong, and the notes are not,', () => {
+    const slotsOf = ([, whip = null, bows = null]) => [
+      ...(whip === null ? [] : [buying(10, { state: 'finished' })]), ...(bows === null ? [] : [buying(bows, { slot: 1, itemId: BOW })]),
+    ];
+    // How many whips Bank counts, and what the notes give back of the same looks.
+    async function told(looks) {
+      let held = null;
+      const lines = [];
+      const take = (result) => {
+        held = result.held;
+        if (result.line !== null) lines.push(JSON.stringify(result.line));
+      };
+      for (const look of looks) {
+        const [at, offered, world] = [T0 + look[0] * SECOND, slotsOf(look), look[3] ?? WORLD];
+        await see(at, { offers: offered, world });
+        take(note(held, { at, app: '2.4.2-beta.15', id: MAIN.id, world, outside: true, xp: XP, offers: offered }));
+      }
+      take(lastLook(held));
+      const { sights, broken } = readNotes(`${lines.join('\n')}\n`);
+      expect(broken).toBe(0);
+      // The notes write only what changed. At every look, what they say last is what stood there.
+      for (const look of looks) expect(sights.findLast(({ at }) => at <= T0 + look[0] * SECOND).offers).toEqual(slotsOf(look));
+      return (await offers()).filter(({ itemId }) => itemId === WHIP).reduce((sum, { done }) => sum + done, 0);
+    }
+
+    it.each([
+      ['a finished offer stands alone, and a login to the same world shows empty slots twice', [[0, 'bought'], [20], [23], [26, 'bought']]],
+      ['the same, beside an offer that has nothing done yet', [[0, 'bought', 0], [20], [23], [26, 'bought', 0]]],
+      ['its slot comes back two snapshots later than the others', [[0, 'bought', 5], [20, null, 5], [23, null, 5], [26, 'bought', 5]]],
+    ])('counting 10 bought ones twice, where %s', async (_label, looks) => {
+      expect(await told(looks)).toBe(20);
+    });
+
+    it.each([
+      ['they were collected on mobile, and bought again within 30 seconds of the slots seen empty after the login', [[0, 'bought'], [20, null, null, 302], [23, null, null, 302], [45, 'bought', null, 302]]],
+      ['a half-filled offer beside them was filled, collected and ordered again too, and had as much at once', [[0, 'bought', 4], [5], [10], [20, 'bought', 4]]],
+      ['they were collected and bought again so fast that one snapshot alone shows the slot empty', [[0, 'bought'], [5], [8, 'bought']]],
+    ])('counting 20 bought ones as 10, where %s', async (_label, looks) => {
+      expect(await told(looks)).toBe(10);
+    });
   });
 
   // The slots can look empty for more than one snapshot after a login.

@@ -39,8 +39,11 @@ describe('an offer that stands in its slot again', () => {
     expect(asked([[], [BOUGHT]], null)).toBe(true);
   });
 
-  it('may have been when the login came while the slots were empty', () => {
-    expect(asked([[BOUGHT], [], [], LOGIN, [], [BOUGHT]], 2)).toBe(true);
+  // It was seen to go in a world where it had been seen to stand, so a login after that says nothing of it.
+  it('was collected when the slots were empty before the login', () => {
+    expect(asked([[BOUGHT], [], [], LOGIN, [], [BOUGHT]], 2)).toBe(false);
+    expect(asked([[BOUGHT], [], LOGIN, [], [BOUGHT]], 3)).toBe(false);
+    expect(asked([[BOUGHT], [], [], LOGIN, [offer(1, 0)], [BOUGHT, offer(1, 0)]], 2)).toBe(false);
   });
 
   it('may have been when the slots come back one by one', () => {
@@ -63,6 +66,12 @@ describe('an offer that stands in its slot again', () => {
     expect(beside([offer(1, 3)])).toBe(false);
     expect(beside([{ ...offer(1, 4), spent: 1999 }])).toBe(false);
     expect(beside([{ ...offer(1, 4), slot: 2 }])).toBe(false);
+    expect(beside([{ ...offer(1, 4), listed: 501 }])).toBe(false);
+    expect(beside([{ ...offer(1, 4), total: 9 }])).toBe(false);
+    // Fewer, for more gp each.
+    expect(asked([[BOUGHT, { ...offer(1, 4), spent: 1400 }], [], [], [BOUGHT, offer(1, 3)]], 2)).toBe(false);
+    // One with nothing done looks like any new order.
+    expect(asked([[BOUGHT, offer(1, 0)], [], [], [BOUGHT, offer(1, 0)]], 2)).toBe(false);
     // One that had ended could be collected with it.
     expect(asked([[BOUGHT, offer(1, 10, 'finished')], [], [], [BOUGHT, offer(1, 10, 'finished')]], 2)).toBe(false);
   });

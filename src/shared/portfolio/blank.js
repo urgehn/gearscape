@@ -7,8 +7,10 @@
 //
 // since, until: from its first look to the first one after it that showed something, until null while it lasts. What was there
 // before the first look of a run is not known, so it counts as such a while. filled: the slots that were seen filled since.
-// isLogin: whether something after its beginning was the first look after a login, or after a while without any. vanished: the
-// offers that were still running just before it.
+// isLogin: whether its first look was the first one after a login, or after a while without any. Slots that were empty before a
+// login were emptied in sight. vanished: the offers just before it that were still running, with something done.
+
+import { asksTheSame } from './book.js';
 
 const LONG_AGO = -Infinity;
 
@@ -17,17 +19,19 @@ export const NO_LOOK_YET = Object.freeze({ since: LONG_AGO, until: null, filled:
 // What is known after one more look. offers: what stands in the slots. before: the offers of the look it follows on, null where it
 // follows on none.
 export function afterLook(blank, { at, offers, before }) {
-  const isLogin = blank.isLogin || before === null;
   if (offers.length > 0) {
-    return { ...blank, until: blank.until ?? at, filled: [...new Set([...blank.filled, ...offers.map(({ slot }) => slot)])], isLogin };
+    return { ...blank, until: blank.until ?? at, filled: [...new Set([...blank.filled, ...offers.map(({ slot }) => slot)])] };
   }
-  if (blank.until === null) return { ...blank, isLogin };
-  return { since: at, until: null, filled: [], isLogin: before === null, vanished: (before ?? []).filter(({ state }) => state === 'running') };
+  if (blank.until === null) return blank;
+  const vanished = (before ?? []).filter(({ state, done }) => state === 'running' && done > 0);
+  return { since: at, until: null, filled: [], isLogin: before === null, vanished };
 }
 
-// One that runs can end and be collected between two looks, so that it was gone proves nothing. That it stands there again does.
-const isBack = (gone, offers) => offers.some(({ slot, side, itemId, done, spent }) =>
-  slot === gone.slot && side === gone.side && itemId === gone.itemId && done >= gone.done && spent >= gone.spent);
+// One that runs can end and be collected between two looks, so that it was gone proves nothing. That it stands there again does,
+// with as much done as it had: the same order given anew seldom has that at once. One with nothing done looks like any new order,
+// and one at another price is another order.
+const isBack = (gone, offers) => offers.some((offer) =>
+  offer.slot === gone.slot && asksTheSame(offer, gone) && offer.done >= gone.done && offer.spent >= gone.spent);
 
 // Whether an offer that was closed may have been in its slot all the time, seen from a look that shows the like of it there again.
 // It has to have been closed while every slot looked empty, its slot not seen filled since, and something has to say that they
