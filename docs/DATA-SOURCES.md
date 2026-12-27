@@ -14,7 +14,7 @@ A new source, a further field from a source named here, or a new way of collecti
 |---|---|
 | Status | **Knowingly accepted by the owner, legally unsettled.** Accepted on 27 December 2026. Not approved by Jagex and not cleared with Jagex. |
 | In the app from | Release 2 of the Grand Exchange work, "the right market". |
-| What is shipped | For each world of Old School RuneScape: its number, its kind, and the dates from and until which that kind holds. The kinds are GearScape's own four: ordinary, Hardcore Worlds, another save, proves nothing. |
+| What is shipped | For each world whose kind could be told: its number, its kind, and the dates from and until which that kind holds. The kinds are GearScape's own three: ordinary, Hardcore Worlds, another save. A world that proves nothing, or whose kind could not be told, has no row. |
 | What is not | No description or activity text of a world, no picture, no logo, no player count, no address, and no other material of Jagex. |
 | What it is for | Telling a character on Hardcore Worlds from one in the main game, so that a Hardcore account never gets prices and trade advice from the wrong market, and so that not every player has to be asked. |
 | How it is collected | Read by hand and written down as facts. The app downloads no list of worlds, and no program collects one on a schedule. |
@@ -26,11 +26,18 @@ A new source, a further field from a source named here, or a new way of collecti
 | Which numbers exist, and the flags of each | Jagex' public list of worlds for the game client | 26 December 2026, 21:15 UTC, and 27 December 2026, 02:04 UTC. The two readings agree in every number and flag. |
 | The worlds that opened as Hardcore Worlds, and when | Jagex' news post of 4 November 2026 on the launch of Hardcore Worlds | 27 December 2026 |
 | The nine worlds that stopped being Hardcore Worlds, and when | Jagex' news post of 16 December 2026 | 27 December 2026 |
+| That world 628 is a Hardcore world, and from when it counts as one | Jagex' public list of worlds for the game client, where it carries the flag of a Hardcore world | Both readings. Its start is our own first reading, 26 December 2026, 21:15 UTC. |
+| Which numbers exist, as a second reading beside the list for the game client | Jagex' public web page that lists the worlds. Nothing of its text is in the app. | 27 December 2026, 02:01 UTC |
 | What each flag is called | RuneLite, `WorldType.java` at commit `188cf9ea` (BSD 2-Clause) | 27 December 2026 |
+| Which flags mean a save of its own, such as a League: those RuneLite keeps a separate profile for | RuneLite, `RuneScapeProfileType.java` at the same commit (BSD 2-Clause) | 27 December 2026 |
 
 An ordinary world counts as ordinary from 4 November 2026, 11:00 UTC, because the launch post names every Hardcore world. That start is inferred from the post. It was not read from the list of worlds.
 
+No source of Jagex that was read says when world 628 became a Hardcore world, and only the wiki gives a day. So it counts as one from our own first reading and proves nothing before that. The nine worlds that stopped being Hardcore Worlds count as such until 16 December 2026, 00:00 UTC, the start of the day the post names, since it gives only the day.
+
 No entry rests on the Old School RuneScape Wiki. A world whose kind only the wiki could tell is left out, and a world that is not in the list proves nothing.
+
+**How the list is made.** `scripts/data/build-world-list.mjs` makes the list the app ships, `src/shared/market/worldList.js`, from the facts in `scripts/data/worlds.json`, and refuses a row with any field beyond number, kind, from and until. A test holds each row of both files to those four fields. A world whose kind proves nothing has no row.
 
 **Keeping it current.** The list ages: a world proves the main game only for snapshots at most 60 days newer than the list, and the app holds to that. So the list is read again by hand before later releases. The owner confirmed on 27 December 2026 that the acceptance covers such updates without a new decision for each, as long as all of this holds:
 
