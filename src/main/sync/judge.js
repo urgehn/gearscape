@@ -1,0 +1,520 @@
+// Whose save each file of the exporter shows, asked once and before anything of it is stored. The name of a file says whose it
+// may be (names.js), and the experience in it whether it is (shared/market/whose.js). Here the two are put together with what
+// is remembered of the account, what the hiscores said and what the player said, and the answer is written into the market
+// file of the account. Whoever stores something of a snapshot goes by this one answer, so no two of them can disagree.
+//
+//   take     the snapshot is the account's own save.
+//   refuse   it is another save for certain, or the file of nobody.
+//   hold     it cannot be told yet. It stays out like a refusal, and nothing is learned from it.
+//
+// A name never settles by itself whose save it is, and where the account is not certain the snapshot is held: it is not given
+// to the one that seems the likeliest.
+//
+// The same snapshot gets the same answer, the very same object, until something it hangs on is another one: the settings of
+// RuneLite, an answer of the hiscores, a word of the player, or whether the time is known. While a file that is needed cannot
+// be read, it is tried again each time.
+//
+// An older copy. The plugin puts its last copy of each container into every file of a name, also where that copy is of a League
+// or of whoever had the name before. So a copy that is not from this row of taken snapshots stays out (withoutCopies) where
+// there is reason to think of another save: one was seen of this account at any time (strangeAt), RuneLite has a profile of
+// another mode for it, or what is remembered of it cannot be read. With a profile alone a copy may still fill what the account
+// does not have, since most players with one have not been in a League for months.
+//
+// Every call waits for the one before it: a snapshot is judged by what the last one left behind.
+
+import { normaliseRsn } from '../../shared/account.js';
+import { oneCharacter, withFields } from '../../shared/market/file.js';
+import { asOwn, hasLess, whoseIs } from '../../shared/market/whose.js';
+import { worldAt } from '../../shared/market/worlds.js';
+import { dayOf } from '../../shared/portfolio/days.js';
+import { sameSave } from '../../shared/portfolio/save.js';
+import { AccountFileError } from '../accountFiles.js';
+import { inLog } from '../inLog.js';
+import { withoutCopies } from './exporter.js';
+import { experienceOf } from './hiscores.js';
+import {
+  HISCORES_LAG_XP, SITTING_GAP_MS, createNames, isTime, memoryIn, withApart, withJoined, withWord, withWriters, withoutWord,
+} from './names.js';
+
+const RSN_PREFIX = 'rsn:';
+// For how long a sitting has to show no experience before none is waited for. The first moments after a login show none.
+const LONG_WITHOUT_MS = 10 * 60_000;
+// What a character may gain between two looks at it that are close to each other.
+const LITTLE_XP = 100_000;
+// Nothing went before: no snapshot of this name that showed experience, no row of taken ones, and none that was held.
+const NOTHING_BEFORE = Object.freeze({ last: null, row: null, held: null, strangeAt: 0 });
+
+const isListed = (listed) => listed === 'ordinary' || listed === 'hardcore';
+const shownIn = ({ timestamp, live }) => ({ at: timestamp, day: dayOf(timestamp), xp: live.xp, skills: live.skills });
+
+// The time of the newest thing in a snapshot. A container can be dated after the snapshot it lies in.
+const newestIn = ({ timestamp, partial }) =>
+  Math.max(timestamp, ...Object.values(partial.sections).map(({ at }) => at).filter(isTime));
+
+// By how much the second lies above the first in experience: by the totals where both name one, else by the skills both name.
+// null where there is nothing to compare.
+function gainOf(before, after) {
+  if (before.xp !== null && after.xp !== null) return after.xp - before.xp;
+  const shared = Object.keys(before.skills ?? {}).filter((name) => Object.hasOwn(after.skills ?? {}, name));
+  return shared.length === 0 ? null : shared.reduce((sum, name) => sum + after.skills[name] - before.skills[name], 0);
+}
+
+// Whether a snapshot can be the next one of a character that was seen a moment ago.
+const isNextOf = (before, shown) => shown.xp !== null && !hasLess(before, shown) && shown.xp - before.xp <= LITTLE_XP;
+
+// An answer of the hiscores as it is held against what is remembered: without a total where they do not rank it, since the sum
+// of the skills they do rank is none.
+function readAnswer(partial) {
+  const said = experienceOf(partial);
+  if (said === null) return null;
+  const { value, at } = partial.sections.skills;
+  return { heard: { ...said, at }, compared: { xp: Number.isFinite(value.overall?.xp) ? said.xp : null, skills: said.skills } };
+}
+
+// store: the accounts (accountStore.js), read already. markets: their market files (market/store.js), loaded.
+// useOf(account) → a promise of what the version before remembered of an account's save, in its file of gear use, or null. It is
+//   asked where the market file has none, once.
+// worlds: the list of worlds (shared/market/worlds.js). clock: { now() → what time it is for certain, null where nobody knows }
+//   (main/clock.js). now() → the time by the clock of this computer.
+// onSettled(accountId, { at, own, by }): whose a snapshot of that time was, by 'hiscores', 'player' or 'guess', once it was
+//   written down. Nobody is told of a snapshot that is held.
+export function createJudge({ store, markets, useOf, worlds = { worldAt }, clock, now = Date.now, onSettled = () => {} } = {}) {
+  if ([useOf, worlds?.worldAt, clock?.now, now, onSettled].some((part) => typeof part !== 'function')) {
+    throw new TypeError('createJudge: expected the uses of the gear, the worlds, a clock and somebody to tell');
+  }
+  const names = createNames({ store, markets, now });
+
+  // Name -> the newest snapshot of it that was judged:
+  //   snapshot, name, ids: the accounts it may be of. verdict: the answer. isTold: whether the hiscores gave it.
+  //   listed: of what kind its world was. isUnknown: whether a file that was needed could not be read.
+  //   stamp: what the answer hung on. before, after: what went before it (followOn), without it and with it.
+  const seen = new Map();
+  // Account id -> { isAsked: whether the hiscores were asked in this run, hiscores: { xp, skills, at, table } | null,
+  //   use: what useOf() gave, undefined until it did, unsure: { memory } | null, turn: how often any of it changed }.
+  // unsure: what was remembered before a snapshot was taken by a guess, in a world that is on no list. Once the hiscores answer,
+  // it is judged from there on: what was taken by the guess can be a League, and would speak for itself.
+  const states = new Map();
+  let otherModes = new Set(); // the numbers RuneLite has a profile of another mode for
+  let turn = 0; // how often the settings or a word of the player changed
+  let line = Promise.resolve();
+
+  function inLine(work) {
+    const done = line.then(work);
+    line = done.catch(() => {}); // a mistake in one does not stop the next one
+    return done;
+  }
+
+  function stateOf(id) {
+    if (!states.has(id)) states.set(id, { isAsked: false, hiscores: null, use: undefined, unsure: null, turn: 0 });
+    return states.get(id);
+  }
+
+  // Reads what is remembered of an account where that is not done.
+  async function read(id, rsn) {
+    if (!markets.isLoaded(id)) await markets.know({ id, rsn });
+    const state = stateOf(id);
+    if (!markets.isLoaded(id) || markets.held(id).save !== null || state.use !== undefined) return;
+    try {
+      state.use = (await useOf({ id, rsn })) ?? null;
+    } catch (error) {
+      if (!(error instanceof AccountFileError)) throw error;
+    }
+  }
+
+  // Whether all that may be remembered of an account was read, which read() ends with. Nothing remembered is something else
+  // than not known.
+  const isKnown = (id) => markets.held(id).save !== null || stateOf(id).use !== undefined;
+  const memoryOf = (id) => markets.held(id).save ?? stateOf(id).use ?? memoryIn(markets.held(id), store.get(id));
+  const wordOf = (id, name) => {
+    const { names: said } = markets.held(id);
+    return Object.hasOwn(said, name) ? said[name].word : null;
+  };
+
+  // Changes the market file of an account. One that cannot be read stays as it is, and the answer stands without it.
+  async function write(account, fn) {
+    if (!markets.isLoaded(account.id)) return;
+    try {
+      await markets.change(account, fn);
+    } catch (error) {
+      if (!(error instanceof AccountFileError)) throw error;
+    }
+  }
+
+  // Whoever is told neither holds up nor breaks what is done here.
+  function tell(id, news) {
+    const failed = (error) => console.error('Whose save a snapshot was could not be passed on:', inLog(error));
+    try {
+      Promise.resolve(onSettled(id, news)).catch(failed);
+    } catch (error) {
+      failed(error);
+    }
+  }
+
+  // --- one snapshot --------------------------------------------------------------------------------
+
+  // Whether the snapshot this one follows on, in the same world and of the same account, was the account's own.
+  function followed({ last }, id, { timestamp: at, live }) {
+    const isNext = last !== null && last.id === id && last.world !== null && last.world === live.world
+      && at >= last.at && at - last.at <= SITTING_GAP_MS;
+    return isNext ? last.own : null;
+  }
+
+  // What a snapshot is taken for, with nothing written. before: what went before it.
+  // vouchedFor: the id of an account, for what it would be if the player said now that it is that one's own save.
+  function decide(snapshot, before, vouchedFor = null) {
+    const shown = shownIn(snapshot);
+    const said = names.nameOf(snapshot, vouchedFor);
+    const listed = worlds.worldAt(snapshot.live.world, shown.at, clock.now());
+    const id = said.ids.length === 1 && !said.isOld ? said.ids[0] : null;
+    const state = id === null ? null : stateOf(id);
+    const isUnknown = id !== null && !isKnown(id);
+    let memory = null;
+    if (id !== null) memory = state.unsure !== null && state.hiscores !== null ? state.unsure.memory : memoryOf(id);
+    if (vouchedFor !== null) memory = asOwn(memory, shown);
+    const { since, withoutXpSince } = said.sitting;
+    const isVouched = id !== null && (vouchedFor === id || wordOf(id, said.name) >= since);
+
+    // Where the market of the character is settled: whether a Hardcore world refuses one of the main game follows from it.
+    const isRefused = false;
+    const outcome = whoseIs({
+      name: said, listed, isRefused, snapshot: shown, memory,
+      hiscores: state?.hiscores ?? null, wasAsked: state?.isAsked === true,
+      before: vouchedFor === null ? followed(before, id, snapshot) : null,
+      isLongWithout: isVouched || (withoutXpSince !== null && shown.at - withoutXpSince >= LONG_WITHOUT_MS),
+    });
+    // What is not known may speak against it. Only the number and the world together need no memory.
+    const isGuess = outcome.use === 'take' && isUnknown && !(said.isSure && isListed(listed));
+    return {
+      snapshot, shown, said, listed, id, isUnknown, memory,
+      outcome: isGuess ? { use: 'hold', why: 'first-sight', isTold: false, memory } : outcome,
+    };
+  }
+
+  // The time of the newest thing of another save that a snapshot shows or follows on, 0 where there is none.
+  function strangeIn({ snapshot, shown, said, id, memory, outcome }, before) {
+    if (outcome.use === 'refuse') return id === null ? 0 : newestIn(snapshot);
+    if (outcome.use === 'hold') {
+      // Nothing is remembered, and the hiscores say for certain that this is not the account.
+      const { hiscores } = id === null ? { hiscores: null } : stateOf(id);
+      const isRuledOut = outcome.why === 'first-sight' && hiscores !== null && sameSave(null, { ...shown, hiscores }, null).own === false;
+      return isRuledOut ? newestIn(snapshot) : 0;
+    }
+    // One that was held before can have been another save, unless this one goes on from it.
+    const isOther = before.held !== null && !isNextOf(before.held, shown);
+    // With less than is remembered, that was drawn from another save.
+    const isMistaken = shown.xp !== null && hasLess(memory, shown);
+    return Math.max(before.strangeAt, isOther ? before.held.at : 0, said.isAfterAnother || isMistaken ? shown.at : 0);
+  }
+
+  // The market file of the account with what a decision says of it.
+  function written(file, { shown, said, listed, id, outcome }, strangeAt) {
+    const { use, isTold, memory } = outcome;
+    const isTaken = use === 'take';
+    const isCertain = isTaken && (isTold || (said.isSure && isListed(listed)));
+    const isGuess = isTaken && !isTold && !isListed(listed);
+    let next = withFields(file, {
+      save: memory,
+      isSaveSeen: memory !== null && (isCertain || (file.isSaveSeen && !isGuess)),
+      strangeAt: Math.max(file.strangeAt, strangeAt),
+      judgedAt: isTaken ? Math.max(file.judgedAt ?? 0, shown.at) : file.judgedAt,
+    });
+    next = withWriters(next, [...said.wrote, ...(isTaken ? [[said.name, shown.at]] : [])]);
+    if (said.isApart) next = withApart(next, said.name);
+    if (said.isWordOver && said.wordIn === id) next = withoutWord(next, said.name);
+    return isTaken && names.isJoining(id, said.name, next) ? withJoined(next, said.name) : next;
+  }
+
+  // What the next snapshot of this name follows on.
+  //   last: the last one that showed experience, and whether it was the account's own, null where nobody knows.
+  //   row: the unbroken row of taken ones of one account, since when and until when.
+  //   held: the last one that was held. strangeAt: the newest that was held and was another character than the next one.
+  function followOn(before, { snapshot, shown, id, outcome }) {
+    const { at, xp, skills } = shown;
+    const { use, why } = outcome;
+    const isTaken = use === 'take';
+    const own = isTaken || (use === 'refuse' || why === 'experience' ? false : null);
+    const last = xp === null ? before.last : { id, world: snapshot.live.world, at, own };
+    const row = isTaken ? { id, since: rowSince(before, id, at), until: at } : null;
+    const doubts = { held: before.held, strangeAt: before.strangeAt };
+    if (isTaken) Object.assign(doubts, { held: null, strangeAt: 0 });
+    else if (use === 'hold' && xp !== null) {
+      if (before.held !== null && !isNextOf(before.held, shown)) doubts.strangeAt = Math.max(before.strangeAt, before.held.at);
+      doubts.held = { at: newestIn(snapshot), xp, skills };
+    }
+    // With nobody logged in the sitting is over, and the next login can be of another save.
+    return snapshot.loggedIn ? { last, row, ...doubts } : { last: null, row: null, ...doubts };
+  }
+
+  function rowSince({ row }, id, at) {
+    const goesOn = row !== null && row.id === id && at >= row.until && at - row.until <= SITTING_GAP_MS;
+    return goesOn ? row.since : at;
+  }
+
+  // The partial of a snapshot that is taken, for this account and without what may be of another save.
+  function partialFor({ snapshot, id, isUnknown }, before, strangeAt) {
+    const { partial, cached, timestamp: at } = snapshot;
+    const isStrange = strangeAt > 0 || isUnknown;
+    const kept = !isStrange && !otherModes.has(id) ? { partial, leftOut: [] } : withoutCopies(partial, cached, {
+      from: rowSince(before, id, at), until: at, stored: (section) => store.get(id)?.sections[section] ?? null, mayFill: !isStrange,
+    });
+    const account = id.startsWith(RSN_PREFIX) ? { accountId: id } : { accountId: id, accountHash: id };
+    return { ...kept, partial: { ...kept.partial, ...account } };
+  }
+
+  const stampOf = (ids) => JSON.stringify([turn, clock.now() !== null, ids.map((id) => stateOf(id).turn)]);
+
+  const isSameAnswer = (one, other) =>
+    ['use', 'why', 'accountId', 'strangeAt'].every((key) => one.verdict[key] === other.verdict[key]) && one.isTold === other.isTold;
+
+  // Reads what the answer needs, of every account the name may mean. What is read can say that it means another one.
+  async function prepare(snapshot) {
+    const done = new Set();
+    for (;;) {
+      const due = names.nameOf(snapshot).ids.filter((id) => !done.has(id));
+      if (due.length === 0) return;
+      for (const id of due) {
+        done.add(id);
+        await read(id, snapshot.rsn);
+      }
+    }
+  }
+
+  // Judges a snapshot, writes down what was found and tells of it. before: what went before it. previous: what was found of this
+  // very snapshot the last time, null for a new one. by: who settled it, where that was the player. → the entry for `seen`.
+  async function judge(snapshot, before, previous, by = null) {
+    await prepare(snapshot);
+    const decision = decide(snapshot, before);
+    const { shown, said, listed, id, isUnknown, memory, outcome } = decision;
+    const strange = strangeIn(decision, before);
+    if (id !== null) await write({ id, rsn: snapshot.rsn }, (file) => written(file, decision, strange));
+    if (said.isWordOver && said.wordIn !== id) await write({ id: said.wordIn }, (file) => withoutWord(file, said.name));
+
+    const isTaken = outcome.use === 'take';
+    if (id !== null) {
+      const state = stateOf(id);
+      if (outcome.isTold || (isTaken && isListed(listed))) state.unsure = null;
+      else if (isTaken && state.unsure === null && !isListed(listed) && shown.xp !== null) state.unsure = { memory };
+    }
+    names.saw(snapshot, outcome.use);
+
+    const strangeAt = id === null ? 0 : Math.max(markets.held(id).strangeAt, strange);
+    const { partial, leftOut } = isTaken ? partialFor(decision, before, strangeAt) : { partial: null, leftOut: [] };
+    const entry = {
+      snapshot, name: said.name, ids: said.isOld ? [] : said.ids, listed, isTold: outcome.isTold, isUnknown,
+      verdict: { use: outcome.use, why: outcome.why, accountId: id, partial, own: isTaken, period: null, strangeAt, leftOut },
+      stamp: stampOf(said.isOld ? [] : said.ids), before, after: followOn(before, decision),
+    };
+    const isNew = previous === null || !isSameAnswer(previous, entry);
+    // Whoever holds on to the answer knows by the object that there is nothing to do.
+    if (!isNew && !isTaken) entry.verdict = previous.verdict;
+    seen.set(said.name, entry);
+    if (isNew && id !== null && outcome.use !== 'hold') {
+      tell(id, { at: shown.at, own: isTaken, by: by ?? (outcome.isTold ? 'hiscores' : 'guess') });
+    }
+    return entry;
+  }
+
+  // A snapshot of a time that nobody can write down. It is of no account, and nothing is learned from it.
+  function withoutTime(snapshot, name, previous) {
+    const before = previous?.after ?? NOTHING_BEFORE;
+    const verdict = {
+      use: 'hold', why: 'no-time', accountId: null, partial: null, own: false, period: null, strangeAt: 0, leftOut: [],
+    };
+    seen.set(name, {
+      snapshot, name, ids: [], listed: null, isTold: false, isUnknown: false, verdict, stamp: stampOf([]), before, after: before,
+    });
+    return verdict;
+  }
+
+  async function takeOne(snapshot) {
+    const name = normaliseRsn(snapshot.rsn);
+    const known = seen.get(name) ?? null;
+    const previous = known?.snapshot.timestamp === snapshot.timestamp ? known : null;
+    if (previous !== null && !previous.isUnknown && previous.stamp === stampOf(previous.ids)) return previous.verdict;
+    if (!isTime(snapshot.timestamp)) return withoutTime(snapshot, name, known);
+    const before = previous === null ? (known?.after ?? NOTHING_BEFORE) : previous.before;
+    return (await judge(snapshot, before, previous)).verdict;
+  }
+
+  // --- the settings and the hiscores ---------------------------------------------------------------
+
+  async function takeSettings({ savedAt, accounts }) {
+    const isNew = await names.settings({ savedAt, accounts });
+    const hashes = new Set(accounts.filter((account) => account.otherModes === true).map(({ accountHash }) => accountHash));
+    // Settings without a name say nothing: the folder can be locked for a moment.
+    const isOther = accounts.length > 0 && (hashes.size !== otherModes.size || [...hashes].some((hash) => !otherModes.has(hash)));
+    if (isOther) otherModes = hashes;
+    if (isNew || isOther) turn += 1;
+    return isNew || isOther;
+  }
+
+  // The newest snapshot that may be of an account, null where none was judged in this run.
+  function newestOf(id) {
+    return [...seen.values()].filter(({ ids }) => ids.includes(id))
+      .reduce((newest, entry) => (newest === null || entry.snapshot.timestamp > newest.snapshot.timestamp ? entry : newest), null);
+  }
+
+  // The snapshot of an account that was taken and still stands, null where there is none.
+  function standingOf(id) {
+    const entry = newestOf(id);
+    const isStanding = entry?.verdict.use === 'take' && entry.snapshot.live.xp !== null && now() - entry.snapshot.timestamp <= SITTING_GAP_MS;
+    return isStanding ? shownIn(entry.snapshot) : null;
+  }
+
+  // Whether an answer of the hiscores can be of the character of this account. One name is one character for them, and they do
+  // not know its number. compared: what they gave (readAnswer), null where they rank nothing.
+  function isOfAccount(id, compared) {
+    const { unsure } = stateOf(id);
+    const memory = unsure === null ? memoryOf(id) : unsure.memory;
+    if (memory === null) return true;
+    if (compared === null) return false;
+    const gain = gainOf(memory, compared);
+    if (gain === null || gain < -HISCORES_LAG_XP || oneCharacter(memory, compared) === false) return false;
+    const standing = unsure === null ? standingOf(id) : null;
+    return standing === null || (gainOf(standing, compared) ?? 0) <= LITTLE_XP;
+  }
+
+  async function hear({ id, rsn }, partial, table) {
+    await read(id, rsn);
+    const state = stateOf(id);
+    const answer = partial === null ? null : readAnswer(partial);
+    const isFit = partial !== null && isKnown(id) && isOfAccount(id, answer?.compared ?? null);
+    const kept = state.hiscores?.table === table ? state.hiscores : null;
+    const hiscores = isFit && answer !== null ? { ...answer.heard, table } : kept;
+    if (!state.isAsked || JSON.stringify(hiscores) !== JSON.stringify(state.hiscores)) state.turn += 1;
+    Object.assign(state, { isAsked: true, hiscores });
+    if (isFit) {
+      const at = Math.max(...Object.values(partial.sections).map((section) => section.at));
+      // The skills that are remembered may be the ones this answer takes the place of in the store.
+      const memory = memoryOf(id);
+      await write({ id, rsn }, (file) => withFields(file, {
+        save: memory, heard: !isTime(at) || (file.heard?.table === table && file.heard.at === at) ? file.heard : { table, at },
+      }));
+    }
+    return { partial: isFit ? partial : null, hiscores: hiscores && { xp: hiscores.xp, skills: hiscores.skills, at: hiscores.at } };
+  }
+
+  // --- the word of the player ----------------------------------------------------------------------
+
+  // Whether the player can say of the newest snapshot that it is this account's own save: only where that would let it in, or
+  // leave it waiting for the hiscores alone. It would not where the world is one of another mode, or where what is remembered
+  // of the account cannot be read.
+  function canClaim({ snapshot, before, verdict }, id) {
+    if (verdict.use === 'take' || verdict.why === 'not-asked') return false;
+    const { id: meant, outcome } = decide(snapshot, before, id);
+    return meant === id && (outcome.use === 'take' || outcome.why === 'not-asked');
+  }
+
+  // Judges the newest snapshot of a name again, after the player said something of it. What went before it was judged without.
+  const judgeAgain = ({ snapshot, before }, previous, by) => judge(snapshot, { ...before, last: null, row: null }, previous, by);
+
+  async function vouch(id) {
+    const entry = newestOf(id);
+    const at = now();
+    if (entry === null || !isTime(at) || !canClaim(entry, id)) return false;
+    const { snapshot, name } = entry;
+    const shown = shownIn(snapshot);
+    const others = names.nameOf(snapshot).vouched.filter((other) => other !== id);
+    const memory = memoryOf(id);
+    // With less than was remembered, that was drawn from another save, and so can be what the plugin still has a copy of.
+    const strange = shown.xp !== null && hasLess(memory, shown) ? shown.at : 0;
+    await write({ id, rsn: snapshot.rsn }, (file) => withWord({
+      ...file, save: asOwn(memory, shown), isSaveSeen: false, claimed: { name, at, before: memory }, strangeAt: Math.max(file.strangeAt, strange),
+    }, name, at));
+    for (const other of others) await write({ id: other }, (file) => withoutWord(file, name));
+    stateOf(id).unsure = null;
+    const { verdict } = await judgeAgain(entry, null, 'player');
+    return verdict.use === 'take' || verdict.why === 'not-asked';
+  }
+
+  // The name of a snapshot the player vouched for with "This is my own save", for as long as that holds, else null.
+  function claimedName(id) {
+    const { claimed } = markets.held(id);
+    return claimed !== null && wordOf(id, claimed.name) !== null ? claimed.name : null;
+  }
+
+  async function takeBack(id) {
+    const name = claimedName(id);
+    const at = now();
+    if (name === null || !isTime(at)) return false;
+    // What came in with the word stays in the account until something newer takes its place. The plugin's copies of it do not.
+    await write({ id, rsn: store.get(id)?.rsn }, (file) => withoutWord({
+      ...file, save: file.claimed.before, isSaveSeen: false, claimed: null, strangeAt: Math.max(file.strangeAt, at),
+    }, name));
+    stateOf(id).unsure = null;
+    turn += 1;
+    const entry = seen.get(name) ?? null;
+    if (entry === null || !entry.ids.includes(id)) return true;
+    if (entry.verdict.use === 'take') tell(id, { at: entry.snapshot.timestamp, own: false, by: 'player' });
+    await judgeAgain(entry, null);
+    return true;
+  }
+
+  // --- what is asked of an account -----------------------------------------------------------------
+
+  const hasSections = (id) => Object.keys(store.get(id)?.sections ?? {}).length > 0;
+
+  return {
+    // given: { savedAt, accounts }, the settings of RuneLite as readRuneliteConfig() has them, savedAt null where there are none.
+    // It is called before anything of these accounts is stored. → whether they say something new.
+    settings: (given) => inLine(() => takeSettings(given)),
+    // The account a name means, for whoever has no snapshot of it (names.js).
+    accountOf: (rsn) => names.accountOf(rsn),
+    // A snapshot as parseExporterSnapshot() gives it → a promise of the answer:
+    //   use, why: as whoseIs() has them, and 'no-time' for a snapshot of a time that is none.
+    //   accountId: the account it is of or was held against, null where that is nobody or could be two.
+    //   partial: what goes into the account, null where nothing does. own: whether it is the account's own save.
+    //   period: the period of the market it is of, null while that is not settled. strangeAt: when another save of the account
+    //   was seen last, 0 for never. leftOut: the sections that were kept out, since the copy may be of that one.
+    take: (snapshot) => inLine(() => takeOne(snapshot)),
+    // An answer of the hiscores for an account, from that table, null where they gave none.
+    // → a promise of { partial: the answer, null where it cannot be of this character, hiscores: the last one that can be }.
+    heard: (account, partial, table) => inLine(() => hear(account, partial, table)),
+    // Whether what is kept under the name of an account is of the one with this number. It answers at once.
+    mayJoin: (id, namedId) => names.mayJoin(id, namedId),
+    // Whether the two are two characters by what is known of them. Where both answers are no, nobody can tell.
+    areApart: (id, namedId) => names.areApart(id, namedId),
+    // The accounts whose newest snapshot waits for the hiscores, the first one first.
+    waiting: () => [...new Set([...seen.values()].filter(({ verdict }) => verdict.why === 'not-asked').flatMap(({ ids }) => ids))]
+      .filter((id) => !stateOf(id).isAsked),
+    // Why the newest snapshot of an account stays out of it, false where it does not. canClaim: whether the player can say that
+    // it is the account's own save. isKnown: whether anything is stored of the account. name: as the snapshot spells it.
+    isOther(id) {
+      const entry = newestOf(id);
+      if (entry === null || entry.verdict.use === 'take') return false;
+      return { why: entry.verdict.why, canClaim: canClaim(entry, id), isKnown: hasSections(id), name: entry.snapshot.rsn };
+    },
+    // The player says that the newest snapshot is of this account's own save, or takes that back. → a promise of whether that
+    // could be done. What was remembered before the word comes back when it is taken back.
+    claim: (id) => inLine(() => vouch(id)),
+    unclaim: (id) => inLine(() => takeBack(id)),
+    // The name the player vouched for, as it is spelled, null where they did not or it no longer holds.
+    ownSaid(id) {
+      const name = claimedName(id);
+      if (name === null) return null;
+      const stored = store.get(id)?.rsn;
+      return seen.get(name)?.snapshot.rsn ?? (normaliseRsn(stored) === name ? stored : name);
+    },
+    // What can be said of the one who plays an account now. isPlaying: whether they are logged in. showsPlace: whether the
+    // plugin says where they are. withoutProofMs: for how long this sitting has gone on. settingsLooked: whether RuneLite's
+    // settings were looked for.
+    playing(id) {
+      const entry = newestOf(id);
+      const settingsLooked = names.hasLooked();
+      if (entry === null || entry.ids.length !== 1) return { isPlaying: false, showsPlace: false, withoutProofMs: 0, settingsLooked };
+      const { timestamp, loggedIn, live, rsn } = entry.snapshot;
+      const sitting = names.sittingOf(rsn);
+      return {
+        isPlaying: loggedIn && Math.abs(now() - timestamp) < SITTING_GAP_MS,
+        showsPlace: live.world !== null && live.outside !== null,
+        withoutProofMs: sitting === null ? 0 : sitting.last - sitting.since,
+        settingsLooked,
+      };
+    },
+    // The sections of the newest snapshot that were kept out of the account, since the copy may be of another save.
+    keptOut(id) {
+      const entry = newestOf(id);
+      return entry?.ids.length === 1 ? entry.verdict.leftOut : [];
+    },
+  };
+}
