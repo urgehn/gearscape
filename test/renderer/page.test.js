@@ -102,6 +102,19 @@ describe('renderer modules', () => {
     expect(code).not.toMatch(/(?<!document)\.addEventListener/);
   });
 
+  // The rule is that of frame.js (afterAccountEvent). What it says is done in one place, and it is asked with the account the page
+  // was told of before this event: asked with the new one, no change would ever show.
+  it('takes the figures of the account before away when another one becomes active', () => {
+    const code = codeOf('src/renderer/index.js');
+    const follow = /function followAccount\(event, payload\) \{[\s\S]*?\n\}/.exec(code)?.[0] ?? '';
+    expect(follow).toMatch(/const does = afterAccountEvent\(\{ accountId: toldOf, viewId: store\.get\(\)\.view \}, event, payload\);[\s\S]*toldOf = payload\?\.activeId \?\? null/);
+    expect(follow).toMatch(/if \(does === 'open'\) navigate\(store\.get\(\)\.view\)/);
+    expect(follow).toMatch(/if \(does === 'reload'\) loader\.reloadSoon\(\)/);
+    expect(code).toMatch(/api\.on\('account-changed', \(payload\) => \{[\s\S]{0,400}?followAccount\('account-changed', payload\);\s*\}\);/);
+    // The account that is there at the start is not a change.
+    expect(code).toMatch(/api\.accounts\.state\(\)\.then\(\(sync\) => \{[\s\S]{0,120}?toldOf \?\?= sync\?\.activeId \?\? null;/);
+  });
+
   it('carry no inline event handler in their markup', () => {
     const inlineHandler = new RegExp(String.raw`\son(?:${HANDLERS})\s*=`, 'i');
     const offenders = ['src/index.html', ...rendererFiles].filter((file) => inlineHandler.test(codeOf(file)));

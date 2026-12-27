@@ -44,6 +44,22 @@ export function reloadsOn(view, event) {
   return event === 'account-changed' || (Array.isArray(view.reloadOn) && view.reloadOn.includes(event));
 }
 
+// The views that show no figure of an account. They stay where they are when another one becomes active.
+const VIEWS_OF_THE_APP = ['settings', 'help'];
+
+// What an event about an account asks of the page. shown: { accountId, viewId }, the account the page was last told of, or null,
+// and the view on screen.
+//   'open':    the view is opened anew, which takes away what stands there at once. The figures on screen are of another
+//              account, or of a market this one does not play in, and must not stand there until the new ones have come.
+//   'reload':  the view is loaded behind what stands there, since only something about the same account is new.
+//   'nothing': the event is about an account that is not on screen.
+export function afterAccountEvent({ accountId, viewId }, event, payload) {
+  const opens = VIEWS_OF_THE_APP.includes(viewId) ? 'reload' : 'open';
+  if (event === 'account-changed') return payload?.activeId === accountId ? 'reload' : opens;
+  if (event !== 'market-changed' || payload?.accountId !== accountId) return 'nothing';
+  return payload.isNewMarket === true ? opens : 'reload';
+}
+
 const SELECTOR_NAME = /^[\w-]+$/;
 
 // A selector that finds `element` again after its view was rendered anew, so
