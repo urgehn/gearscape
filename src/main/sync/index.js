@@ -64,10 +64,11 @@ const messageOf = (error) => (error instanceof Error ? error.message : String(er
 const idsOf = (value) => (Array.isArray(value) ? value : [value]).filter((id) => typeof id === 'string' && id !== '');
 
 // How to name `account` to store.apply so that data fetched for it lands on exactly that account:
-// by hash when it has one, because two accounts can carry the same name after a name change. Its
-// own spelling of the name goes along, so the name on screen does not change.
+// by its id, because two accounts can carry the same name, after a name change or where a name
+// alone was somebody else, and a name alone reaches the numbered one of them. The hash goes along
+// where it has one, and its own spelling of the name, so the name on screen does not change.
 function addressOf(account) {
-  const address = { rsn: account.rsn };
+  const address = { accountId: account.id, rsn: account.rsn };
   if (!account.id.startsWith(RSN_ID_PREFIX)) address.accountHash = account.id;
   return address;
 }
@@ -224,13 +225,17 @@ export function createSync({
   }
 
   // Whether `partial` is data of a hidden account, by the rules the store goes by to find its
-  // account. A hash names one account for certain, and an account first known by name only is
-  // folded into the hash account of that name. A name alone goes to the stored account of that
-  // name; where none is stored, to the hidden account that went by it, whose snapshot is gone.
+  // account. An id or a hash names one account for certain, and an account first known by name only
+  // is folded into the numbered account of that name. A name alone goes to the stored account of
+  // that name; where none is stored, to the hidden account that went by it, whose snapshot is gone.
+  // The same holds for an account named by `rsn:` and its name that is not stored.
   function isHiddenPartial(partial) {
     const hidden = hiddenAccounts();
     if (hidden.ids.size === 0) return false;
     const name = normaliseRsn(partial?.rsn);
+    const id = typeof partial?.accountId === 'string' ? partial.accountId : '';
+    if (id.startsWith(RSN_ID_PREFIX)) return hidden.ids.has(id) || (store.get(id) === null && hidden.names.has(name));
+    if (id !== '') return hidden.ids.has(id) || (name !== '' && hidden.ids.has(`${RSN_ID_PREFIX}${name}`));
     const hash = typeof partial?.accountHash === 'string' ? partial.accountHash.trim() : '';
     if (hash !== '') return hidden.ids.has(hash) || (name !== '' && hidden.ids.has(`${RSN_ID_PREFIX}${name}`));
     const stored = name === '' ? null : store.findByRsn(name);

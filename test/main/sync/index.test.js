@@ -3450,3 +3450,110 @@ describe('hidden and removed accounts', () => {
     app.sync.stop();
   });
 });
+
+// Two characters can carry one name: one known by its number, and one known by name alone that is somebody else. A name alone
+// reaches the numbered one, so what is fetched for either of them is addressed to it by its id.
+describe('two accounts of one name', () => {
+  const TWIN_ID = '5550001112223334445';
+  const NAMED_ID = 'rsn:solo name';
+  const idsOf = (store) => store.list().map((account) => account.id).sort();
+
+  // Neither RuneLite's settings nor the exporter know the name, so only the hiscores speak of the two.
+  async function withTwoOfOneName() {
+    await installRunelite();
+    const app = await startApp();
+    await withAccounts(app);
+    await app.store.apply({ accountHash: TWIN_ID, rsn: 'Solo Name' });
+    await app.store.apply({ accountId: NAMED_ID, rsn: 'Solo Name' });
+    app.http.getJson.mockImplementation(async (url) => {
+      if (isMainTable(url) || url === hiscoresUrl('Solo Name', 'ironman')) return fixtureJson('hiscores-main');
+      throw notFound(url);
+    });
+    return app;
+  }
+
+  it('the hiscores of the account by name alone land on it, and so does a probe of its mode', async () => {
+    const app = await withTwoOfOneName();
+    const numbered = app.store.get(TWIN_ID);
+
+    await app.sync.select(NAMED_ID);
+    await app.sync.refresh();
+
+    expect(app.asked()).toEqual([
+      hiscoresUrl('Solo Name'),
+      hiscoresUrl('Solo Name', 'ultimate'),
+      hiscoresUrl('Solo Name', 'hardcore'),
+      hiscoresUrl('Solo Name', 'ironman'),
+    ]);
+    expect(app.store.get(NAMED_ID)).toMatchObject({ mode: 'ironman', modeSource: 'hiscores', rsn: 'Solo Name' });
+    expect(app.store.get(NAMED_ID).sections.skills.source).toBe('hiscores');
+    // Not one field of the numbered one changed, and the two are still two.
+    expect(app.store.get(TWIN_ID)).toBe(numbered);
+    expect(idsOf(app.store)).toContain(NAMED_ID);
+  });
+
+  it('the hiscores of the numbered one land on it', async () => {
+    const app = await withTwoOfOneName();
+
+    await app.sync.select(TWIN_ID);
+    await app.sync.refresh();
+
+    expect(app.store.get(TWIN_ID)).toMatchObject({ mode: 'ironman', modeSource: 'hiscores', rsn: 'Solo Name' });
+    expect(app.store.get(TWIN_ID).sections.skills.source).toBe('hiscores');
+  });
+
+  it('the numbered one is hidden: what is fetched for the one by name alone is stored', async () => {
+    const app = await withTwoOfOneName();
+    await app.sync.hide(TWIN_ID);
+    const hidden = app.store.get(TWIN_ID);
+
+    await app.sync.select(NAMED_ID);
+    await app.sync.refresh();
+
+    expect(app.store.get(NAMED_ID).sections.skills.source).toBe('hiscores');
+    expect(app.store.get(NAMED_ID).mode).toBe('ironman');
+    expect(app.store.get(TWIN_ID)).toBe(hidden);
+    expect(app.settings.get().hiddenAccountIds).toEqual([TWIN_ID]);
+  });
+
+  it('the one by name alone is hidden while its hiscores are asked: the answer is not stored', async () => {
+    const app = await withTwoOfOneName();
+    await app.sync.select(NAMED_ID);
+    const before = { numbered: app.store.get(TWIN_ID), named: app.store.get(NAMED_ID) };
+    // The first request waits until the test lets it go. Nothing answers after it.
+    let letGo;
+    const waits = new Promise((resolve) => { letGo = resolve; });
+    let sawTheFirst;
+    const firstAsked = new Promise((resolve) => { sawTheFirst = resolve; });
+    app.http.getJson.mockReset().mockImplementation(async (url) => {
+      if (app.http.getJson.mock.calls.length > 1) throw notFound(url);
+      sawTheFirst();
+      await waits;
+      return fixtureJson('hiscores-main');
+    });
+
+    const cycle = app.sync.refresh();
+    await firstAsked;
+    await app.sync.hide(NAMED_ID);
+    letGo();
+    await cycle;
+
+    expect(app.asked()[0]).toBe(hiscoresUrl('Solo Name'));
+    expect(app.store.get(NAMED_ID)).toBe(before.named);
+    expect(app.store.get(TWIN_ID)).toBe(before.numbered);
+  });
+
+  // The store takes an account by name alone into the numbered one of that name, so data for the number is data of the hidden
+  // one too. Nothing of it is stored, as before.
+  it('the one by name alone is hidden: nothing is stored for the numbered one that would take it in', async () => {
+    const app = await withTwoOfOneName();
+    await app.sync.hide(NAMED_ID);
+    const before = { numbered: app.store.get(TWIN_ID), named: app.store.get(NAMED_ID) };
+
+    await app.sync.select(TWIN_ID);
+    await app.sync.refresh();
+
+    expect(app.store.get(TWIN_ID)).toBe(before.numbered);
+    expect(app.store.get(NAMED_ID)).toBe(before.named);
+  });
+});

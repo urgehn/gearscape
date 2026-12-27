@@ -1473,3 +1473,163 @@ describe('manual.trading', () => {
     expect(watchlist).toEqual(expect.arrayContaining([{ id: 1, addedAt: T0, note: 'hash' }, { id: 2, addedAt: T0 }]));
   });
 });
+
+// Two characters can carry one name: an account known by its number, and one known by name alone that turned out to be somebody
+// else, such as the former owner of the name. A name alone reaches the numbered one. So whoever knows which account is meant
+// names it outright.
+describe('an account named by its address', () => {
+  const NAMED_ID = 'rsn:test main';
+  const fromHiscores = (attack) => ({ skills: section('hiscores', clock, skills(attack)) });
+
+  // The numbered account and the one by name alone, both called Test Main.
+  async function twoOfOneName() {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { skills: section('exporter', T0, skills(90)) } });
+    await store.apply({ accountId: NAMED_ID, rsn: 'Test Main' });
+    clock += HOUR;
+  }
+
+  it('makes the account by name alone beside a numbered one of that name', async () => {
+    await twoOfOneName();
+    expect(store.list().map((account) => account.id).sort()).toEqual([HASH, NAMED_ID].sort());
+    expect(await jsonFiles()).toEqual([`${HASH}.json`, 'rsn_test_main.json']);
+    expect(store.get(NAMED_ID)).toMatchObject({ id: NAMED_ID, rsn: 'Test Main', sections: {} });
+  });
+
+  it('the name alone never reaches the numbered one where the account is named', async () => {
+    await twoOfOneName();
+    const numbered = store.get(HASH);
+
+    const { account, changed, absorbedId } = await store.apply({ accountId: NAMED_ID, rsn: 'Test Main', sections: fromHiscores(40) });
+
+    expect({ id: account.id, changed, absorbedId }).toEqual({ id: NAMED_ID, changed: true, absorbedId: undefined });
+    expect(store.get(NAMED_ID).sections.skills).toEqual(section('hiscores', clock, skills(40)));
+    expect(store.get(HASH)).toBe(numbered);
+    expect((await readAccountFile(`${HASH}.json`)).sections.skills.value).toEqual(skills(90));
+  });
+
+  it('a name without an address still goes to the numbered one, as a name the player typed does', async () => {
+    await twoOfOneName();
+    const named = store.get(NAMED_ID);
+    expect(store.resolveId({ rsn: 'test_main' })).toBe(HASH);
+    expect(store.resolveId({ accountId: undefined, rsn: 'test_main' })).toBe(HASH);
+    expect(store.findByRsn('Test Main').id).toBe(HASH);
+    expect(store.get(NAMED_ID)).toBe(named);
+  });
+
+  it('data named for the number lands on the number, whatever name comes with it', async () => {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main' });
+    await store.apply({ accountId: 'rsn:renamed since', rsn: 'Renamed Since' });
+    const other = store.get('rsn:renamed since');
+    clock += HOUR;
+
+    const { account } = await store.apply({ accountId: HASH, rsn: 'Test Main', sections: fromHiscores(55) });
+
+    expect(account.id).toBe(HASH);
+    expect(store.get(HASH).sections.skills.value).toEqual(skills(55));
+    expect(store.get('rsn:renamed since')).toBe(other);
+    expect(store.resolveId({ accountId: NEGATIVE_HASH })).toBe(NEGATIVE_HASH);
+    expect(store.resolveId({ accountId: HASH, accountHash: HASH, rsn: 'Any Name' })).toBe(HASH);
+  });
+
+  it('a mode that was looked up for the account by name alone lands on it', async () => {
+    await twoOfOneName();
+    await store.apply({ accountId: NAMED_ID, rsn: 'Test Main', mode: 'ironman', modeSource: 'hiscores', sections: {} });
+    expect(store.get(NAMED_ID)).toMatchObject({ mode: 'ironman', modeSource: 'hiscores' });
+    expect(store.get(HASH)).toMatchObject({ mode: 'unknown', modeSource: null });
+  });
+
+  it('an address that is neither a number nor the name is refused, and nothing is stored', async () => {
+    await twoOfOneName();
+    const before = store.list();
+    const refused = [
+      { accountId: 'rsn:somebody else', rsn: 'Test Main' }, // the name of another
+      { accountId: 'rsn:Test Main', rsn: 'Test Main' }, // not as the store spells an id
+      { accountId: 'rsn:', rsn: '' },
+      { accountId: NAMED_ID }, // no name to hold it against
+      { accountId: '', rsn: 'Test Main' },
+      { accountId: '../x', rsn: 'Test Main' },
+      { accountId: ' 12 ', rsn: 'Test Main' },
+      { accountId: '12.5', rsn: 'Test Main' },
+      { accountId: 12, rsn: 'Test Main' },
+      { accountId: null, rsn: 'Test Main' },
+      { accountId: NEGATIVE_HASH, accountHash: HASH, rsn: 'Test Main' }, // two numbers that differ
+      { accountId: NAMED_ID, accountHash: HASH, rsn: 'Test Main' }, // by name alone, and a number
+    ];
+    for (const partial of refused) {
+      expect(() => store.resolveId(partial), JSON.stringify(partial)).toThrow(TypeError);
+      await expect(store.apply({ ...partial, sections: fromHiscores(1) }), JSON.stringify(partial)).rejects.toThrow(TypeError);
+    }
+    expect(store.list()).toEqual(before);
+    expect(await jsonFiles()).toHaveLength(2);
+  });
+
+  it('an account that is stored under an id of another shape can still be named by it', async () => {
+    await store.apply({ accountHash: 'hash-9', rsn: 'Odd One' });
+    expect(store.resolveId({ accountId: 'hash-9', rsn: 'Odd One' })).toBe('hash-9');
+    expect(() => store.resolveId({ accountId: 'hash-10', rsn: 'Odd One' })).toThrow(TypeError);
+  });
+});
+
+describe('dropSource', () => {
+  const stored = async () => {
+    await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      mode: 'ironman',
+      modeSource: 'hiscores',
+      sections: {
+        skills: section('hiscores', T0, skills(70)),
+        activities: section('hiscores', T0, { zulrah: 12 }),
+        bank: section('exporter', T0, items(4151)),
+      },
+    });
+    clock += HOUR;
+    return store.get(HASH);
+  };
+
+  it('takes the sections of that source alone', async () => {
+    const before = await stored();
+    const heard = [];
+    store.onChange((account) => heard.push(account.revision));
+
+    const after = await store.dropSource(HASH, 'hiscores');
+
+    expect(Object.keys(after.sections)).toEqual(['bank']);
+    expect(after.sections.bank).toBe(before.sections.bank);
+    // The mode is no section: what the hiscores said of it stays.
+    expect(after).toMatchObject({ mode: 'ironman', modeSource: 'hiscores', rsn: 'Test Main', revision: before.revision + 1, updatedAt: clock });
+    expect(after.manual).toBe(before.manual);
+    expect(store.get(HASH)).toBe(after);
+    expect(await readAccountFile(`${HASH}.json`)).toEqual(JSON.parse(JSON.stringify(after)));
+    expect(heard).toEqual([after.revision]);
+  });
+
+  it('a second time changes nothing and writes nothing', async () => {
+    await stored();
+    const after = await store.dropSource(HASH, 'hiscores');
+    const writes = vi.mocked(writeJsonAtomic).mock.calls.length;
+    const heard = [];
+    store.onChange((account) => heard.push(account.revision));
+
+    expect(await store.dropSource(HASH, 'hiscores')).toBe(after);
+    expect(await store.dropSource(HASH, 'questhelper')).toBe(after);
+
+    expect(vi.mocked(writeJsonAtomic).mock.calls).toHaveLength(writes);
+    expect(heard).toEqual([]);
+  });
+
+  it('is there after a restart', async () => {
+    await stored();
+    await store.dropSource(HASH, 'hiscores');
+    const second = newStore();
+    await second.load();
+    expect(Object.keys(second.get(HASH).sections)).toEqual(['bank']);
+  });
+
+  it('answers null for an account the store does not hold, and refuses what is no source', async () => {
+    await stored();
+    expect(await store.dropSource('rsn:nobody', 'hiscores')).toBeNull();
+    for (const source of ['', null, undefined, 7]) await expect(store.dropSource(HASH, source)).rejects.toThrow(TypeError);
+    expect(Object.keys(store.get(HASH).sections).sort()).toEqual(['activities', 'bank', 'skills']);
+  });
+});
