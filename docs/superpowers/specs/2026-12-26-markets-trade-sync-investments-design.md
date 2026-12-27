@@ -44,6 +44,7 @@ The player plays and trades as usual. GearScape keeps the books. It says what it
 - `/5m` and `/1h` in memory only. `/timeseries` in a memory cache of at most 50. `/latest` and `/mapping` keep one overwritten copy on disk, later one per market.
 - The files in `trades/` and `portfolio/` stay at version 1 and readable by the version before.
 - Commercial use of the price data is not confirmed by those who run the service. No text may say that it is cleared.
+- The list of worlds is the only data of Jagex that ships with the app: number, kind and dates, and nothing else. The owner accepted that risk on 27 December 2026 as legally unsettled, for this list only. No text may say that it is cleared or agreed with Jagex. `docs/DATA-SOURCES.md` holds the sources, the terms and the bounds. No further source, field or way of collecting without the owner's word.
 
 ## 3. What was found
 
@@ -108,7 +109,7 @@ These prove nothing: a sight in Death's Office or without a position, a world mi
 
 **An account settled as `main` never becomes `hardcore` by itself.** Hardcore proof on it means another character under the same name: nothing of that snapshot is applied until settings that RuneLite saved after it give the name to exactly one account number. The one exception is an account without a trade and with the experience of a new character.
 
-The world list ships with the app and says for each world what it is, from when and until when. A snapshot from outside that time is unlisted. Ordinary worlds count from 4 November 2026, 11:00 UTC: Jagex' launch list names every Hardcore world. Numbers do change: nine were Hardcore until 16 December only. Only flags checked by hand give `main`; every other flag, a new one too, does not. The app fetches no list by itself.
+The world list ships with the app and says for each world what it is, from when and until when. A snapshot from outside that time is unlisted. Ordinary worlds count from 4 November 2026, 11:00 UTC: Jagex' launch list names every Hardcore world. Numbers do change: nine were Hardcore until 16 December only. Only flags checked by hand give `main`; every other flag, a new one too, does not. The app fetches no list by itself. The shipped list holds a number, a kind and dates for each world and nothing else of the source: no description, no activity text, no picture, no logo.
 
 The item prices that the exporter writes are a further one-way sign of a Hardcore world. They need the Hardcore price set and come with it (release 5).
 
@@ -355,7 +356,7 @@ Recording comes first, because what is not noted now can never be made up later.
 | A false reset or transfer | Never concluded, always the player's word, can be undone |
 | Figures in Bank change when positions take over | Old and new worked out side by side in tests on made-up books; differences explained in the release text |
 | The notes grow | About 150 bytes a change and 1,100 for a whole line, at most one line a snapshot, files by month. Heavy flipping makes about 60 KB an hour, 400 KB at the very most. |
-| Where the world numbers come from | Read by hand at each release from the public world list, written down as facts, source and date documented |
+| Where the world numbers come from | Read by hand from Jagex' public world list and two news posts, written down as facts: number, kind and dates only. Jagex' terms speak of personal, non-commercial use, so use in a paid app is not cleared. Accepted by the owner on 27 December 2026 as legally unsettled, for this list only; sources, dates and bounds are in `docs/DATA-SOURCES.md` |
 | The price service's terms | Not confirmed for commercial use; the sources and their terms are written down |
 
 ## 13. Not tested, and said so
@@ -390,6 +391,7 @@ Recording comes first, because what is not noted now can never be made up later.
 34. A reading from before a change of market and one from after it are never in the same offer, the same sum, the same average, the same buy limit or the same price history, whichever of the two is read first.
 35. What the player corrected (left out, counted separately, typed, not for sale, price forgotten) is the same after 1,000 further readings, a login with empty slots, a restart, an update, the joining of two files, a change of market and a day in the version before.
 36. The script of 6.7 gives both measures, and neither is worse than in the release before.
+39. The shipped list of worlds holds for each world its number, its kind and dates, and no other field; a test holds that. A market that is unknown or contradicted gives no price and no advice on any page, and the player can choose and overrule it by hand in every state.
 
 **Trades (releases 3 and 4)**
 14. 1,000 at 500, filled 300 at 500, 400 at 498 and 300 at 497, gives three fills, 498,300 gp and the right average.
@@ -427,6 +429,7 @@ Recording comes first, because what is not noted now can never be made up later.
 - The account number wherever there is one, and no guessing where there is none (5.4, criterion 32).
 - Automatic and chosen market, wrong choice and correction tested alike; no mixing over a change of market (criteria 33 and 34).
 - A controlled test with a real client after releases 1 and 2, and no claim of complete books before it (6.7, 13, criterion 38).
+- The list of worlds may ship, as a bounded risk that is knowingly accepted and legally unsettled: number, kind and date only, sources documented, the player's own choice kept, unknown never the main market (2, 5.2, 12, criterion 39, `docs/DATA-SOURCES.md`).
 
 ## 16. What the reviews changed
 

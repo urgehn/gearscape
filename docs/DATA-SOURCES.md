@@ -1,0 +1,58 @@
+# Data from outside, its terms, and accepted risks
+
+GearScape uses a few sources of data that are not its own. This file says for each one what is taken, where it comes from, what its terms say as far as we have read them, and where the owner of the project has knowingly accepted a risk that is not legally settled.
+
+Nothing in this file says that a use has been cleared, approved or agreed with anybody. "Accepted" means that the owner decided to go on in knowledge of the risk. It is not legal advice.
+
+A new source, a further field from a source named here, or a new way of collecting needs the owner's decision first, and an entry here.
+
+## Accepted risks
+
+### The list of worlds
+
+| | |
+|---|---|
+| Status | **Knowingly accepted by the owner, legally unsettled.** Accepted on 27 December 2026. Not approved by Jagex and not cleared with Jagex. |
+| In the app from | Release 2 of the Grand Exchange work, "the right market". |
+| What is shipped | For each world of Old School RuneScape: its number, its kind, and the dates from and until which that kind holds. The kinds are GearScape's own four: ordinary, Hardcore Worlds, another save, proves nothing. |
+| What is not | No description or activity text of a world, no picture, no logo, no player count, no address, and no other material of Jagex. |
+| What it is for | Telling a character on Hardcore Worlds from one in the main game, so that a Hardcore account never gets prices and trade advice from the wrong market, and so that not every player has to be asked. |
+| How it is collected | Read by hand and written down as facts. The app downloads no list of worlds, and no program collects one on a schedule. |
+
+**Sources and dates.** Every reading is entered here with its date.
+
+| What | Source | Read |
+|---|---|---|
+| Which numbers exist, and the flags of each | Jagex' public list of worlds for the game client | 26 December 2026, 21:15 UTC, and 27 December 2026, 02:04 UTC. The two readings agree in every number and flag. |
+| The worlds that opened as Hardcore Worlds, and when | Jagex' news post of 4 November 2026 on the launch of Hardcore Worlds | 27 December 2026 |
+| The nine worlds that stopped being Hardcore Worlds, and when | Jagex' news post of 16 December 2026 | 27 December 2026 |
+| What each flag is called | RuneLite, `WorldType.java` at commit `188cf9ea` (BSD 2-Clause) | 27 December 2026 |
+
+An ordinary world counts as ordinary from 4 November 2026, 11:00 UTC, because the launch post names every Hardcore world. That start is inferred from the post. It was not read from the list of worlds.
+
+**The terms.** Jagex' Terms & Conditions, dated March 2026 and read on 27 December 2026, license Jagex' products, which by their own definition include its websites, for personal and non-commercial purposes (section 6). They allow the materials on them, data among them, for personal and non-commercial use only (section 7). GearScape has a paid part. Jagex has not been asked and has given no permission. Whether writing down which world number is of which kind needs permission has not been settled by anybody.
+
+**The bounds of the acceptance**
+
+- It covers this list only: number, kind and date.
+- No copied descriptions, pictures, logos or other material of Jagex.
+- The source and the date of the entries are documented, here.
+- The player can always choose the market by hand and overrule what GearScape concluded.
+- An unknown or contradicted market is shown as unknown, without prices and without trade advice. The main market is never used as a fallback.
+- It is no general acceptance of commercial use of Jagex' data, and none of sources to come.
+- What is collected, and the licence risk, are not widened without a new decision by the owner.
+
+### Grand Exchange prices
+
+| | |
+|---|---|
+| Status | **Knowingly accepted by the owner, legally unsettled.** Accepted for GE Trading in December 2026 and for Investment Research on 26 December 2026. Not cleared with those who run the service. |
+| What is fetched | Current prices and the list of items, averages over five minutes and over one hour, and the price history of single items, from the real-time price service of the Old School RuneScape Wiki, which Weird Gloop runs. |
+| How it is kept | Current prices and the list of items: one copy on disk each, overwritten. The averages: in memory only. Price histories: in memory, for at most 50 items. Nothing is recorded over time, nothing is collected in the background, and nothing is passed on. |
+| The terms | Commercial use is not confirmed by those who run the service. |
+| The bounds | Recording market data over time is not accepted and is not built. The acceptance covers this price service only. It does not cover Jagex' own price feed or any other source. |
+
+## Rules that are not risks
+
+- **Text of the Old School RuneScape Wiki** (CC BY-NC-SA 3.0) is not shipped and is not in this repository. Facts are described in our own words. See `scripts/data/EVIDENCE.md`.
+- The other hosts GearScape talks to, and what it reads from the player's own computer, are listed in the README under "What it reads, and what it doesn't".
