@@ -3,11 +3,11 @@
 // Only the keys on the allow-list below are unescaped or kept in memory; every other line of
 // the file is skipped unread. Nothing from the file is logged, cached or sent anywhere.
 // The history of Grand Exchange trades is on that list for one question only: whether its oldest
-// trade is from before Hardcore Worlds opened. It is answered while the file is read, and the
+// trades are from before Hardcore Worlds opened. It is answered while the file is read, and the
 // answer is all that is kept of the history.
 
 import fs from 'node:fs/promises';
-import { SURELY_BEFORE } from '../../shared/market/markets.js';
+import { CLOCK_SLACK_MS, SURELY_BEFORE } from '../../shared/market/markets.js';
 import { parseJavaProperties } from './javaProperties.js';
 
 // <group>.rsprofile.<profile key>.<name>. The name may contain dots itself.
@@ -25,6 +25,8 @@ const FIRST_MILLISECONDS = 1e11;
 // Old School RuneScape began in 2013. An earlier time is no time of a trade but a zero, or a
 // number that means something else.
 const EARLIEST_TRADE = Date.UTC(2013, 0, 1);
+// How far apart two old trades have to lie before they prove anything.
+const OLD_TRADES_SPAN_MS = 24 * 60 * 60_000;
 
 const DECIMAL = /^\d+(\.\d+)?$/;
 const SIGNED_INTEGER = /^-?\d+$/;
@@ -144,18 +146,21 @@ function tradeTime(entry) {
   return readTime(second) === time ? time : null;
 }
 
-// Whether the oldest trade of the history is surely from before Hardcore Worlds opened: at least
-// a day before (SURELY_BEFORE). All that is known of a trade is the time the computer's clock
-// gave it, so a yes is taken as proof only where the list itself does not speak against it.
-// RuneLite writes the list newest last: its first entry that has a time is the oldest trade, and
-// that one alone is asked. An old time that stands behind a later one was written by a clock
-// that had been set back, and proves nothing. A clock that was wrong from the first trade on
-// cannot be told from the list: one that was less than a day behind proves nothing by the line
-// that is drawn, and one that was further off still gives a yes. Nothing else
-// doubtful may give a yes either: a text that is no list of trades says no, and an entry whose
-// time cannot be read is passed over. The text and what is parsed from it end here. The error of
-// JSON.parse is not kept either, since it quotes the text.
-function hasTradeBefore(text) {
+// Whether the history shows that the character traded before Hardcore Worlds opened. All that is
+// known of a trade is the time the computer's clock gave it, so a yes takes all of this:
+//   - two trades from at least a day before the opening (SURELY_BEFORE), a day or more apart. A
+//     clock that lost its time and was put right after a while dates one such while wrong.
+//   - no time that lies before one ahead of it. RuneLite writes the list newest last, so that
+//     clock was set back in between, and then no time of the list can be relied on.
+//   - no time from after the file was written: that clock has been set back since.
+// writtenAt: when the file was written, by the same clock.
+// One thing cannot be told from the list: a clock that was behind by more than a day for days on
+// end, from the first trade on, and was put right later. Whoever uses the answer also asks whether
+// the clock is right now (main/clock.js).
+// Nothing else doubtful may give a yes either: a text that is no list of trades says no, and an
+// entry whose time cannot be read is passed over. The text and what is parsed from it end here.
+// The error of JSON.parse is not kept either, since it quotes the text.
+function hasTradeBefore(text, writtenAt) {
   let history;
   try {
     history = JSON.parse(text);
@@ -163,8 +168,16 @@ function hasTradeBefore(text) {
     return false;
   }
   if (!Array.isArray(history)) return false;
-  const oldest = history.map(tradeTime).find((time) => time !== null && time > EARLIEST_TRADE);
-  return oldest !== undefined && oldest < SURELY_BEFORE;
+  const times = history.map(tradeTime).filter((time) => time !== null && time > EARLIEST_TRADE);
+  let latest = -Infinity;
+  let latestOld = -Infinity;
+  for (const time of times) {
+    if (time < latest - CLOCK_SLACK_MS) return false;
+    latest = Math.max(latest, time);
+    if (time < SURELY_BEFORE) latestOld = Math.max(latestOld, time);
+  }
+  if (!Number.isFinite(writtenAt) || latest > writtenAt + CLOCK_SLACK_MS) return false;
+  return latestOld - times[0] >= OLD_TRADES_SPAN_MS;
 }
 
 // The numbers of the profiles of another kind of world, such as a League or Deadman. A character
@@ -225,7 +238,7 @@ export function parseRsProfile(text, fileMtimeMs) {
     }
     // The history is the one name allowed of its group. It is answered here, so that its text is
     // not kept with the profile.
-    if (group === TRADE_HISTORY_GROUP) profile.tradedBefore = hasTradeBefore(value);
+    if (group === TRADE_HISTORY_GROUP) profile.tradedBefore = hasTradeBefore(value, fileMtimeMs);
     else profile[group].set(name, value);
   }
 

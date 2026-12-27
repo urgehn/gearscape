@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseJavaProperties } from '../../../src/main/sync/javaProperties.js';
 import { isAllowedKey, parseRsProfile, readRuneliteConfig } from '../../../src/main/sync/runeliteConfig.js';
-import { HARDCORE_OPENED, SURELY_BEFORE } from '../../../src/shared/market/markets.js';
+import { CLOCK_SLACK_MS, HARDCORE_OPENED, SURELY_BEFORE } from '../../../src/shared/market/markets.js';
 
 const FIXTURE = fileURLToPath(new URL('../../fixtures/rsprofile.properties', import.meta.url));
 const MTIME = 1760300000000;
@@ -444,10 +444,17 @@ describe('parseRsProfile trade history', () => {
   const BEFORE = 1791828000000;
   const YEAR_2013 = Date.UTC(2013, 0, 1);
 
-  const accountsWith = (history) => parseRsProfile(profileText(`${HISTORY}=${history}`), MTIME).accounts;
+  const DAY = 24 * 60 * 60_000;
+  // When the file was written: after every trade a test puts in it, unless the test says otherwise.
+  const WRITTEN = HARDCORE_OPENED + 50 * DAY;
+
+  const accountsWith = (history) => parseRsProfile(profileText(`${HISTORY}=${history}`), WRITTEN).accounts;
   const tradedBefore = (...entries) => accountsWith(JSON.stringify(entries))[0].tradedBefore;
   // A made-up trade: one abyssal whip, with a price no other number of these tests contains.
   const trade = (time, under = 't') => ({ b: true, i: 4151, q: 1, p: 7654321, [under]: time });
+  // The oldest trade of a history. It takes a second one, a day younger, to prove anything.
+  const FIRST = trade(BEFORE - 3 * DAY);
+  const OLD = [FIRST, trade(BEFORE)];
 
   // The ways a time may be written, each from milliseconds.
   const WRITINGS = [
@@ -457,102 +464,145 @@ describe('parseRsProfile trade history', () => {
   ];
   const WRITTEN_UNDER = WRITINGS.flatMap(([label, write]) => [[label, 't', write], [label, 'time', write]]);
 
-  it('an entry before the opening sets tradedBefore, whatever its time is written as', () => {
-    expect(accountsWith('[{"b":true,"i":4151,"q":1,"p":1,"t":1791828000000}]')[0].tradedBefore).toBe(true);
-    expect(accountsWith('[{"b":true,"i":4151,"q":1,"p":1,"t":1791828000}]')[0].tradedBefore).toBe(true);
-    expect(accountsWith('[{"b":true,"i":4151,"q":1,"p":1,"t":{"seconds":1791828000,"nanos":0}}]')[0].tradedBefore).toBe(true);
+  it('two entries before the opening set tradedBefore, whatever their times are written as', () => {
+    expect(accountsWith('[{"b":true,"i":4151,"q":1,"p":1,"t":1791741600000},{"b":true,"i":4151,"q":1,"p":1,"t":1791828000000}]')[0].tradedBefore).toBe(true);
+    expect(accountsWith('[{"b":true,"i":4151,"q":1,"p":1,"t":1791741600},{"b":true,"i":4151,"q":1,"p":1,"t":1791828000}]')[0].tradedBefore).toBe(true);
+    expect(accountsWith('[{"b":true,"i":4151,"q":1,"p":1,"t":{"seconds":1791741600,"nanos":0}},{"b":true,"i":4151,"q":1,"p":1,"t":{"seconds":1791828000,"nanos":0}}]')[0].tradedBefore).toBe(true);
   });
 
-  it.each(WRITTEN_UNDER)('an entry before the opening sets tradedBefore, its time in %s under %s', (_label, under, write) => {
-    expect(tradedBefore(trade(write(BEFORE), under))).toBe(true);
-    expect(tradedBefore(trade(write(SURELY_BEFORE - 1000), under))).toBe(true);
+  it.each(WRITTEN_UNDER)('an entry before the opening counts, its time in %s under %s', (_label, under, write) => {
+    expect(tradedBefore(FIRST, trade(write(BEFORE), under))).toBe(true);
+    expect(tradedBefore(FIRST, trade(write(SURELY_BEFORE - 1000), under))).toBe(true);
+    expect(tradedBefore(trade(write(BEFORE), under), trade(SURELY_BEFORE - 1000))).toBe(true);
   });
 
   // The time of a trade is what the computer's clock said. A clock that is an hour behind dates a trade of the first evening
   // of Hardcore Worlds before the opening, and that must not make a Hardcore character a main.
   it.each(WRITTEN_UNDER)('an entry of the last day before the opening proves nothing, its time in %s under %s', (_label, under, write) => {
-    expect(tradedBefore(trade(write(HARDCORE_OPENED - 1000), under))).toBe(false);
-    expect(tradedBefore(trade(write(HARDCORE_OPENED - 30 * 60_000), under))).toBe(false);
-    expect(tradedBefore(trade(write(SURELY_BEFORE), under))).toBe(false);
+    expect(tradedBefore(FIRST, trade(write(HARDCORE_OPENED - 1000), under))).toBe(false);
+    expect(tradedBefore(FIRST, trade(write(HARDCORE_OPENED - 30 * 60_000), under))).toBe(false);
+    expect(tradedBefore(FIRST, trade(write(SURELY_BEFORE), under))).toBe(false);
   });
 
-  it.each(WRITTEN_UNDER)('an entry from the opening on does not, its time in %s under %s', (_label, under, write) => {
-    expect(tradedBefore(trade(write(HARDCORE_OPENED + 1000), under))).toBe(false);
-    expect(tradedBefore(trade(write(HARDCORE_OPENED), under))).toBe(false);
-    expect(tradedBefore(trade(write(HARDCORE_OPENED + 400 * 86400000), under))).toBe(false);
+  it.each(WRITTEN_UNDER)('an entry from the opening on does not count, its time in %s under %s', (_label, under, write) => {
+    expect(tradedBefore(FIRST, trade(write(HARDCORE_OPENED + 1000), under))).toBe(false);
+    expect(tradedBefore(FIRST, trade(write(HARDCORE_OPENED), under))).toBe(false);
+    expect(tradedBefore(trade(write(HARDCORE_OPENED), under), trade(write(HARDCORE_OPENED + 5 * DAY), under))).toBe(false);
   });
 
   it('draws the line a day before the opening, to the millisecond', () => {
     expect(SURELY_BEFORE).toBe(HARDCORE_OPENED - 24 * 60 * 60_000);
-    expect(tradedBefore(trade(SURELY_BEFORE - 1))).toBe(true);
-    expect(tradedBefore(trade(SURELY_BEFORE))).toBe(false);
-    expect(tradedBefore(trade(HARDCORE_OPENED - 1))).toBe(false);
-    expect(tradedBefore(trade({ seconds: SURELY_BEFORE / 1000 - 1, nanos: 999999999 }))).toBe(true);
-    expect(tradedBefore(trade({ seconds: SURELY_BEFORE / 1000, nanos: 0 }))).toBe(false);
+    expect(tradedBefore(FIRST, trade(SURELY_BEFORE - 1))).toBe(true);
+    expect(tradedBefore(FIRST, trade(SURELY_BEFORE))).toBe(false);
+    expect(tradedBefore(FIRST, trade(HARDCORE_OPENED - 1))).toBe(false);
+    expect(tradedBefore(FIRST, trade({ seconds: SURELY_BEFORE / 1000 - 1, nanos: 999999999 }))).toBe(true);
+    expect(tradedBefore(FIRST, trade({ seconds: SURELY_BEFORE / 1000, nanos: 0 }))).toBe(false);
   });
 
   it.each(WRITTEN_UNDER)('only a time after 1 January 2013 counts, written in %s under %s', (_label, under, write) => {
-    expect(tradedBefore(trade(write(YEAR_2013 + 1000), under))).toBe(true);
-    expect(tradedBefore(trade(write(YEAR_2013), under))).toBe(false);
-    expect(tradedBefore(trade(write(YEAR_2013 - 1000), under))).toBe(false);
-    expect(tradedBefore(trade(write(0), under))).toBe(false);
-    expect(tradedBefore(trade(write(-BEFORE), under))).toBe(false);
+    expect(tradedBefore(trade(write(YEAR_2013 + 1000), under), trade(BEFORE))).toBe(true);
+    expect(tradedBefore(trade(write(YEAR_2013), under), trade(BEFORE))).toBe(false);
+    expect(tradedBefore(trade(write(YEAR_2013 - 1000), under), trade(BEFORE))).toBe(false);
+    expect(tradedBefore(trade(write(0), under), trade(BEFORE))).toBe(false);
+    expect(tradedBefore(trade(write(-BEFORE), under), trade(BEFORE))).toBe(false);
+  });
+
+  // A computer whose clock lost its time starts at an old date, often years back, and is put right minutes later. A trade of
+  // those minutes carries the old date. So one trade proves nothing, and neither do several of one such while: it takes two
+  // that lie a day or more apart.
+  it('takes two old trades a day or more apart, since one wrong start of the clock can date one', () => {
+    const later = trade(HARDCORE_OPENED + 6 * DAY);
+    const start = Date.UTC(2020, 0, 1);
+    expect(tradedBefore(trade(start), later)).toBe(false);
+    expect(tradedBefore(trade(start), trade(start + 60_000), trade(start + 8 * 60 * 60_000), later)).toBe(false);
+    expect(tradedBefore(trade(BEFORE), later)).toBe(false);
+    expect(tradedBefore(trade(BEFORE), trade(BEFORE + DAY - 1), later)).toBe(false);
+    expect(tradedBefore(trade(BEFORE), trade(BEFORE + DAY), later)).toBe(true);
+    expect(tradedBefore(trade(BEFORE), trade(BEFORE), trade(BEFORE + DAY), later)).toBe(true);
+    // One old trade and one of the last day before the opening are a day apart, but only one of them is surely old.
+    expect(tradedBefore(trade(SURELY_BEFORE - 1), trade(SURELY_BEFORE + DAY - 1), later)).toBe(false);
+  });
+
+  // The file was written after every trade in it. A trade from later than that was dated by a clock that has been set back
+  // since, and such a clock proves nothing.
+  it('proves nothing by a history with a trade from after the file was written', () => {
+    expect(WRITTEN).toBeGreaterThan(HARDCORE_OPENED);
+    expect(tradedBefore(...OLD, trade(WRITTEN))).toBe(true);
+    expect(tradedBefore(...OLD, trade(WRITTEN + CLOCK_SLACK_MS))).toBe(true);
+    expect(tradedBefore(...OLD, trade(WRITTEN + CLOCK_SLACK_MS + 1))).toBe(false);
+    expect(tradedBefore(...OLD, trade(WRITTEN + 90 * DAY))).toBe(false);
+    // Without the time of the file nothing can be said of that.
+    for (const written of [undefined, null, NaN, String(WRITTEN)]) {
+      expect(parseRsProfile(profileText(`${HISTORY}=${JSON.stringify(OLD)}`), written).accounts[0].tradedBefore, String(written)).toBe(false);
+    }
   });
 
   it('tells seconds from milliseconds by the size of the number', () => {
     // As milliseconds this is January 1970, as seconds October 2026.
-    expect(tradedBefore(trade(1791828000))).toBe(true);
+    expect(tradedBefore(FIRST, trade(1791828000))).toBe(true);
     // As seconds this lies fifty thousand years ahead, as milliseconds in October 2026.
-    expect(tradedBefore(trade(1791828000000))).toBe(true);
+    expect(tradedBefore(FIRST, trade(1791828000000))).toBe(true);
     // Around 10^11, where the one ends and the other begins, a number is no time of a trade either way.
-    expect(tradedBefore(trade(1e11 - 1))).toBe(false);
-    expect(tradedBefore(trade(1e11))).toBe(false);
+    expect(tradedBefore(FIRST, trade(1e11 - 1))).toBe(false);
+    expect(tradedBefore(FIRST, trade(1e11))).toBe(false);
     // The seconds of { seconds } are seconds whatever their size.
-    expect(tradedBefore(trade({ seconds: BEFORE }))).toBe(false);
+    expect(tradedBefore(FIRST, trade({ seconds: BEFORE }))).toBe(false);
   });
 
   describe('the place of an entry in the list', () => {
-    // RuneLite writes the list newest last, so the first entry that has a time is the oldest trade.
+    // RuneLite writes the list newest last, so a time never lies before the one that stands ahead of it.
     const later = trade(HARDCORE_OPENED + 86400000);
     const NO_TIMES = [null, 'text', { i: 4151 }, trade(0), trade('text')];
 
-    it('needs only the oldest entry to be from before the opening', () => {
+    it('needs no more than the two oldest entries to be from before the opening', () => {
       expect(tradedBefore(later, later)).toBe(false);
-      expect(tradedBefore(trade(BEFORE), later, later)).toBe(true);
-      expect(tradedBefore(trade(BEFORE), later, trade(BEFORE + 1000), later)).toBe(true);
+      expect(tradedBefore(...OLD, later, later)).toBe(true);
     });
 
-    it('takes no old time that stands behind a later one: the clock was set back', () => {
-      expect(tradedBefore(later, trade(BEFORE))).toBe(false);
-      expect(tradedBefore(trade(HARDCORE_OPENED + 6 * 86400000), trade(HARDCORE_OPENED + 7 * 86400000), trade(BEFORE))).toBe(false);
-      expect(tradedBefore(later, trade(BEFORE), later)).toBe(false);
-      expect(tradedBefore(later, null, 'text', { i: 4151 }, later, trade(BEFORE))).toBe(false);
+    it('proves nothing where one time lies before an earlier one: the clock was set back', () => {
+      expect(tradedBefore(later, ...OLD)).toBe(false);
+      expect(tradedBefore(trade(HARDCORE_OPENED + 6 * DAY), trade(HARDCORE_OPENED + 7 * DAY), ...OLD)).toBe(false);
+      expect(tradedBefore(later, ...OLD, later)).toBe(false);
+      expect(tradedBefore(...OLD, later, trade(BEFORE + 1000), later)).toBe(false);
+      expect(tradedBefore(...OLD, FIRST)).toBe(false);
+      expect(tradedBefore(...OLD, later, trade(HARDCORE_OPENED + 1000))).toBe(false);
+      expect(tradedBefore(later, null, 'text', { i: 4151 }, later, ...OLD)).toBe(false);
       // The opening itself is later already, and so is the last day before it.
-      expect(tradedBefore(trade(HARDCORE_OPENED), trade(BEFORE))).toBe(false);
-      expect(tradedBefore(trade(HARDCORE_OPENED - 60 * 60_000), trade(BEFORE))).toBe(false);
+      expect(tradedBefore(trade(HARDCORE_OPENED), ...OLD)).toBe(false);
+      expect(tradedBefore(trade(HARDCORE_OPENED - 60 * 60_000), ...OLD)).toBe(false);
+    });
+
+    // A clock is put right by a few seconds all the time.
+    it('minds no step back of ten minutes or less, counted from the latest time before it', () => {
+      expect(CLOCK_SLACK_MS).toBe(10 * 60_000);
+      expect(tradedBefore(...OLD, trade(BEFORE - CLOCK_SLACK_MS), later)).toBe(true);
+      expect(tradedBefore(...OLD, trade(BEFORE - CLOCK_SLACK_MS - 1), later)).toBe(false);
+      // Two small steps make one that is too long.
+      expect(tradedBefore(...OLD, trade(BEFORE - 6 * 60_000), trade(BEFORE - 12 * 60_000), later)).toBe(false);
     });
 
     it('passes over an entry without a time, which says nothing of the clock', () => {
-      expect(tradedBefore(...NO_TIMES, trade(BEFORE), later)).toBe(true);
-      expect(tradedBefore(...NO_TIMES, later, trade(BEFORE))).toBe(false);
-      expect(tradedBefore(trade(BEFORE), ...NO_TIMES)).toBe(true);
+      expect(tradedBefore(...NO_TIMES, ...OLD, later)).toBe(true);
+      expect(tradedBefore(FIRST, ...NO_TIMES, trade(BEFORE), later)).toBe(true);
+      expect(tradedBefore(...NO_TIMES, later, ...OLD)).toBe(false);
+      expect(tradedBefore(...OLD, ...NO_TIMES)).toBe(true);
     });
   });
 
   it('takes an entry with a time under both names only where the two agree', () => {
     // A name whose value is null counts as not there.
-    expect(tradedBefore({ t: null, time: BEFORE })).toBe(true);
-    expect(tradedBefore({ t: BEFORE, time: null })).toBe(true);
+    expect(tradedBefore(FIRST, { t: null, time: BEFORE })).toBe(true);
+    expect(tradedBefore(FIRST, { t: BEFORE, time: null })).toBe(true);
     // The same time counts, in whatever way each is written.
-    expect(tradedBefore({ t: BEFORE, time: BEFORE })).toBe(true);
-    expect(tradedBefore({ t: BEFORE, time: { seconds: BEFORE / 1000, nanos: 0 } })).toBe(true);
+    expect(tradedBefore(FIRST, { t: BEFORE, time: BEFORE })).toBe(true);
+    expect(tradedBefore(FIRST, { t: BEFORE, time: { seconds: BEFORE / 1000, nanos: 0 } })).toBe(true);
     // Of two times that disagree nobody can say which is right, so neither proves anything.
-    expect(tradedBefore({ t: HARDCORE_OPENED + 1000, time: BEFORE })).toBe(false);
-    expect(tradedBefore({ t: BEFORE, time: HARDCORE_OPENED + 1000 })).toBe(false);
-    expect(tradedBefore({ t: BEFORE, time: BEFORE + 1000 })).toBe(false);
-    expect(tradedBefore({ t: 0, time: BEFORE })).toBe(false);
-    expect(tradedBefore({ t: 'text', time: BEFORE })).toBe(false);
-    expect(tradedBefore({ t: BEFORE, time: 'text' })).toBe(false);
+    expect(tradedBefore(FIRST, { t: HARDCORE_OPENED + 1000, time: BEFORE })).toBe(false);
+    expect(tradedBefore(FIRST, { t: BEFORE, time: HARDCORE_OPENED + 1000 })).toBe(false);
+    expect(tradedBefore(FIRST, { t: BEFORE, time: BEFORE + 1000 })).toBe(false);
+    expect(tradedBefore(FIRST, { t: 0, time: BEFORE })).toBe(false);
+    expect(tradedBefore(FIRST, { t: 'text', time: BEFORE })).toBe(false);
+    expect(tradedBefore(FIRST, { t: BEFORE, time: 'text' })).toBe(false);
   });
 
   it.each([
@@ -590,8 +640,14 @@ describe('parseRsProfile trade history', () => {
     expect(accounts[0]).toMatchObject({ rsn: 'Test Main', accountHash: '1234567890123', tradedBefore: false });
   });
 
+  it('reads a history of any length', () => {
+    const many = Array.from({ length: 200_000 }, (_, index) => ({ t: BEFORE - 3 * DAY + index * 1000 }));
+    expect(tradedBefore(...many.slice(0, 80_000))).toBe(false);
+    expect(accountsWith(JSON.stringify(many))[0].tradedBefore).toBe(true);
+  });
+
   it('says no for an account without a history', () => {
-    expect(parseRsProfile(profileText(), MTIME).accounts[0].tradedBefore).toBe(false);
+    expect(parseRsProfile(profileText(), WRITTEN).accounts[0].tradedBefore).toBe(false);
   });
 
   it('keeps the history of one profile from every other', () => {
@@ -601,16 +657,16 @@ describe('parseRsProfile trade history', () => {
         'rsprofile.rsprofile.Second22.displayName=Second Main',
         'rsprofile.rsprofile.Second22.type=STANDARD',
         'rsprofile.rsprofile.Second22.accountHash=2222222222222',
-        `grandexchange.rsprofile.Second22.tradeHistory=${JSON.stringify([trade(BEFORE)])}`,
+        `grandexchange.rsprofile.Second22.tradeHistory=${JSON.stringify(OLD)}`,
         // A League character of the first main. What it traded there says nothing of the main game.
         'rsprofile.rsprofile.League33.displayName=Test Main',
         'rsprofile.rsprofile.League33.type=GRID_MASTER',
         'rsprofile.rsprofile.League33.accountHash=1234567890123',
-        `grandexchange.rsprofile.League33.tradeHistory=${JSON.stringify([trade(BEFORE)])}`,
+        `grandexchange.rsprofile.League33.tradeHistory=${JSON.stringify(OLD)}`,
         // A history without a profile to belong to gives no account.
-        `grandexchange.rsprofile.Nobody44.tradeHistory=${JSON.stringify([trade(BEFORE)])}`,
+        `grandexchange.rsprofile.Nobody44.tradeHistory=${JSON.stringify(OLD)}`,
       ].join('\n'),
-      MTIME,
+      WRITTEN,
     ).accounts;
 
     expect(accounts.map(({ rsn, tradedBefore: traded, otherModes }) => ({ rsn, traded, otherModes }))).toEqual([
@@ -624,7 +680,7 @@ describe('parseRsProfile trade history', () => {
     const namedOnly = (name, ...lines) => [
       `rsprofile.rsprofile.Qm7_xK2a.displayName=${name}`,
       'rsprofile.rsprofile.Qm7_xK2a.type=STANDARD',
-      `grandexchange.rsprofile.Qm7_xK2a.tradeHistory=${JSON.stringify([trade(BEFORE)])}`,
+      `grandexchange.rsprofile.Qm7_xK2a.tradeHistory=${JSON.stringify(OLD)}`,
       ...lines,
     ].join('\n');
 
@@ -634,13 +690,13 @@ describe('parseRsProfile trade history', () => {
       ['RuneLite\'s "no hash" value -1', ['rsprofile.rsprofile.Qm7_xK2a.accountHash=-1']],
       ['a number that cannot be read', ['rsprofile.rsprofile.Qm7_xK2a.accountHash=abc']],
     ])('proves nothing by its history, with %s', (_label, lines) => {
-      const { accounts } = parseRsProfile(namedOnly('Old Name', ...lines), MTIME);
+      const { accounts } = parseRsProfile(namedOnly('Old Name', ...lines), WRITTEN);
       expect(accounts).toHaveLength(1);
       expect(accounts[0]).toMatchObject({ accountHash: null, rsn: 'Old Name', tradedBefore: false });
     });
 
     it('proves by the same history once it has its number', () => {
-      const { accounts } = parseRsProfile(namedOnly('Old Name', 'rsprofile.rsprofile.Qm7_xK2a.accountHash=77'), MTIME);
+      const { accounts } = parseRsProfile(namedOnly('Old Name', 'rsprofile.rsprofile.Qm7_xK2a.accountHash=77'), WRITTEN);
       expect(accounts[0]).toMatchObject({ accountHash: '77', rsn: 'Old Name', tradedBefore: true });
     });
 
@@ -648,20 +704,20 @@ describe('parseRsProfile trade history', () => {
       ['before it in the file', (old, numbered) => [old, numbered]],
       ['behind it in the file', (old, numbered) => [numbered, old]],
     ])('says nothing of a numbered profile of the same name, standing %s', (_label, order) => {
-      const { accounts } = parseRsProfile(order(namedOnly('test main'), profileText()).join('\n'), MTIME);
+      const { accounts } = parseRsProfile(order(namedOnly('test main'), profileText()).join('\n'), WRITTEN);
       expect(accounts).toHaveLength(1);
       expect(accounts[0]).toMatchObject({ accountHash: '1234567890123', profileKey: 'AbCdEf12', tradedBefore: false });
     });
   });
 
   it('reads the history as RuneLite writes it, with its colons escaped', () => {
-    const escaped = JSON.stringify([trade(BEFORE)]).replaceAll(':', '\\:');
+    const escaped = JSON.stringify(OLD).replaceAll(':', '\\:');
     expect(accountsWith(escaped)[0].tradedBefore).toBe(true);
   });
 
   it('nothing of the history is in the answer', () => {
-    const history = JSON.stringify([trade(BEFORE), trade(HARDCORE_OPENED + 1000, 'time'), trade({ seconds: 1791828000, nanos: 0 })]);
-    const answer = parseRsProfile(profileText(`${HISTORY}=${history}`), MTIME);
+    const history = JSON.stringify([FIRST, trade({ seconds: 1791828000, nanos: 0 }), trade(HARDCORE_OPENED + 1000, 'time')]);
+    const answer = parseRsProfile(profileText(`${HISTORY}=${history}`), WRITTEN);
 
     // The whole of the account: its name, its number, an empty partial and the two answers.
     expect(answer).toEqual({
@@ -782,7 +838,7 @@ describe('readRuneliteConfig', () => {
   });
 
   it('hands on both answers of the settings, and nothing of the trade history', async () => {
-    const history = '[{"b":true,"i":4151,"q":1,"p":7654321,"t":1791828000000}]';
+    const history = '[{"b":true,"i":4151,"q":1,"p":7654321,"t":1760000000000},{"b":true,"i":4151,"q":1,"p":7654321,"t":1760200000000}]';
     const text = [
       profileText(`grandexchange.rsprofile.AbCdEf12.tradeHistory=${history}`),
       'rsprofile.rsprofile.ZyXwVu98.type=GRID_MASTER',
@@ -793,7 +849,7 @@ describe('readRuneliteConfig', () => {
 
     expect(result.accounts).toHaveLength(1);
     expect(result.accounts[0]).toMatchObject({ rsn: 'Test Main', otherModes: true, tradedBefore: true });
-    expect(JSON.stringify(result)).not.toMatch(/4151|7654321|1791828000|tradeHistory|grandexchange/);
+    expect(JSON.stringify(result)).not.toMatch(/4151|7654321|1760000000|1760200000|tradeHistory|grandexchange/);
   });
 
   it('gives up after three retries and rethrows the last error', async () => {
