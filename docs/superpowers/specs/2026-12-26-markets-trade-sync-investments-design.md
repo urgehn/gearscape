@@ -2,7 +2,7 @@
 
 Date: 26 December 2026, second version. Base: `work/live-gear` at 2.4.2-beta.14.
 
-The first version was argued by three reviewers before anything was built. What they found is worked in; section 15 says what changed.
+The first version was argued by three reviewers before anything was built. What they found is worked in; section 16 says what changed. Section 15 holds what the owner added on 27 December 2026.
 
 This is the joint design for three features that share one foundation:
 
@@ -92,13 +92,13 @@ The research was done on 26 December 2026 from public sources, the code and made
 
 ### 5.2 What can prove a market
 
-**Outside for certain** means a position on the surface map (`regionId % 256 < 64`). Death's Office, which main and Hardcore characters share, is far from it (worked out to 89), so the rule does not hang on its exact number.
+**Outside for certain** means a position on the surface map (`regionId % 256 < 64`), and not on Tutorial Island: a new Hardcore character stands there too, on an ordinary world. Death's Office, which main and Hardcore characters share, is far from it (worked out to 89), so the rule does not hang on its exact number.
 
 | Sign | What it proves |
 |---|---|
 | Listed Hardcore world, outside for certain, on an account without a market | `hardcore` |
 | Listed ordinary world, outside for certain, on an account that was never `hardcore`, with a list at most 60 days older than the snapshot | `main` |
-| RuneLite's own trade history of the account has an entry from before 4 November 2026, 11:00 UTC | `main`: a Hardcore character has to be a new one |
+| A snapshot of an account known by its number, or an entry of RuneLite's own trade history of it, from before 4 November 2026, 11:00 UTC | `main`: a Hardcore character has to be a new one. Settled once and kept, since both sources forget |
 | World listed with another mode's flag | the snapshot is of another save |
 | The player's own answer | that market, marked "chosen by you" |
 
@@ -106,9 +106,9 @@ These prove nothing: a sight in Death's Office or without a position, a world mi
 
 **A sight that proves nothing changes nothing.** It ends no period, starts none and breaks no offer.
 
-**An account settled as `main` never becomes `hardcore` by itself.** Hardcore proof on it means another character under the same name: nothing of that snapshot is applied until RuneLite's settings give the name to an account hash. The one exception is an account without a trade and with the experience of a new character.
+**An account settled as `main` never becomes `hardcore` by itself.** Hardcore proof on it means another character under the same name: nothing of that snapshot is applied until settings that RuneLite saved after it give the name to exactly one account number. The one exception is an account without a trade and with the experience of a new character.
 
-The world list ships with the app and says for each world its flags and since when they are known. A snapshot from before that is unlisted. Only flags checked by hand give `main`; every other flag, a new one too, does not. The app fetches no list by itself.
+The world list ships with the app and says for each world what it is, from when and until when. A snapshot from outside that time is unlisted. Ordinary worlds count from 4 November 2026, 11:00 UTC: Jagex' launch list names every Hardcore world. Numbers do change: nine were Hardcore until 16 December only. Only flags checked by hand give `main`; every other flag, a new one too, does not. The app fetches no list by itself.
 
 The item prices that the exporter writes are a further one-way sign of a Hardcore world. They need the Hardcore price set and come with it (release 5).
 
@@ -124,7 +124,7 @@ The item prices that the exporter writes are a further one-way sign of a Hardcor
 
 Whether an entry is current is judged by the local snapshot, skill by skill: equal or a little behind is current, far behind is old or of another life. A small sample agrees with this (10 characters); what a reset does to an entry is not known. Without the hiscores everything works as before: the market comes from the world and the player.
 
-With release 2 the request also names the public repository in its User-Agent, heeds `Retry-After`, waits longer after repeated failures, and asks the table that fits the account's market. The documentation asks for a cache and for respect of limits, and names no numbers.
+With release 2 the request also names the public repository in its User-Agent, heeds `Retry-After`, waits longer after repeated failures, and asks the table that fits the account's market. For `unknown` that is the main table, as today, but its answer replaces no skills that came from the exporter. For `other` nothing is asked. The documentation asks for a cache and for respect of limits, and names no numbers.
 
 ### 5.3 The market file
 
@@ -132,18 +132,20 @@ With release 2 the request also names the public repository in its User-Agent, h
 
 ```
 { periods: [{ id, market, life, from: { after, by }, to: { after, by } | null, basis: 'seen' | 'history' | 'player' }],
-  events:  [{ id, kind: 'death' | 'transfer' | 'reset' | 'left-hardcore' | 'correction', span: { after, by }, undone }],
-  records: { [record id]: { period } },     // of the records in portfolio/ and trades/
+  events:  [{ id, kind: 'death' | 'transfer' | 'reset' | 'left-hardcore' | 'correction', span: { after, by }, undone,
+              period, before, after }],      // of a correction: the period, its market before and after
+  records: { [record id]: { period } },     // only what the player said of one record; null: not known
   strangeAt, asked }
 ```
 
 - A time is a span: after the last sight of the old, by the first sight of the new. It is never a point.
 - `life` counts the lives of a Hardcore character.
 - **No fact stands in two files.** The notes (6.1) hold what was seen, this file what follows from it. Period and life are worked out on reading and never stored with an offer. A crash between two files therefore loses at most the newest sight, which the next snapshot gives again.
-- The market of records in `portfolio/` and `trades/` is kept here by their id, because the version before drops fields it does not know. A record that is not listed belongs to the period its whole time lies in; in an account that never had more than one market, to that one; else its market is not known.
+- The market of records in `portfolio/` and `trades/` is kept here by their id, because the version before drops fields it does not know. A record that is not listed belongs to the only period its time can touch, else its market is not known. A typed record cannot be from after it was typed. The first period is open to the past, but not when a market file was lost: then what is older than the new one is not known.
+- At the first settling the notes of the version before are read once, so that an earlier time on Hardcore Worlds becomes a period of its own.
 - An answer of the player that strong signs later contradict makes the market `unknown` and asks again. It is never overruled in silence.
 - A Hardcore world seen after a recorded transfer, by the rule of 5.2, puts the transfer in doubt and asks. It withdraws nothing.
-- Two files of one account (a name first, a hash later) are joined only where their markets do not contradict each other. An account known by name only is asked nothing until RuneLite's settings were read after it appeared.
+- Two files of one account (a name first, a hash later) are joined only where their markets do not contradict each other. An account known by name only is asked nothing until RuneLite's settings were looked for after it appeared; where there are none, that is an answer too.
 - Removing an account leaves its file, as with trades.
 
 ### 5.4 What follows from it
@@ -151,13 +153,17 @@ With release 2 the request also names the public repository in its User-Agent, h
 - One gate, `marketOf(accountId)`, answers from memory. All price sets, the desks and the price histories are reached only through it. `other` and `unknown` have no prices, and the page says why in its own words, not "check your connection".
 - Gp per hour is a main-game figure too and goes with the prices. So do values, plans, alerts, outlook and what ranks by them.
 - The Wilderness rule needs prices to protect the player. With the rule on and no price set, whatever the reason, GearScape gives no Wilderness setup and says so. A place where the player turned the rule off is as today.
-- Before a snapshot is applied to the account, two checks run: another mode's world, and whether the experience is the account's own. If either fails, nothing is applied. An old copy of a container counts only if it is from after the last sight of another save.
+- Before a snapshot is applied to the account, one judge in the main process asks whose it is, in this order: the name (exactly one account number, by settings saved after the snapshot), another mode's world, a Hardcore world on a settled `main`, the experience. If one fails, nothing is applied, by anybody. The market is read from the world before the experience is judged. The hiscores are asked by name and can be another player's: they never refuse a snapshot from a listed ordinary world, and their answer passes the same judge before it is stored.
+- "Cannot tell" is not "another save". For an account GearScape knows, what it remembers of it decides then.
+- Once another save is known for an account, or RuneLite's settings show a profile of another mode for its number, an old copy of a container never replaces what is stored. Only one read live does.
 - For an account last seen as Hardcore, lower experience is not taken for another save. It is a sign to ask about (6.5).
-- **The question** comes in the same release as the withholding. An account whose market is unknown is asked once: at once when the file gives no world or position, else after ten minutes of play without proof. Answers: main game, Hardcore Worlds, not sure. It can be changed later.
+- **A name is not an account.** Two files are joined, and a trade is moved, only where the number, the experience and the market all allow it. One check decides that for the account, its trades, its purchases, its notes and its market. Where it cannot tell, both stay as they are and the page says so. An account known by its name only keeps what is noted under that name, and nothing of it reaches another account by itself.
+- **The question** comes in the same release as the withholding. An account whose market is unknown is asked once: at once when the file gives no world or position, else after ten minutes of play without proof. Until then the page says that GearScape is still finding out and lets the player choose at once. The question is asked at once too when nobody is playing. Answers: main game, Hardcore Worlds, not sure.
+- **The Account page says where each account plays**, and whether GearScape saw it or the player chose it. It can be changed there, also where GearScape settled it by itself. A changed answer says which of two things it is: "it was always so", which corrects the period, or "from now on", which begins a new one.
 
 ### 5.5 History
 
-A trade keeps the market it was made in. Changing the account's market changes no cost, no trade and no earlier result. Correcting a wrong answer changes only what rested on that answer, and is itself an event that can be undone.
+A trade keeps the market it was made in. The market is worked out from the times of the record and the periods, so no stored trade is touched. A record that may lie in two periods has no known market and is in no sum. A running offer is cut where a period ends: the readings before and after are never one record. Changing the account's market changes no cost, no trade and no earlier result. Correcting a wrong answer changes only what rested on that answer, and is itself an event that can be undone.
 
 ## 6. GE Trade Sync
 
@@ -189,6 +195,17 @@ Notes become offers with running totals, and a fill is the difference between tw
 6. An entry of RuneLite's history is first held against every offer of the same side and item that was not seen to end, across a crossing too. If it can contain what was counted, it is that offer, and only the difference is new. If it may be one of several, nothing is added and the player is asked.
 7. An entry from before 4 November 2026 is main. A later one is main when the account is. For the rest there is one question for all of them together.
 8. In doubt less is counted, and it is marked.
+
+**What a record is.** Every record, in Bank and in My Trades, is one of four, and the page says which:
+
+| State | When | In the sums |
+|---|---|---|
+| confirmed | the readings leave one explanation | yes |
+| may be there twice | a rule chose "a new one" where "the same" fits the readings as well | yes, with a mark and what it would be without |
+| one may be missing | a rule chose "the same" where "a new one" fits as well, or the time was not watched | what was seen, with a mark |
+| corrected by you | the player typed it, left it out, counted it separately, or answered a question about it | as the player said |
+
+**What the player says stands.** No reading, restart, update, joining of two files or change of market changes a record that the player corrected, or brings back one that they left out under a new id. The correction is stored with what it is about (side, item, price, total, time), not with an id alone. Undoing it is the player's act too.
 
 ### 6.3 One trade, one place
 
@@ -241,6 +258,17 @@ What each event does. The confusion tests check every row and every pair of rows
 - **Holes are shown where they are**: "Not watched from Monday 22:00 to Wednesday 19:00. Trades from then may be missing." A total over such a time says "from the trades GearScape knows".
 - What can never be seen, in plain words. Never "all trades".
 - Recording runs without Premium, as gear recording does today. The pages are Premium.
+
+### 6.7 How good it is, and how that is known
+
+Two measures, never one: how often something is **counted twice**, and how often something is **missing**. Neither is offset by the other, and neither may get worse from one release to the next without a word in the release notes. A script in the repository works both out over fixed random courses, and a test holds the numbers.
+
+There are two kinds of result, always named and never put together in one figure:
+
+- **simulated:** made-up courses, by rules we wrote ourselves. They show that the code does what we meant, and where it guesses. They are no proof that a real evening is recorded without fault, and are not presented as one.
+- **real client:** what GearScape noted of an evening somebody played, held against the game's own list of trades. There is none yet.
+
+Until the second kind exists for what a page shows, no text calls the books complete, and My Trades says that they are not checked against the game yet. The test is planned in `2026-12-27-real-client-test.md`.
 
 ## 7. My Investments and Watchlist
 
@@ -306,7 +334,7 @@ Told: a followed item reaches the price the player set; a holding reaches its br
 | Release | Holds | Needs |
 |---|---|---|
 | 1. Safe recording | Both exporter folders; the finished offer counted twice; notes of all Grand Exchange offers in the background | nothing |
-| 2. Right market | Section 5: market file, gate, question, other saves kept out, records and sums by market, Wilderness, gp per hour | nothing |
+| 2. Right market | Section 5: market file, gate, question, other saves kept out, account by number, records and sums by market, corrections that stay (6.2), Wilderness, gp per hour, the check file for the real-client test (6.7) | nothing |
 | 3. Trades register themselves | Rules, positions, Bank and My Trades from them, Start Trade that follows by itself, status line, recently registered, holes | 1, 2 |
 | 4. Older trades | RuneLite's own history, for accounts that are main | 3 |
 | 5. Hardcore accounts | Reset, transfer, unsettled values, Hardcore prices for value with the age of the last trade | 3 |
@@ -335,7 +363,8 @@ Recording comes first, because what is not noted now can never be made up later.
 - No real Hardcore file, transfer or reset has been seen by us.
 - Mobile and offline trades have not been tracked in a test with the real game.
 - What "Modify offer" does to the running totals, how long slots look empty after a login, whether an offer that ended while logged out reaches RuneLite's history, and whether the gp of a sale is before tax.
-- A logged-in client is never automated. These can only be settled by a person who plays.
+- A logged-in client is never automated. These can only be settled by a person who plays, by the plan in `2026-12-27-real-client-test.md`.
+- A League played wholly while GearScape was closed, on another computer or under a name without a number, is not noticed.
 
 ## 14. Acceptance criteria
 
@@ -356,6 +385,12 @@ Recording comes first, because what is not noted now can never be made up later.
 12. An ordinary main account on an ordinary world, with prices loaded, sees no question and no change. Without a position, at one spot, or without the exporter it is asked once and has its prices back at once.
 13. A League played between two sessions, with a restart in between, changes nothing of the account, its bank included.
 
+32. An account with a number is known by it after a restart, a rename and a change of account. A snapshot without a certain number is given to no account but the one of that name, and to none at all where two could be meant. Names swapped before and after RuneLite saved its settings mix nothing.
+33. Every rule about the market is tested twice: settled by GearScape, and chosen by the player. A wrong choice, and its correction, each give the figures that the right answer would have given from the start; "from now on" changes no earlier result.
+34. A reading from before a change of market and one from after it are never in the same offer, the same sum, the same average, the same buy limit or the same price history, whichever of the two is read first.
+35. What the player corrected (left out, counted separately, typed, not for sale, price forgotten) is the same after 1,000 further readings, a login with empty slots, a restart, an update, the joining of two files, a change of market and a day in the version before.
+36. The script of 6.7 gives both measures, and neither is worse than in the release before.
+
 **Trades (releases 3 and 4)**
 14. 1,000 at 500, filled 300 at 500, 400 at 498 and 300 at 497, gives three fills, 498,300 gp and the right average.
 15. In the simulator no run ends above the truth in quantity or gp. While GearScape is open throughout, 100% of quantity and gp for every offer that shows in at least one reading. Every offer that is short or missing lies in a time marked as not watched, or carries a mark. The share found when closed now and then is reported with each release and may not fall. Runs hold restarts, broken files, renamed accounts, going back a version, both sources, two history entries for one cancelled offer, modified offers, repeated identical orders and two clients.
@@ -363,6 +398,9 @@ Recording comes first, because what is not noted now can never be made up later.
 17. The result of every trade finished before the update is the same to the gp after it, and the same in My Trades, Bank and My Investments.
 18. After any time not watched, the list and every sum over it say so, also after a restart.
 19. An import of 600 history entries into a new main installation counts all of them.
+
+37. Every record is in exactly one of the four states of 6.2. In the simulator, of the records that are wrong, none is called confirmed without that being counted and reported as a measure of its own.
+38. No page, notification or release note calls the books complete before the real-client test has passed for what it shows.
 
 **Reset, transfer and doubt (release 5)**
 20. Every row of the event table in 6.5 and every pair of rows gives what the table says, for holdings, market and question. A question that the table does not name is a failure.
@@ -382,7 +420,15 @@ Recording comes first, because what is not noted now can never be made up later.
 30. The files of the version before still open, and going back a version loses nothing that version wrote.
 31. The public update test passes for the release, read and not assumed.
 
-## 15. What the reviews changed
+## 15. What the owner added on 27 December 2026
+
+- Simulated courses are no proof of faultless recording, and both ways of being wrong are measured (6.7).
+- Four states of a record, and corrections by the player that nothing overwrites (6.2).
+- The account number wherever there is one, and no guessing where there is none (5.4, criterion 32).
+- Automatic and chosen market, wrong choice and correction tested alike; no mixing over a change of market (criteria 33 and 34).
+- A controlled test with a real client after releases 1 and 2, and no claim of complete books before it (6.7, 13, criterion 38).
+
+## 16. What the reviews changed
 
 - Notes of what is seen come first and are never changed. The first version stamped offers with a period kept in another file; a crash, an undo or the version before could leave them pointing nowhere.
 - Pools have a place. One pool per item turned a losing flip into a gain of 45,000 gp in a run.
