@@ -3,8 +3,9 @@ import { mkdir, mkdtemp, readdir, rename, rm, stat, utimes, writeFile } from 'no
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { parseExporterSnapshot, readExporterSnapshots } from '../../../src/main/sync/exporter.js';
+import { parseExporterSnapshot, readExporterSnapshots, withoutCopies } from '../../../src/main/sync/exporter.js';
 import { exporterDirs } from '../../../src/main/sync/runeliteDir.js';
+import { applyPartial, emptyAccount } from '../../../src/shared/account.js';
 
 // A fresh copy per call, so a test can change one field without touching the other tests.
 function fixture(name) {
@@ -20,7 +21,7 @@ describe('parseExporterSnapshot: envelope', () => {
     expect(result.rsn).toBe('Test Main');
     expect(result.loggedIn).toBe(true);
     expect(result.timestamp).toBe(1791828000000);
-    expect(Object.keys(result).sort()).toEqual(['live', 'loggedIn', 'ok', 'partial', 'rsn', 'timestamp']);
+    expect(Object.keys(result).sort()).toEqual(['cached', 'live', 'loggedIn', 'ok', 'partial', 'rsn', 'timestamp']);
   });
 
   // Review Focus 2: files written before the plugin moved to semver carry the integer 1.
@@ -683,6 +684,78 @@ describe('parseExporterSnapshot: storage', () => {
   });
 });
 
+// The plugin goes on giving a container it saw once, with the time it had then, and says so with `fromCache`. Which sections
+// hold such a copy, and from when, stands beside the partial: it is of the file, not of the account.
+describe('parseExporterSnapshot: cached', () => {
+  const AT = 1791828000000; // of exporter-logged-in.json
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const container = (lastSeenTimestamp, fields = {}) => ({
+    loaded: true, fromCache: false, lastSeenTimestamp, items: [{ slot: 0, id: 5295, quantity: 1 }], ...fields,
+  });
+  const copy = (lastSeenTimestamp, fields = {}) => container(lastSeenTimestamp, { fromCache: true, ...fields });
+  // The fixture's own copy, the seed vault, is left out, so that each test names the copies it is about.
+  const cachedOf = (patch = {}) => parseExporterSnapshot({ ...fixture('exporter-logged-in'), seedVault: undefined, ...patch }).cached;
+
+  it('says which containers are copies, and from when', () => {
+    expect(cachedOf({ bank: copy(AT - HOUR), inventory: container(AT) })).toEqual({ bank: [AT - HOUR] });
+    expect(cachedOf({ inventory: copy(AT - 2 * HOUR), equipment: copy(AT - 3 * DAY) })).toEqual({
+      inventory: [AT - 2 * HOUR],
+      equipment: [AT - 3 * DAY],
+    });
+  });
+
+  it('names no section where every container is live', () => {
+    expect(cachedOf()).toEqual({});
+    expect(parseExporterSnapshot(fixture('exporter-int-schema')).cached).toEqual({});
+  });
+
+  it('finds the copies the fixtures hold', () => {
+    expect(parseExporterSnapshot(fixture('exporter-logged-in')).cached).toEqual({ storage: [1791741600000] });
+    expect(parseExporterSnapshot(fixture('exporter-bank-unloaded')).cached).toEqual({ inventory: [1791820800000] });
+  });
+
+  // Only the word false calls a container live. A file that does not say it is not taken to mean it.
+  it('a copy without fromCache counts as a copy', () => {
+    const unsaid = container(AT);
+    delete unsaid.fromCache;
+    expect(cachedOf({ inventory: unsaid })).toEqual({ inventory: [AT] });
+    for (const fromCache of [null, 0, 'false', 1]) {
+      expect(cachedOf({ equipment: container(AT - 5, { fromCache }) }), JSON.stringify(fromCache)).toEqual({ equipment: [AT - 5] });
+    }
+  });
+
+  it('gives the time of every copy in storage, and of no live container there', () => {
+    const storage = {
+      seedVault: copy(AT - 20 * DAY), lootingBag: container(AT), seedBox: copy(AT - 2 * HOUR), tackleBox: container(AT - HOUR),
+      forestryKit: undefined, huntsmansKit: copy(AT - 3 * DAY),
+    };
+    expect(cachedOf(storage)).toEqual({ storage: [AT - 20 * DAY, AT - 2 * HOUR, AT - 3 * DAY] });
+  });
+
+  // What gives no section has nothing that could be kept out, whatever it says of itself.
+  it('says nothing of a container that does not count', () => {
+    const { cached, partial } = parseExporterSnapshot({
+      ...fixture('exporter-logged-in'),
+      bank: { loaded: false, fromCache: true, lastSeenTimestamp: 0, items: [] },
+      inventory: copy(AT - HOUR, { loaded: false }),
+      equipment: copy(AT - HOUR, { items: null }),
+      seedVault: copy(0),
+      seedBox: null,
+    });
+    expect(cached).toEqual({});
+    expect(Object.keys(partial.sections).filter((name) => ['bank', 'inventory', 'equipment', 'storage'].includes(name))).toEqual([]);
+  });
+
+  // The partial is what the store is handed, and the store keeps what it is handed.
+  it('stands beside the partial and leaves it as it was', () => {
+    const { cached, partial } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), bank: copy(AT - HOUR) });
+    expect(cached).toEqual({ bank: [AT - HOUR], storage: [1791741600000] });
+    expect(JSON.stringify(partial)).not.toMatch(/cached|fromCache/);
+    expect(partial.sections.bank).toEqual({ value: { items: [{ id: 5295, qty: 1 }] }, at: AT - HOUR, source: 'exporter' });
+  });
+});
+
 // What the snapshot says of this moment, which no account keeps as a section: whose save it is, the Grand
 // Exchange, the fight, and what is on the player right now. Each part is null when the file does not say.
 describe('parseExporterSnapshot: live', () => {
@@ -695,6 +768,8 @@ describe('parseExporterSnapshot: live', () => {
       skills: expect.objectContaining({ attack: 2514336, runecraft: 1012, sailing: 0 }),
       world: 302,
       outside: null,
+      tutorial: null,
+      region: null,
       offers: null,
       fighting: null,
       worn: [10828, 1712, 4587, 1127, 12954, 1079, 7462],
@@ -708,8 +783,8 @@ describe('parseExporterSnapshot: live', () => {
   it('is all null for a file that has none of it', () => {
     const { live } = parseExporterSnapshot({ schemaVersion: '1.0.0', rsn: 'Test Main', timestamp: AT });
     expect(live).toEqual({
-      xp: null, skills: null, world: null, outside: null, offers: null, fighting: null, worn: null, carried: null, bankIsLive: false, setups: null,
-      leftOut: ['inventory', 'equipment', 'combat'],
+      xp: null, skills: null, world: null, outside: null, tutorial: null, region: null, offers: null, fighting: null, worn: null, carried: null,
+      bankIsLive: false, setups: null, leftOut: ['inventory', 'equipment', 'combat'],
     });
   });
 
@@ -740,18 +815,83 @@ describe('parseExporterSnapshot: live', () => {
     expect(liveOf({ world }).world).toBeNull();
   });
 
-  // Whether the player stands on the surface of the game's map, and nothing more of where. The plugin says it with "Character meta" on.
+  // Whether the player stands on the surface of the game's map. The plugin says it with "Character meta" on. Row 89 lies far from
+  // the surface map, and Death's Office is thought to lie in it, which nobody checked in the game.
   it.each([
     ['the Grand Exchange', 12598, true], ['the north end of the map', 50 * 256 + 63, true], ['the first piece behind it', 50 * 256 + 64, false],
-    ["Death's Office", 12633, false], ['a dungeon', 12441, false],
+    ["a region far from the surface map (row 89), where Death's Office is thought to lie", 12633, false], ['a dungeon', 12441, false],
   ])('knows whether the player is outside: %s', (_place, regionId, outside) => {
-    const live = liveOf({ location: { x: 3165, y: 3487, plane: 0, regionId } });
-    expect(live.outside).toBe(outside);
-    expect(JSON.stringify(live)).not.toMatch(new RegExp(`${regionId}|3165|3487`));
+    const { region, ...rest } = liveOf({ location: { x: 3165, y: 3487, plane: 0, regionId } });
+    expect(rest.outside).toBe(outside);
+    // Of where the player stands, the number of the piece of the map goes on under its own name, and nothing else does.
+    expect(region).toBe(regionId);
+    expect(JSON.stringify(rest)).not.toMatch(new RegExp(`${regionId}|3165|3487`));
   });
 
   it.each([[undefined], [null], [[12598]], [{}], [{ regionId: 0 }], [{ regionId: -1 }], [{ regionId: '12598' }], [{ regionId: 1.5 }]])('does not know it from %j', (location) => {
-    expect(liveOf({ location }).outside).toBeNull();
+    expect(liveOf({ location })).toMatchObject({ outside: null, tutorial: null });
+  });
+
+  // A new character is thought to begin on Tutorial Island, a Hardcore one too and in an ordinary world, so a sight of it says
+  // nothing of a market. The square taken for the island may hold more than the island, so it is no sign of a new character.
+  describe('tutorial', () => {
+    const at = (regionId) => ({ x: 3165, y: 3487, plane: 0, regionId });
+
+    it.each([
+      ['the middle of the square taken for Tutorial Island (column 48, row 48)', at(12336), true, true],
+      ['the Grand Exchange', at(12598), true, false],
+      ["a region far from the surface map (row 89), where Death's Office is thought to lie", at(12633), false, false],
+      ['no location', undefined, null, null],
+    ])('Tutorial Island is told apart, and outside says what it said: %s', (_place, location, outside, tutorial) => {
+      expect(liveOf({ location })).toMatchObject({ outside, tutorial });
+    });
+
+    // The island is taken as the whole square of columns 47 to 49 and rows 47 to 49. That was worked out from where it lies on
+    // the map and was not checked in the game. Too large a square only proves less.
+    it('is said of the nine pieces of columns 47 to 49 and rows 47 to 49, and of no other piece of the map', () => {
+      const island = [];
+      let unsaid = 0;
+      for (let regionId = 1; regionId < 256 * 256; regionId += 1) {
+        const { live } = parseExporterSnapshot({ schemaVersion: '1.0.0', rsn: 'Test Main', timestamp: AT, location: { regionId } });
+        if (live.tutorial === true) island.push(regionId);
+        else if (live.tutorial !== false) unsaid += 1;
+      }
+      expect(island).toEqual([12079, 12080, 12081, 12335, 12336, 12337, 12591, 12592, 12593]);
+      expect(unsaid).toBe(0);
+    });
+
+    // The same columns behind the surface are other places, and `outside` already says that nothing is proved there.
+    it('is not said of a piece behind the surface in the same columns', () => {
+      expect(liveOf({ location: at(48 * 256 + 48 + 64) })).toMatchObject({ outside: false, tutorial: false });
+    });
+  });
+
+  // The number of the piece of the map, for whoever has to see that the player walked from one piece into another. It is held
+  // in memory alone.
+  describe('region', () => {
+    it('is the number the file gives', () => {
+      expect(liveOf({ location: { x: 3165, y: 3487, plane: 0, regionId: 12598 } }).region).toBe(12598);
+      expect(liveOf({ location: { regionId: 50 * 256 + 64 } }).region).toBe(12864);
+      // The first piece of the map and the last.
+      expect(liveOf({ location: { regionId: 1 } }).region).toBe(1);
+      expect(liveOf({ location: { regionId: 65535 } })).toMatchObject({ region: 65535, tutorial: false });
+    });
+
+    // 0 stands where the plugin did not have the place yet, and `outside` takes it so. Handed on as a piece of the map, the
+    // next real one would look like a walk from one piece into another.
+    it('is not known from 0, as outside and tutorial are not', () => {
+      expect(liveOf({ location: { regionId: 0 } })).toMatchObject({ region: null, outside: null, tutorial: null });
+    });
+
+    // The map has 256 columns, so a number from 65536 on is of a broken file. The second is column 303 and row 47, which a
+    // count that begins again after column 255 would take for a piece of Tutorial Island.
+    it.each([[65536], [303 * 256 + 47], [2 ** 53]])('takes %j, a number past the map, for no piece of it', (regionId) => {
+      expect(liveOf({ location: { regionId } })).toMatchObject({ region: null, tutorial: null });
+    });
+
+    it.each([[undefined], [null], [[12598]], [{}], [{ regionId: null }], [{ regionId: -1 }], [{ regionId: '12598' }], [{ regionId: 1.5 }]])('is null from %j', (location) => {
+      expect(liveOf({ location }).region).toBeNull();
+    });
   });
 
   describe('worn and carried', () => {
@@ -924,9 +1064,253 @@ describe('parseExporterSnapshot: live', () => {
 
   it('does not lose the rest of the file to a block that is malformed', () => {
     const whole = parseExporterSnapshot(fixture('exporter-logged-in'));
-    const { live, ...rest } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), grandExchange: 'x', combat: 7, inventorySetups: [], world: {}, totalXp: [] });
-    expect(rest).toEqual({ ok: true, rsn: 'Test Main', loggedIn: true, timestamp: AT, partial: whole.partial });
-    expect(live).toMatchObject({ xp: null, world: null, offers: null, fighting: null, setups: null, worn: whole.live.worn });
+    const odd = { grandExchange: 'x', combat: 7, inventorySetups: [], world: {}, totalXp: [], location: 'x' };
+    const { live, ...rest } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), ...odd });
+    expect(rest).toEqual({ ok: true, rsn: 'Test Main', loggedIn: true, timestamp: AT, partial: whole.partial, cached: { storage: [1791741600000] } });
+    expect(live).toMatchObject({ xp: null, world: null, outside: null, tutorial: null, region: null, offers: null, fighting: null, setups: null, worn: whole.live.worn });
+  });
+});
+
+// What is held against the older copies in a snapshot, by whoever has reason to think they are of another save: after a League
+// the plugin goes on giving the League's bank until one is opened again.
+describe('withoutCopies', () => {
+  const T = 1791828000000; // of exporter-logged-in.json
+  const [MINUTE, HOUR, DAY] = [60_000, 3_600_000, 86_400_000];
+  const FROM = T - 10 * MINUTE; // the sitting began ten minutes before the snapshot
+  const ALL = ['bank', 'ca', 'diaries', 'equipment', 'inventory', 'questPoints', 'quests', 'skills', 'slayer', 'storage'];
+  const container = (lastSeenTimestamp, fromCache = false) => ({
+    loaded: true, fromCache, lastSeenTimestamp, items: [{ slot: 0, id: 5295, quantity: 1 }],
+  });
+  const copy = (lastSeenTimestamp) => container(lastSeenTimestamp, true);
+  // The fixture's own copy, the seed vault, is left out, so that each test names the copies it is about.
+  const snapshotOf = (patch = {}) => parseExporterSnapshot({ ...fixture('exporter-logged-in'), seedVault: undefined, ...patch });
+  // A test that stores a time alone means a section the exporter stored then, which nearly every section of an account is.
+  const sectionOf = (kept) => (typeof kept === 'number' ? { value: { items: [] }, at: kept, source: 'exporter' } : kept);
+  // Nothing is stored but what a test says, and no copy may fill what is not there. stored: each section a test stores, or
+  // the answer itself as a caller might give it.
+  const without = ({ partial, cached }, { stored = {}, ...options } = {}) => {
+    const answer = typeof stored === 'function' ? stored : (section) => sectionOf(stored[section] ?? null);
+    return withoutCopies(partial, cached, { from: FROM, until: T, stored: answer, mayFill: false, ...options });
+  };
+  const namesOf = (partial) => Object.keys(partial.sections).sort();
+
+  it('a storage with a live container and an old one', () => {
+    // The seed vault was opened three weeks ago and the account has had it since, so the looting bag of now comes in with it.
+    const longKnown = snapshotOf({ lootingBag: container(T), seedVault: copy(T - 20 * DAY) });
+    expect(longKnown.cached).toEqual({ storage: [T - 20 * DAY] });
+    const kept = without(longKnown, { stored: { storage: T - 5 * DAY } });
+    expect(kept.leftOut).toEqual([]);
+    expect(kept.partial).toBe(longKnown.partial);
+
+    // A seed vault of two hours ago is from before the sitting and newer than what the account has.
+    const strange = snapshotOf({ lootingBag: container(T), seedVault: copy(T - 2 * HOUR) });
+    const { partial, leftOut } = without(strange, { stored: { storage: T - 5 * DAY } });
+    expect(leftOut).toEqual(['storage']);
+    expect(namesOf(partial)).toEqual(ALL.filter((name) => name !== 'storage'));
+    for (const name of ['skills', 'quests', 'inventory']) expect(partial.sections[name], name).toBe(strange.partial.sections[name]);
+  });
+
+  it('nothing stored: the copy stays in where it may fill, and goes where it may not', () => {
+    const snapshot = snapshotOf({ bank: copy(T - HOUR) });
+    expect(snapshot.cached).toEqual({ bank: [T - HOUR] });
+
+    const filled = without(snapshot, { mayFill: true });
+    expect(filled.leftOut).toEqual([]);
+    expect(filled.partial).toBe(snapshot.partial);
+
+    const held = without(snapshot, { mayFill: false });
+    expect(held.leftOut).toEqual(['bank']);
+    expect(namesOf(held.partial)).toEqual(ALL.filter((name) => name !== 'bank'));
+  });
+
+  // Only the word true lets a copy in where nothing is stored.
+  it.each([[undefined], [null], [1], ['true']])('does not take mayFill %j for a yes', (mayFill) => {
+    expect(without(snapshotOf({ bank: copy(T - HOUR) }), { mayFill }).leftOut).toEqual(['bank']);
+  });
+
+  // mayFill is for an account that has no such section. Where it has one, the copy would replace it.
+  it('lets no newer copy from before the sitting replace what is stored, whatever mayFill says', () => {
+    const snapshot = snapshotOf({ bank: copy(T - HOUR) });
+    expect(without(snapshot, { stored: { bank: T - DAY }, mayFill: true }).leftOut).toEqual(['bank']);
+  });
+
+  // A section that is not there has nothing stored, whichever way the caller says so.
+  it.each([[undefined], [null]])('takes the answer %j for nothing stored', (answer) => {
+    const snapshot = snapshotOf({ bank: copy(T - HOUR) });
+    expect(without(snapshot, { stored: () => answer }).leftOut).toEqual(['bank']);
+    expect(without(snapshot, { stored: () => answer, mayFill: true }).leftOut).toEqual([]);
+  });
+
+  // Something is stored, and nobody can say that the copy is in it already. Let in, the copy would replace it.
+  it.each([
+    ['has a time that is no number', { at: Number.NaN, source: 'exporter' }],
+    ['has a text for its time', { at: String(T), source: 'exporter' }],
+    ['has no time', { source: 'exporter' }],
+    ['does not say where it came from', { at: T }],
+    ['is a time alone', T],
+  ])('lets no older copy replace a stored section that %s', (_label, kept) => {
+    const snapshot = snapshotOf({ bank: copy(T - HOUR) });
+    for (const mayFill of [false, true]) expect(without(snapshot, { stored: () => kept, mayFill }).leftOut, String(mayFill)).toEqual(['bank']);
+  });
+
+  // A bank can also be stored from Quest Helper, with the time of RuneLite's settings file. An older copy is not in that one,
+  // and the store ranks the exporter above Quest Helper, so let in it would replace it.
+  it('a bank stored from Quest Helper after the copy was taken does not let the copy in', () => {
+    const snapshot = snapshotOf({ bank: copy(T - 4 * DAY) });
+    const fromSettings = { value: { items: [{ id: 4151, qty: 2 }] }, at: T - 3 * DAY, source: 'questhelper' };
+    for (const mayFill of [false, true]) {
+      const { partial, leftOut } = without(snapshot, { stored: { bank: fromSettings }, mayFill });
+      expect(leftOut, String(mayFill)).toEqual(['bank']);
+      expect(namesOf(partial), String(mayFill)).toEqual(ALL.filter((name) => name !== 'bank'));
+    }
+    // The exporter's own bank of that time does hold the copy. Quest Helper's does not, whenever the settings were saved.
+    expect(without(snapshot, { stored: { bank: T - 3 * DAY } }).leftOut).toEqual([]);
+    expect(without(snapshot, { stored: { bank: { ...fromSettings, at: T - 5 * DAY } } }).leftOut).toEqual(['bank']);
+    expect(without(snapshot, { stored: { bank: { ...fromSettings, at: T } } }).leftOut).toEqual(['bank']);
+    // A bank that was opened in this sitting is this save's own, and takes the place of what the settings gave.
+    expect(without(snapshotOf({ bank: copy(T - MINUTE) }), { stored: { bank: fromSettings } }).leftOut).toEqual([]);
+  });
+
+  // The whole course, with the rule of the store itself: a League opened its bank four days ago, the account was played three
+  // days ago without opening one, and RuneLite's settings then gave the bank Quest Helper keeps.
+  it('does not let the bank of another save take the place of a bank Quest Helper stored', () => {
+    const file = (timestamp) => ({
+      schemaVersion: '1.0.0', rsn: 'Test Main', timestamp, skills: { Attack: { level: 50, xp: 101333 } }, bank: copy(T - 4 * DAY),
+    });
+    const own = { value: { items: [{ id: 4151, qty: 1 }] }, at: T - 10 * DAY, source: 'exporter' };
+    let account = { ...emptyAccount('1', 'Test Main'), sections: { bank: own } };
+    const take = (at) => {
+      const snapshot = parseExporterSnapshot(file(at));
+      // The store's own section is the answer, as the account holds it.
+      const stored = (section) => account.sections[section] ?? null;
+      const options = { from: at - 10 * MINUTE, until: at, stored, mayFill: false };
+      const { partial, leftOut } = withoutCopies(snapshot.partial, snapshot.cached, options);
+      account = applyPartial(account, partial, at).account;
+      return leftOut;
+    };
+
+    // The copy is newer than the account's own bank of ten days ago, so it stays out.
+    expect(take(T - 3 * DAY)).toEqual(['bank']);
+    expect(account.sections.bank).toEqual(own);
+
+    // More than a day later the settings are read. The exporter has been quiet for that long, so their bank takes over.
+    const fromSettings = { value: { items: [{ id: 4151, qty: 2 }] }, at: T - 3 * DAY + HOUR, source: 'questhelper' };
+    account = applyPartial(account, { rsn: 'Test Main', sections: { bank: fromSettings } }, T - HOUR).account;
+    expect(account.sections.bank).toEqual(fromSettings);
+
+    // Today the plugin still gives the copy of four days ago, which is older than the bank of the settings and not in it.
+    expect(take(T)).toEqual(['bank']);
+    expect(account.sections.bank).toEqual(fromSettings);
+    // And the store would have taken it: the exporter ranks above Quest Helper, and is not quiet while the account is played.
+    const taken = applyPartial(account, parseExporterSnapshot(file(T)).partial, T).account;
+    expect(taken.sections.bank).toEqual({ value: { items: [{ id: 5295, qty: 1 }] }, at: T - 4 * DAY, source: 'exporter' });
+  });
+
+  it('a copy from the present sitting always counts', () => {
+    // The bank was opened while this very save was played: as the sitting began, and a minute before the snapshot.
+    for (const at of [FROM, T - MINUTE]) {
+      const snapshot = snapshotOf({ bank: copy(at) });
+      expect(snapshot.cached).toEqual({ bank: [at] });
+      expect(without(snapshot).partial, String(at)).toBe(snapshot.partial);
+      expect(without(snapshot, { stored: { bank: T - DAY } }).partial, String(at)).toBe(snapshot.partial);
+    }
+    // One millisecond earlier it is from before.
+    expect(without(snapshotOf({ bank: copy(FROM - 1) })).leftOut).toEqual(['bank']);
+    expect(without(snapshotOf({ bank: copy(FROM - 1) }), { stored: { bank: T - DAY } }).leftOut).toEqual(['bank']);
+  });
+
+  // Where nobody can say when the sitting began, no copy can be shown to be of it. A time of 0 or less is no time in this
+  // file, and is what a caller without one may fall back to.
+  it.each([
+    ['is undefined', undefined],
+    ['is null', null],
+    ['is no number', Number.NaN],
+    ['is a text', '1791827400000'],
+    ['is 0', 0],
+    ['is less than 0', -1],
+  ])('takes every copy for an older one where the start of the sitting %s', (_label, from) => {
+    const snapshot = snapshotOf({ bank: copy(T - MINUTE) });
+    expect(without(snapshot, { from }).leftOut).toEqual(['bank']);
+    expect(without(snapshot, { from, stored: { bank: T - DAY } }).leftOut).toEqual(['bank']);
+    expect(without(snapshot, { from, stored: { bank: T - MINUTE } }).leftOut).toEqual([]);
+  });
+
+  // A clock that was set back between another save and this sitting leaves a copy dated after the snapshot it lies in. Nobody
+  // saw that container while this sitting was played.
+  it('takes a copy dated after its own snapshot for an older one', () => {
+    const snapshot = snapshotOf({ bank: copy(T + DAY) });
+    expect(snapshot.cached).toEqual({ bank: [T + DAY] });
+    expect(without(snapshot).leftOut).toEqual(['bank']);
+    expect(without(snapshot, { stored: { bank: T - DAY } }).leftOut).toEqual(['bank']);
+    // The time of the snapshot itself is still of the sitting, and one millisecond later is not.
+    expect(without(snapshotOf({ bank: copy(T) })).leftOut).toEqual([]);
+    expect(without(snapshotOf({ bank: copy(T) }), { stored: { bank: T - DAY } }).leftOut).toEqual([]);
+    expect(without(snapshotOf({ bank: copy(T + 1) })).leftOut).toEqual(['bank']);
+    expect(without(snapshotOf({ bank: copy(T + 1) }), { stored: { bank: T - DAY } }).leftOut).toEqual(['bank']);
+  });
+
+  // Without the time of the snapshot nobody can say that a copy is not from after it.
+  it.each([
+    ['is undefined', undefined],
+    ['is null', null],
+    ['is no number', Number.NaN],
+    ['is a text', '1791828000000'],
+    ['has no end', Number.POSITIVE_INFINITY],
+  ])('takes every copy for an older one where the time of the snapshot %s', (_label, until) => {
+    const snapshot = snapshotOf({ bank: copy(T - MINUTE) });
+    expect(without(snapshot, { until }).leftOut).toEqual(['bank']);
+    expect(without(snapshot, { until, stored: { bank: T - DAY } }).leftOut).toEqual(['bank']);
+    expect(without(snapshot, { until, stored: { bank: T - MINUTE } }).leftOut).toEqual([]);
+  });
+
+  it('a copy that is not newer than what is stored is in it already', () => {
+    const snapshot = snapshotOf({ bank: copy(T - HOUR) });
+    expect(without(snapshot, { stored: { bank: T - HOUR } }).partial).toBe(snapshot.partial);
+    expect(without(snapshot, { stored: { bank: T - MINUTE } }).partial).toBe(snapshot.partial);
+    expect(without(snapshot, { stored: { bank: T - HOUR - 1 } }).leftOut).toEqual(['bank']);
+  });
+
+  it('without copies it is the same object', () => {
+    const snapshot = snapshotOf();
+    expect(snapshot.cached).toEqual({});
+    const result = without(snapshot);
+    expect(result.partial).toBe(snapshot.partial);
+    expect(result.leftOut).toEqual([]);
+  });
+
+  it('judges each section by itself, and names those that go', () => {
+    const snapshot = snapshotOf({ bank: copy(T - HOUR), inventory: copy(T - 2 * HOUR), equipment: copy(T - 3 * HOUR), seedBox: copy(T - 4 * HOUR) });
+    // The bank and the worn items: nothing stored. The inventory: in the account already. The storage: newer than what is stored.
+    const { partial, leftOut } = without(snapshot, { stored: { inventory: T - 2 * HOUR, storage: T - DAY } });
+    expect(leftOut).toEqual(['bank', 'equipment', 'storage']);
+    expect(namesOf(partial)).toEqual(['ca', 'diaries', 'inventory', 'questPoints', 'quests', 'skills', 'slayer']);
+  });
+
+  // The items of the storage containers are joined into one list, so one that has to stay out takes the others with it.
+  it('keeps a storage out for one copy among several', () => {
+    const snapshot = snapshotOf({ seedVault: copy(T - 20 * DAY), seedBox: copy(T - 2 * HOUR), lootingBag: container(T) });
+    expect(snapshot.cached).toEqual({ storage: [T - 20 * DAY, T - 2 * HOUR] });
+    expect(without(snapshot, { stored: { storage: T - 5 * DAY } }).leftOut).toEqual(['storage']);
+    expect(without(snapshot, { stored: { storage: T - HOUR } }).leftOut).toEqual([]);
+  });
+
+  // The parser's answer is remembered for a file that did not change, and handed out again.
+  it('leaves what it was given as it was', () => {
+    const snapshot = snapshotOf({ bank: copy(T - HOUR) });
+    const before = structuredClone(snapshot);
+    const { partial } = without(snapshot);
+    expect(snapshot).toEqual(before);
+    expect(partial).not.toBe(snapshot.partial);
+    expect(partial).toEqual({ rsn: 'Test Main', mode: 'main', modeSource: 'exporter', sections: expect.any(Object) });
+    expect(namesOf(partial)).toEqual(ALL.filter((name) => name !== 'bank'));
+    expect(namesOf(snapshot.partial)).toEqual(ALL);
+  });
+
+  it('names no section the partial does not hold', () => {
+    const { partial } = snapshotOf({ bank: undefined });
+    const result = withoutCopies(partial, { bank: [T - HOUR] }, { from: FROM, until: T, stored: () => null, mayFill: false });
+    expect(result.leftOut).toEqual([]);
+    expect(result.partial).toBe(partial);
   });
 });
 
