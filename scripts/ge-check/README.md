@@ -74,6 +74,26 @@ done. A record is the record of the first order it showed.
 | `foreign` | The records that showed no order of the account at all, as one of another save is |
 | `coursesWith…` | In how many courses the fault was found at all |
 
+Since 2.4.2-beta.16 Bank says how sure it is of a record. `marks` holds that against the truth, and is null for a version that
+says nothing of the kind:
+
+| Figure | Meaning |
+|---|---|
+| `confirmedTwice` | The records of an order beyond its first that are called confirmed |
+| `confirmedMissing` | The orders a look showed that were taken for another one, where that record is called confirmed |
+| `twice`, `missing` | The records marked as possibly twice, and as possibly short |
+| `twiceBesideRight`, `missingBesideRight` | Those of them that are right after all. The player is asked for nothing there |
+
+With `--corrects` the player looks into Bank after one look in twelve, and leaves out what is there twice at that moment. They
+know what they traded and press on nothing else. A record that looks like one they left out may be left out with it
+(`src/shared/portfolio/repeats.js`), and `corrections` says what comes of that:
+
+| Figure | Meaning |
+|---|---|
+| `presses` | The records the player left out |
+| `leftOutByRule` | The records that were left out with those |
+| `leftOutWrongly` | The orders without any record that counts because of that rule |
+
 The quantities and the gp are taken over each knot of records and orders that belong together, because nothing says which
 part of a record is of which order:
 
@@ -100,6 +120,7 @@ are two faults, also where the sums come out right by chance. No figure holds a 
 ```
 node --no-warnings scripts/ge-check/measure.mjs --seed 1 --courses 2000
 node --no-warnings scripts/ge-check/measure.mjs --seed 1 --courses 200 --calm
+node --no-warnings scripts/ge-check/measure.mjs --seed 1 --courses 2000 --corrects
 node --no-warnings scripts/ge-check/measure.mjs --seed 1 --courses 2000 --json
 ```
 

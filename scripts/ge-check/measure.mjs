@@ -6,21 +6,24 @@
 // Bank is right for a player, and it is no proof that the records are without fault: that takes a real client
 // (docs/superpowers/specs/2026-12-27-real-client-test.md).
 //
-//   node scripts/ge-check/measure.mjs --seed 1 --courses 2000 [--calm] [--json] [--src <folder>]
+//   node scripts/ge-check/measure.mjs --seed 1 --courses 2000 [--calm] [--corrects] [--json] [--src <folder>]
 //   node scripts/ge-check/measure.mjs --write-baseline --version <version> --commit <commit> [--src <folder>]
 //
 // --src: the `src` folder of another checkout, so that an earlier version can be measured on the courses as they are now.
 // The method, and what each figure means, stands in README.md beside this file.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGearWatch } from '../../src/main/portfolio/watch.js';
 import { emptyBook, setCounted } from '../../src/shared/portfolio/book.js';
 import { dayOf } from '../../src/shared/portfolio/days.js';
+import { repeatsOf } from '../../src/shared/portfolio/repeats.js';
 import { sameSave } from '../../src/shared/portfolio/save.js';
+import { twinsOf } from '../../src/shared/portfolio/states.js';
 import { emptyUse } from '../../src/shared/portfolio/use.js';
-import { digestOf, isGear, randomCourses } from './courses.mjs';
+import { marksOf } from '../../src/shared/portfolio/view.js';
+import { digestOf, isGear, randomCourses, randomFrom } from './courses.mjs';
 
 const BASELINE_FILE = fileURLToPath(new URL('./baseline.json', import.meta.url));
 
@@ -29,14 +32,20 @@ const BASELINE_RUNS = [{ seed: 1, courses: 2000, inTest: true }, { seed: 1, cour
 // The courses the digest of a baseline is taken over.
 const DIGEST_RUN = { seed: 1, courses: 50 };
 
-const HERE = { createGearWatch, emptyBook, emptyUse, setCounted };
+const HERE = { createGearWatch, emptyBook, emptyUse, setCounted, doubts: { marksOf, repeatsOf, twinsOf } };
 
-// → the rules of that `src` folder, those of this checkout where none is given.
+// → the rules of that `src` folder, those of this checkout where none is given. doubts: how a book is read by a version that says how
+// sure it is of a record, null for one that does not.
 async function rulesFrom(src) {
   if (src === undefined) return HERE;
   const load = (file) => import(pathToFileURL(path.resolve(src, file)).href);
   const [watch, book, use] = await Promise.all([load('main/portfolio/watch.js'), load('shared/portfolio/book.js'), load('shared/portfolio/use.js')]);
-  return { createGearWatch: watch.createGearWatch, emptyBook: book.emptyBook, emptyUse: use.emptyUse, setCounted: book.setCounted };
+  const hasDoubts = existsSync(path.resolve(src, 'shared/portfolio/states.js'));
+  const [view, repeats, states] = hasDoubts ? await Promise.all(['view', 'repeats', 'states'].map((name) => load(`shared/portfolio/${name}.js`))) : [];
+  return {
+    createGearWatch: watch.createGearWatch, emptyBook: book.emptyBook, emptyUse: use.emptyUse, setCounted: book.setCounted,
+    doubts: hasDoubts ? { marksOf: view.marksOf, repeatsOf: repeats.repeatsOf, twinsOf: states.twinsOf } : null,
+  };
 }
 
 const ACCOUNT = { id: '4821973650127784531', rsn: 'Test Main', sections: {} };
@@ -95,15 +104,22 @@ function memoryFiles({ emptyBook: newBook, emptyUse: newUse }) {
   };
 }
 
-// Plays the looks of one course through the watch. onLook(look, book): after each look, with the book as it then stands.
-// recordOf(order id, book): the id of the record a press on that order is meant for, null where there is none.
+// Plays the looks of one course through the watch. onLook(look, book): after each look, with the book as it then stands. → the ids of
+// the records the player leaves out there, or nothing. recordOf(order id, book): the id of the record a press on that order is meant
+// for, null where there is none. leftOut: a Map that is given each record the player left out, with the time of it.
 // → the book in the end.
-export async function followLooks(looks, { src, onLook = () => {}, recordOf = () => null } = {}) {
+export async function followLooks(looks, { src, onLook = () => {}, recordOf = () => null, leftOut = new Map() } = {}) {
   const rules = await rulesFrom(src);
   const memory = memoryFiles(rules);
   const start = () => rules.createGearWatch({ files: memory.files, isGear: async () => isGear, isOn: () => false, isKnown: () => true });
   const judge = judgeByExperience();
   let watch = start();
+  let at = 0;
+  // The player presses just after the look.
+  const leaveOut = (id) => {
+    memory.setBook(rules.setCounted(memory.book(), id, 'no').book);
+    leftOut.set(id, at + 1);
+  };
   for (const look of looks) {
     if (look.restart) {
       watch = start();
@@ -112,24 +128,40 @@ export async function followLooks(looks, { src, onLook = () => {}, recordOf = ()
     }
     if (look.leaveOut !== undefined) {
       const id = recordOf(look.leaveOut, memory.book());
-      if (id !== null) memory.setBook(rules.setCounted(memory.book(), id, 'no').book);
+      if (id !== null) leaveOut(id);
       continue;
     }
+    at = look.at;
     // An earlier version judges by itself, and is told that the hiscores gave nothing.
     await watch.seen(ACCOUNT, snapshotOf(look), { ...judge.verdictOf(look), hiscores: null });
-    onLook(look, memory.book());
+    for (const id of (await onLook(look, memory.book())) ?? []) leaveOut(id);
   }
   return memory.book();
 }
 
-// The records Bank counts: every offer the player did not leave out (src/shared/portfolio/cost.js).
-const countedOffers = (book) => book.offers.filter(({ counted }) => counted !== 'no');
+// How the app reads that book: which records it leaves out by itself, since they look like one the player left out, and how sure it is
+// of each. leftOut: as for followLooks(). → { outs: Set of ids, states: Map(id → state), null for a version without }
+async function readBook(book, leftOut, src) {
+  const { doubts } = await rulesFrom(src);
+  if (doubts === null) return { outs: new Set(), states: null };
+  const repeats = doubts.repeatsOf(book.offers, { leftOutAt: ({ id }) => leftOut.get(id) ?? null });
+  // Every item is one of its own here, and nothing else was written down.
+  const index = { familyOf: (itemId) => ({ key: itemId }) };
+  const states = doubts.marksOf({ access: 'free', index, book, trades: [], repeats, twins: doubts.twinsOf(book.offers), chosen: new Set() });
+  return { outs: new Set([...repeats].filter(([, { isOut }]) => isOut).map(([id]) => id)), states };
+}
+
+// The records Bank counts: every offer the player did not leave out, and that is not left out with one of those
+// (src/shared/portfolio/cost.js, repeats.js).
+const countedOffers = (book, outs) => book.offers.filter(({ id, counted }) => counted !== 'no' && !outs.has(id));
 
 const NOTHING = Object.freeze({
   offers: 0, twice: 0, missing: 0, missingWatched: 0, foreign: 0,
   quantityTwice: 0, quantityMissing: 0, quantityMissingWatched: 0, quantityForeign: 0,
   gpTwice: 0, gpMissing: 0, gpMissingWatched: 0, gpForeign: 0,
 });
+const NO_MARKS = Object.freeze({ confirmedTwice: 0, confirmedMissing: 0, twice: 0, missing: 0, twiceBesideRight: 0, missingBesideRight: 0 });
+const NO_CORRECTIONS = Object.freeze({ presses: 0, leftOutByRule: 0, leftOutWrongly: 0 });
 
 // Holds the book of one course against its truth.
 //
@@ -145,7 +177,7 @@ const NOTHING = Object.freeze({
 // what the looks showed beyond what the records hold, and `Missing` that and what was done when no look showed it.
 // What a foreign record holds is `Foreign`, and no part of what is twice. Nothing is ever set off between two knots, and no
 // figure adds what is twice to what is missing.
-function judge({ truth, looks }, book, shownIn) {
+function judge({ truth, looks }, book, shownIn, outs) {
   // The ids of the orders are numbers or letters: as words they are both.
   const real = truth.filter(({ itemId, done }) => isGear(itemId) && done > 0).map((order) => ({ ...order, id: String(order.id) }));
   const watched = new Map(real.map(({ id }) => [id, { done: 0, spent: 0 }]));
@@ -156,7 +188,7 @@ function judge({ truth, looks }, book, shownIn) {
     }
   }
 
-  const records = new Map(countedOffers(book).map((record) => [record.id, record]));
+  const records = new Map(countedOffers(book, outs).map((record) => [record.id, record]));
   const own = new Map(); // order → how many records are its own
   for (const [recordId, [first]] of shownIn) if (records.has(recordId)) own.set(first, (own.get(first) ?? 0) + 1);
   const missing = real.filter(({ id }) => !own.has(id));
@@ -170,7 +202,7 @@ function judge({ truth, looks }, book, shownIn) {
   };
 
   // The knots: records and orders, joined where one showed the other.
-  const joined = new Map([...[...book.offers].map(({ id }) => [`record ${id}`, new Set()]), ...real.map(({ id }) => [`order ${id}`, new Set()])]);
+  const joined = new Map([...book.offers.map(({ id }) => [`record ${id}`, new Set()]), ...real.map(({ id }) => [`order ${id}`, new Set()])]);
   for (const [recordId, orderIds] of shownIn) {
     for (const orderId of orderIds) {
       joined.get(`record ${recordId}`).add(`order ${orderId}`);
@@ -219,10 +251,58 @@ function judge({ truth, looks }, book, shownIn) {
   return result;
 }
 
-async function measureCourse(course, { src }) {
+// Holds how sure the app calls itself of each record against the truth of the course.
+//
+// `confirmedTwice`: the records of an order beyond its first that are called confirmed. `confirmedMissing`: the orders a look showed
+// that have no record of their own, where each record that showed them is called confirmed. `twice`, `missing`: the records with
+// that mark. `…BesideRight`: those of them that are right after all, being the one record of one order, with all of it.
+function judgeMarks({ truth }, records, shownIn, states) {
+  const orders = new Map(truth.map((order) => [String(order.id), order]));
+  const ownOf = Map.groupBy(records.filter(({ id }) => shownIn.has(id)), ({ id }) => shownIn.get(id)[0]);
+  const isSure = ({ id }) => states.get(id) === 'confirmed';
+  const showedBy = new Map();
+  for (const record of records) {
+    for (const orderId of shownIn.get(record.id) ?? []) showedBy.set(orderId, [...(showedBy.get(orderId) ?? []), record]);
+  }
+  const isRight = ({ id, done }) => {
+    const [first, ...others] = shownIn.get(id) ?? [];
+    return first !== undefined && others.length === 0 && ownOf.get(first).length === 1 && done === orders.get(first).done;
+  };
+  const marked = (state) => records.filter(({ id }) => states.get(id) === state);
+  return {
+    confirmedTwice: [...ownOf.values()].reduce((sum, own) => sum + own.toSorted((a, b) => a.at - b.at).slice(1).filter(isSure).length, 0),
+    confirmedMissing: [...showedBy].filter(([orderId, by]) => !ownOf.has(orderId) && by.every(isSure)).length,
+    twice: marked('twice').length,
+    missing: marked('missing').length,
+    twiceBesideRight: marked('twice').filter(isRight).length,
+    missingBesideRight: marked('missing').filter(isRight).length,
+  };
+}
+
+// What the player and the rule for what they left out took out of the sums. `leftOutWrongly`: the orders the rule left without any
+// record that counts, though the player pressed on none of theirs.
+function judgeCorrections(book, shownIn, { outs, leftOut }) {
+  const orderOf = (id) => shownIn.get(id)?.[0];
+  const [counted, pressed] = [new Set(countedOffers(book, outs).map(({ id }) => orderOf(id))), new Set([...leftOut.keys()].map(orderOf))];
+  const lost = new Set([...outs].map(orderOf).filter((orderId) => orderId !== undefined && !counted.has(orderId) && !pressed.has(orderId)));
+  return { presses: leftOut.size, leftOutByRule: outs.size, leftOutWrongly: lost.size };
+}
+
+// How often the player who corrects goes through Bank: after one look in twelve.
+const LOOKS_INTO_BANK = 1 / 12;
+
+async function measureCourse(course, { src, random = null }) {
   const shownIn = new Map(); // record id → the orders it showed, in the order it first showed them
+  const leftOut = new Map();
+  // The records that counted twice at that time: of each order all but the first. What the app leaves out already is not pressed on.
+  async function doubledNow(book) {
+    const { outs } = await readBook(book, leftOut, src);
+    const own = Map.groupBy(countedOffers(book, outs).filter(({ id }) => shownIn.has(id)), ({ id }) => shownIn.get(id)[0]);
+    return [...own.values()].flatMap((records) => records.toSorted((a, b) => a.at - b.at).slice(1).map(({ id }) => id));
+  }
   const book = await followLooks(course.looks, {
     src,
+    leftOut,
     // The newest record that showed the order.
     recordOf: (orderId, now) => now.offers.findLast(({ id }) => shownIn.get(id)?.includes(String(orderId)))?.id ?? null,
     onLook({ offers, ids }, now) {
@@ -237,17 +317,34 @@ async function measureCourse(course, { src }) {
         const before = shownIn.get(record.id) ?? [];
         if (!before.includes(String(orderId))) shownIn.set(record.id, [...before, String(orderId)]);
       }
+      return random !== null && random() < LOOKS_INTO_BANK ? doubledNow(now) : [];
     },
   });
-  return judge(course, book, shownIn);
+  const { outs, states } = await readBook(book, leftOut, src);
+  return {
+    ...judge(course, book, shownIn, outs),
+    marks: states === null ? null : judgeMarks(course, countedOffers(book, outs), shownIn, states),
+    corrections: judgeCorrections(book, shownIn, { outs, leftOut }),
+  };
 }
 
-// → the sums over those courses: the fields of one course, and in how many courses each fault was found at all.
-export async function measureCourses(courses, { src } = {}) {
-  const total = { courses: courses.length, ...NOTHING, coursesWithTwice: 0, coursesWithMissing: 0, coursesWithMissingWatched: 0, coursesWithForeign: 0 };
+// The seed of what the player does who corrects, apart from that of the courses: those are the same with and without it.
+const CORRECTS_SEED = 77;
+
+// corrects: the player looks into Bank now and then, and leaves out what is there twice. They know what they traded and press on nothing else.
+// → the sums over those courses: the fields of one course, and in how many courses each fault was found at all. marks: null for a
+// version that says of no record how sure it is.
+export async function measureCourses(courses, { src, corrects = false } = {}) {
+  const total = {
+    courses: courses.length, ...NOTHING, coursesWithTwice: 0, coursesWithMissing: 0, coursesWithMissingWatched: 0, coursesWithForeign: 0,
+    marks: (await rulesFrom(src)).doubts === null ? null : { ...NO_MARKS }, corrections: { ...NO_CORRECTIONS },
+  };
+  const random = corrects ? randomFrom(CORRECTS_SEED) : null;
   for (const course of courses) {
-    const one = await measureCourse(course, { src });
+    const one = await measureCourse(course, { src, random });
     for (const key of Object.keys(NOTHING)) total[key] += one[key];
+    for (const key of Object.keys(total.marks ?? {})) total.marks[key] += one.marks[key];
+    for (const key of Object.keys(NO_CORRECTIONS)) total.corrections[key] += one.corrections[key];
     total.coursesWithTwice += Number(one.twice > 0);
     total.coursesWithMissing += Number(one.missing > 0);
     total.coursesWithMissingWatched += Number(one.missingWatched > 0);
@@ -257,13 +354,14 @@ export async function measureCourses(courses, { src } = {}) {
 }
 
 // seed, courses: which made-up evenings, and how many. isCalm: those in which every change is seen (courses.mjs).
-export const measure = ({ seed, courses, isCalm = false, src }) => measureCourses(randomCourses({ seed, courses, isCalm }), { src });
+// corrects: as for measureCourses().
+export const measure = ({ seed, courses, isCalm = false, corrects, src }) => measureCourses(randomCourses({ seed, courses, isCalm }), { src, corrects });
 
 const share = (part, whole) => (whole === 0 ? '0.00' : ((100 * part) / whole).toFixed(2));
 
 // → the result in words. What it is comes first, in every use of it.
 export function report(result, { seed, src } = {}) {
-  const { courses, offers } = result;
+  const { courses, offers, marks, corrections } = result;
   return [
     'Simulated courses, not a real client. Made-up evenings at the Grand Exchange, played through the rules of '
       + `${src === undefined ? 'this checkout' : src}.`,
@@ -275,6 +373,13 @@ export function report(result, { seed, src } = {}) {
     `  of these a look showed: ${result.missingWatched} orders (${share(result.missingWatched, offers)}%) in ${result.coursesWithMissingWatched} courses, `
       + `${result.quantityMissingWatched} items and ${result.gpMissingWatched} gp`,
     `of another save: ${result.foreign} records in ${result.coursesWithForeign} courses, ${result.quantityForeign} items and ${result.gpForeign} gp that are not the account's`,
+    ...(marks === null ? [] : [
+      `called confirmed: ${marks.confirmedTwice} records that are there twice, and ${marks.confirmedMissing} orders that were taken for another one`,
+      `marked: ${marks.twice} records as possibly twice (${marks.twiceBesideRight} of them right), ${marks.missing} as possibly short (${marks.missingBesideRight} of them right)`,
+    ]),
+    ...(corrections.presses === 0 ? [] : [
+      `left out: ${corrections.presses} records by the player, ${corrections.leftOutByRule} with them, and ${corrections.leftOutWrongly} orders wrongly so`,
+    ]),
     'These are measures of their own: none is set off against another.',
   ].join('\n');
 }
@@ -284,6 +389,7 @@ function argsOf(argv) {
   for (let index = 0; index < argv.length; index += 1) {
     const name = argv[index];
     if (name === '--calm') args.isCalm = true;
+    else if (name === '--corrects') args.corrects = true;
     else if (name === '--json') args.json = true;
     else if (name === '--write-baseline') args.writeBaseline = true;
     else if (['--seed', '--courses'].includes(name)) args[name.slice(2)] = Number(argv[(index += 1)]);

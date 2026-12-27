@@ -3,6 +3,9 @@
 // numbers of the release before stand where they were written down.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NAMED, digestOf, handMade, randomCourse } from '../../scripts/ge-check/courses.mjs';
@@ -10,6 +13,15 @@ import { measure, measureCourses, report } from '../../scripts/ge-check/measure.
 
 const baseline = JSON.parse(readFileSync(new URL('../../scripts/ge-check/baseline.json', import.meta.url), 'utf8'));
 const LONG = 240_000;
+
+// What this version gives for the courses the tests play. Simulated, as all of this is.
+const NOW = {
+  marks: { confirmedTwice: 54, confirmedMissing: 2054, twice: 11_272, missing: 1521, twiceBesideRight: 10_195, missingBesideRight: 421 },
+  corrected: {
+    twice: 104, missing: 16_672, gpTwice: 1_485_800_000, gpMissing: 256_533_700_000,
+    corrections: { presses: 328, leftOutByRule: 7, leftOutWrongly: 7 },
+  },
+};
 
 describe('the measure of Bank', () => {
   it('finds nothing twice and nothing missing where every change was seen', async () => {
@@ -111,13 +123,86 @@ describe('the measure of Bank', () => {
   }, LONG);
 
   it('has no figure that adds what is twice to what is missing', async () => {
-    const result = await measure({ seed: 1, courses: 5 });
+    const result = await measure({ seed: 1, courses: 5, corrects: true });
     expect(Object.keys(result).sort()).toEqual([
-      'courses', 'coursesWithForeign', 'coursesWithMissing', 'coursesWithMissingWatched', 'coursesWithTwice', 'foreign',
-      'gpForeign', 'gpMissing', 'gpMissingWatched', 'gpTwice', 'missing', 'missingWatched', 'offers',
+      'corrections', 'courses', 'coursesWithForeign', 'coursesWithMissing', 'coursesWithMissingWatched', 'coursesWithTwice', 'foreign',
+      'gpForeign', 'gpMissing', 'gpMissingWatched', 'gpTwice', 'marks', 'missing', 'missingWatched', 'offers',
       'quantityForeign', 'quantityMissing', 'quantityMissingWatched', 'quantityTwice', 'twice',
     ]);
+    expect(Object.keys(result.marks).sort()).toEqual(['confirmedMissing', 'confirmedTwice', 'missing', 'missingBesideRight', 'twice', 'twiceBesideRight']);
+    expect(Object.keys(result.corrections).sort()).toEqual(['leftOutByRule', 'leftOutWrongly', 'presses']);
   });
+});
+
+describe('the marks beside the records', () => {
+  const marksOf = async (...course) => (await measureCourses([handMade(...course)])).marks;
+  const NONE = { confirmedTwice: 0, confirmedMissing: 0, twice: 0, missing: 0, twiceBesideRight: 0, missingBesideRight: 0 };
+
+  it('are none where nothing is in doubt', async () => {
+    expect(await marksOf([[0, { A: 10 }], [5, { A: 10 }]])).toEqual(NONE);
+  });
+
+  it('are told of a record that is there twice, and it is not called confirmed', async () => {
+    expect(await marksOf([[0, { A: 10 }], [20, {}], [23, {}], [26, { A: 10 }]])).toEqual({ ...NONE, twice: 1 });
+  });
+
+  it('do not reach one that is there twice where it was running and went on, which is called confirmed', async () => {
+    expect(await marksOf([[0, { A: 4 }], [20, {}], [23, {}], [400, { A: 4 }]])).toMatchObject({ confirmedTwice: 1 });
+  });
+
+  it('do not reach an order that was taken for the one before', async () => {
+    expect(await marksOf([[0, { A: 10 }], [5, {}], [8, { B: 10 }]])).toEqual({ ...NONE, confirmedMissing: 1 });
+  });
+
+  it('are counted where the record is right after all', async () => {
+    // Bought, collected, and the same order given again at once: both are true, and the second is asked about.
+    expect(await marksOf([[0, { A: 10 }], [20, {}], [23, {}], [26, { B: 10 }]])).toEqual({ ...NONE, twice: 1, twiceBesideRight: 1 });
+  });
+
+  it('are null for a version that has none', async () => {
+    // The rules of this version, in a folder that has no more than those the first measure read.
+    const src = await mkdtemp(path.join(tmpdir(), 'gearscape-measure-'));
+    for (const file of ['main/portfolio/watch.js', 'shared/portfolio/book.js', 'shared/portfolio/use.js']) {
+      await mkdir(path.dirname(path.join(src, file)), { recursive: true });
+      await writeFile(path.join(src, file), `export * from ${JSON.stringify(new URL(`../../src/${file}`, import.meta.url).href)};\n`);
+    }
+    await writeFile(path.join(src, 'package.json'), '{ "type": "module" }');
+    expect(await measureCourses([handMade([[0, { A: 10 }]])], { src })).toMatchObject({ offers: 1, marks: null });
+    await rm(src, { recursive: true });
+  });
+});
+
+describe('a player who leaves out what is there twice', () => {
+  const twice = [[0, { A: 10 }], [20, {}], [23, {}], [26, { A: 10 }]];
+  const loginAgain = [[46, {}], [49, {}], [52, { A: 10 }]];
+
+  it('has it left out as well when it is seen once more', async () => {
+    const result = await measureCourses([handMade([...twice, { leaveOut: 'A' }, ...loginAgain])]);
+    expect(result).toMatchObject({ twice: 0, missing: 0, gpTwice: 0, corrections: { presses: 1, leftOutByRule: 1, leftOutWrongly: 0 } });
+  });
+
+  it('is taken at their word where they leave out the only record of an order: that is missing, and not by the rule', async () => {
+    const result = await measureCourses([handMade([[0, { A: 10 }], { leaveOut: 'A' }, [20, {}], [23, {}], [26, { A: 10 }]])]);
+    expect(result).toMatchObject({ twice: 0, missing: 1, corrections: { presses: 1, leftOutByRule: 1, leftOutWrongly: 0 } });
+  });
+
+  it('loses a purchase to the rule where the same order was given again at once, and that is counted', async () => {
+    const result = await measureCourses([handMade([...twice, { leaveOut: 'A' }, [46, {}], [49, {}], [52, { B: 10 }]])]);
+    expect(result).toMatchObject({ offers: 2, twice: 0, missing: 1, corrections: { presses: 1, leftOutByRule: 1, leftOutWrongly: 1 } });
+  });
+
+  it('loses none where another slot was filled as the first one was collected, and has it asked about', async () => {
+    const beside = (shown) => ({ ...shown, P: [4, 'running'] });
+    const result = await measureCourses([handMade([
+      [0, beside({ A: 10 })], [5, beside({ A: 10 })], { leaveOut: 'A' }, [46, beside({})], [49, beside({})], [52, beside({ B: 10 })],
+    ])]);
+    expect(result).toMatchObject({ offers: 3, twice: 0, corrections: { presses: 1, leftOutByRule: 0, leftOutWrongly: 0 }, marks: { twice: 1 } });
+  });
+
+  it('presses nothing on a made-up evening, unless asked to', async () => {
+    expect((await measure({ seed: 1, courses: 20 })).corrections).toEqual({ presses: 0, leftOutByRule: 0, leftOutWrongly: 0 });
+    expect((await measure({ seed: 1, courses: 200, corrects: true })).corrections.presses).toBeGreaterThan(0);
+  }, LONG);
 });
 
 // The numbers of the version before, taken on its own code with the method in scripts/ge-check/README.md. A later release is held
@@ -127,8 +212,26 @@ describe('the baseline of the measure', () => {
     expect(digestOf({ seed: 1, courses: 50 })).toBe(baseline.coursesDigest);
   });
 
-  it.each(baseline.runs.filter(({ inTest }) => inTest))('stands for seed $seed over $courses courses', async ({ seed, courses, result }) => {
-    expect(await measure({ seed, courses })).toEqual(result);
+  // Each by itself: no gain in the one pays for a loss in the other.
+  it.each(baseline.runs.filter(({ inTest }) => inTest))('is not passed for seed $seed over $courses courses', async ({ seed, courses, result: before }) => {
+    const { marks, corrections: _none, ...now } = await measure({ seed, courses });
+    for (const figure of ['twice', 'missing', 'missingWatched', 'foreign', 'quantityTwice', 'quantityMissing', 'gpTwice', 'gpMissing']) {
+      expect(now[figure], figure).toBeLessThanOrEqual(before[figure]);
+    }
+    // The version before marked nothing, so all that was wrong there passed for sure.
+    expect(marks.confirmedTwice).toBeLessThanOrEqual(before.twice);
+    expect(marks.confirmedMissing).toBeLessThanOrEqual(before.missingWatched);
+    // What this version gives, so that a change of a rule shows here. The records are found by the same rules as before.
+    expect(now).toEqual(before);
+    expect(marks).toEqual(NOW.marks);
+  }, LONG);
+
+  it('stands beside what a player gets who leaves out what is there twice', async () => {
+    const { marks: _marks, corrections, ...now } = await measure({ seed: 1, courses: 2000, corrects: true });
+    const { result: before } = baseline.runs.find(({ inTest }) => inTest);
+    expect(now.twice).toBeLessThan(before.twice);
+    expect(now.gpTwice).toBeLessThan(before.gpTwice);
+    expect({ twice: now.twice, missing: now.missing, gpTwice: now.gpTwice, gpMissing: now.gpMissing, corrections }).toEqual(NOW.corrected);
   }, LONG);
 
   it('names the version and the commit it was taken on, and what it is', () => {
