@@ -2,7 +2,7 @@
 // every sight and every record here is made up.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { answer as told, note, readNotes } from '../../../src/shared/exchange/notes.js';
-import { cleanMarket, emptyMarket, marketNow } from '../../../src/shared/market/file.js';
+import { cleanMarket, emptyMarket, marketNow, noteClockOff } from '../../../src/shared/market/file.js';
 import { HARDCORE_OPENED } from '../../../src/shared/market/markets.js';
 import { answer, doubtOf, earlierHardcore, noteWatched, sayOfRecord, settle, settleByHistory, undo } from '../../../src/shared/market/settle.js';
 
@@ -518,8 +518,8 @@ describe('the clock of the computer', () => {
   });
 
   it('set back to before a period began, still ends it after its beginning', () => {
-    // The answer was given with the clock a day behind, and so was the sign that speaks against it.
-    const file = said(LEFT(), GAP.by - DAY, 'main');
+    // The answer was given with the clock a day behind, and so was the sign that speaks against it. Nobody knew that it was wrong.
+    const file = said(frozen({ ...LEFT(), clockOff: [] }), GAP.by - DAY, 'main');
     const { file: after } = see(file, GAP.by - DAY + HOUR, 'hardcore');
     expect(after.events.at(-1).span).toStrictEqual({ after: GAP.by - DAY, by: GAP.by });
     const moved = said(after, GAP.by - DAY + 2 * HOUR, 'hardcore', 'moved');
@@ -1092,6 +1092,38 @@ describe('the same answer in the same doubt', () => {
     expect(doubtOf(file)).toBe('said-main');
     expect(file.asked).toStrictEqual({ at: T + 2 * HOUR, answer: 'unsure', doubt: 'said-main' });
     expect(said(file, T + 3 * HOUR, 'main').asked.doubt).toBe('said-main');
+  });
+});
+
+// The clock of the computer was a year ahead when the player answered, and that was known. It was put right afterwards.
+describe('an answer given while the clock was wrong', () => {
+  const AHEAD = T + 365 * DAY;
+  const answered = (file, which) => noteClockOff(said(file, AHEAD, which), { after: AHEAD, by: AHEAD });
+
+  it.each([['main', 'hardcore'], ['hardcore', 'main']])('is spoken against by the first sight of the other market: %s', (which, other) => {
+    const file = answered(market(), which);
+    const result = see(file, T + HOUR, other);
+    expect([result.isRefused, result.change, marketNow(result.file), doubtOf(result.file)]).toStrictEqual([false, 'doubt', 'unknown', `said-${which}`]);
+    // By a clock that was right, that sight is older than the answer and says nothing.
+    expect(see({ ...file, clockOff: [] }, T + HOUR, other).file.periods).toBe(file.periods);
+    expect(see({ ...file, clockOff: [{ after: T, by: T + MIN }] }, T + HOUR, other).change).toBeNull();
+  });
+
+  it.each(['main', 'hardcore'])('is proved by the first sight of that market: %s', (which) => {
+    const { file } = see(answered(LEFT(), which), GAP.by + HOUR, which);
+    expect(file.periods.at(-1)).toMatchObject({ market: which, basis: 'seen', last: GAP.by + HOUR });
+  });
+
+  it('still holds against the doubt it was given in', () => {
+    const doubted = see(said(market(), T, 'main'), T + HOUR, 'hardcore').file;
+    const file = answered(doubted, 'main');
+    expect(see(file, T + 2 * HOUR, 'hardcore').file).toBe(file);
+  });
+
+  // Else every purchase until that time next year could be of either market.
+  it('gives no doubt the time of that clock', () => {
+    const { file } = see(answered(LEFT(), 'main'), GAP.by + HOUR, 'hardcore');
+    expect(file.events.at(-1)).toMatchObject({ kind: 'doubt', span: { after: GAP.by, by: GAP.by + HOUR } });
   });
 });
 

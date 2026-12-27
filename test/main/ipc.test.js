@@ -175,6 +175,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
   const deskOf = (names) => Object.fromEntries(names.map((name) => [name, vi.fn(async (id) => ({ accountId: id }))]));
   const trading = deskOf(['item', 'search', 'trades', 'start', 'record', 'takeBack', 'finish', 'reopen', 'remove']);
   const portfolio = deskOf(['view', 'item', 'ownSave', 'record', 'remove', 'count', 'mark', 'notable', 'told']);
+  const marketDesk = deskOf(['view', 'answer', 'undo', 'record', 'wantsListed', 'looked', 'changed']);
   const testAlert = vi.fn(async () => true);
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -207,6 +208,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     store,
     datasets,
     engines: { ...engines, trading, portfolio },
+    marketDesk,
     settings,
     testAlert,
     openExternal,
@@ -218,7 +220,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, trading, portfolio, testAlert, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, trading, portfolio, marketDesk, testAlert, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -292,8 +294,12 @@ describe('channel names', () => {
       portfolioRemove: 'gs:portfolio:remove',
       portfolioCount: 'gs:portfolio:count',
       portfolioMark: 'gs:portfolio:mark',
+      marketGet: 'gs:market:get',
+      marketAnswer: 'gs:market:answer',
+      marketUndo: 'gs:market:undo',
+      marketRecord: 'gs:market:record',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(68);
+    expect(Object.keys(CHANNELS)).toHaveLength(72);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -306,6 +312,7 @@ describe('channel names', () => {
       tradingOpen: 'gs:event:trading-open',
       portfolioChecked: 'gs:event:portfolio-checked',
       portfolioOpen: 'gs:event:portfolio-open',
+      marketChanged: 'gs:event:market-changed',
     });
     expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com', 'gumroad.com']);
   });
@@ -331,7 +338,7 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(11);
+    expect(Object.keys(EVENTS)).toHaveLength(12);
   });
 
   it('ipc: eventChannel knows progress-completed', () => {
@@ -346,6 +353,14 @@ describe('eventChannel', () => {
     expect(eventChannel('update-available')).toBe('gs:event:update-available');
     expect(eventChannel('update-available')).toBe(EVENTS.updateAvailable);
     for (const other of ['updateAvailable', 'update-avail', 'Update-Available', 'update:available']) {
+      expect(eventChannel(other), other).toBeNull();
+    }
+  });
+
+  it('ipc: eventChannel knows market-changed', () => {
+    expect(eventChannel('market-changed')).toBe('gs:event:market-changed');
+    expect(eventChannel('market-changed')).toBe(EVENTS.marketChanged);
+    for (const other of ['marketChanged', 'market-change', 'Market-Changed', 'market:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
   });
@@ -416,13 +431,13 @@ describe('registerIpc', () => {
   });
 
   it.each(Object.entries(CHANNELS))('%s refuses a sender that is not the app window', async (_name, channel) => {
-    const { callFrom, sync, store, datasets, engines, trading, portfolio, settings, openExternal, testAlert } = setup();
+    const { callFrom, sync, store, datasets, engines, trading, portfolio, marketDesk, settings, openExternal, testAlert } = setup();
     const stranger = { sender: { id: 2 } };
 
     await expect(callFrom(stranger, channel, 'https://runelite.net/')).rejects.toThrow('untrusted sender');
 
     // Refused before anything was read or done.
-    for (const service of [sync, store, datasets, engines, trading, portfolio, settings]) {
+    for (const service of [sync, store, datasets, engines, trading, portfolio, marketDesk, settings]) {
       for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
     }
     expect(openExternal).not.toHaveBeenCalled();
@@ -2221,5 +2236,96 @@ describe('the portfolio', () => {
       await expect(call(CHANNELS[name], none)).rejects.toThrow(TypeError);
     }
     expect(portfolio[method]).not.toHaveBeenCalled();
+  });
+});
+
+describe('where the active account plays', () => {
+  const OTHER = 'rsn:other';
+  const untouched = (marketDesk) => {
+    for (const method of Object.values(marketDesk)) expect(method).not.toHaveBeenCalled();
+  };
+
+  it('is read for the active account, whatever the page sends', async () => {
+    const { call, marketDesk } = setup();
+
+    marketDesk.view.mockReturnValue({ name: 'Test Main', market: 'hardcore' });
+    // The page asks for several things at once, and by the name of the account it tells whether this one is of the same.
+    expect(await call(CHANNELS.marketGet, { accountId: OTHER })).toEqual({ accountId: ID, name: 'Test Main', market: 'hardcore' });
+    expect(marketDesk.view.mock.calls).toEqual([[ID]]);
+  });
+
+  it('is null for an account the store does not have', async () => {
+    const { call, marketDesk } = setup();
+
+    marketDesk.view.mockReturnValue(null);
+    expect(await call(CHANNELS.marketGet)).toBeNull();
+  });
+
+  it('is null with no active account', async () => {
+    const { call, marketDesk } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.marketGet)).toBeNull();
+    untouched(marketDesk);
+  });
+
+  const CHANGES = [
+    ...['main', 'hardcore', 'unsure'].map((market) => ['marketAnswer', 'answer', { market, when: 'since' }]),
+    ...['always', 'now', 'moved'].map((when) => ['marketAnswer', 'answer', { market: 'main', when }]),
+    ['marketUndo', 'undo', { eventId: 'n1' }],
+    ...['main', 'hardcore', null].map((market) => ['marketRecord', 'record', { recordId: 'o1', market }]),
+  ];
+
+  it.each(CHANGES)('%s passes on what it knows of, for the account the page names when that is the active one: %s %j', async (name, method, asked) => {
+    const { call, marketDesk } = setup();
+
+    expect(await call(CHANNELS[name], { accountId: ID, ...asked, more: 'stray' })).toEqual({ accountId: ID });
+    expect(marketDesk[method].mock.calls).toEqual([[ID, asked]]);
+  });
+
+  // The page can still show the account before, and what is said there is not of the one that came after it.
+  it.each(CHANGES)('%s changes nothing for another account, or without an active one: %s %j', async (name, _method, asked) => {
+    const { call, marketDesk } = setup();
+    expect(await call(CHANNELS[name], { accountId: OTHER, ...asked })).toBeNull();
+    untouched(marketDesk);
+
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS[name], { accountId: ID, ...asked })).toBeNull();
+    untouched(nobody.marketDesk);
+  });
+
+  it.each([
+    ['marketAnswer', { market: 'other', when: 'since' }],
+    ['marketAnswer', { market: 'unknown', when: 'since' }],
+    ['marketAnswer', { market: null, when: 'since' }],
+    ['marketAnswer', { when: 'always' }],
+    ['marketAnswer', { market: 'main' }],
+    ['marketAnswer', { market: 'unsure' }],
+    ['marketAnswer', { market: 'main', when: 'yesterday' }],
+    ['marketAnswer', { market: ['main'], when: 'since' }],
+    ['marketUndo', {}],
+    ['marketUndo', { eventId: '' }],
+    ['marketUndo', { eventId: 5 }],
+    ['marketUndo', { eventId: 'x'.repeat(101) }],
+    ['marketRecord', { recordId: 'o1' }],
+    ['marketRecord', { recordId: 'o1', market: 'unsure' }],
+    ['marketRecord', { recordId: 'o1', market: '' }],
+    ['marketRecord', { market: 'main' }],
+    ['marketRecord', { recordId: '', market: 'main' }],
+    ['marketRecord', { recordId: 'x'.repeat(101), market: null }],
+  ])('%s refuses %j', async (name, asked) => {
+    const { call, marketDesk } = setup();
+
+    await expect(call(CHANNELS[name], { accountId: ID, ...asked })).rejects.toThrow(TypeError);
+    untouched(marketDesk);
+  });
+
+  it.each(['marketAnswer', 'marketUndo', 'marketRecord'])('%s refuses a call that names no account', async (name) => {
+    const { call, marketDesk } = setup();
+    const [, , asked] = CHANGES.find(([other]) => other === name);
+
+    for (const none of [undefined, null, [asked], asked, { ...asked, accountId: 5 }, { ...asked, accountId: '' }]) {
+      await expect(call(CHANNELS[name], none)).rejects.toThrow(TypeError);
+    }
+    untouched(marketDesk);
   });
 });

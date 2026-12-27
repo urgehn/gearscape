@@ -17,6 +17,8 @@ import { fileNameOf } from '../../../src/main/accountFiles.js';
 import { createEngines } from '../../../src/main/engines.js';
 import { CHANNELS, registerIpc } from '../../../src/main/ipc.js';
 import { GATED, createPriceGate } from '../../../src/main/market/gate.js';
+import { createMarketDesk } from '../../../src/main/market/desk.js';
+import { createRecordFinder } from '../../../src/main/market/recordOf.js';
 import { createMarketStore } from '../../../src/main/market/store.js';
 import { createPortfolioAlerts } from '../../../src/main/portfolio/alerts.js';
 import { createPortfolioFiles } from '../../../src/main/portfolio/files.js';
@@ -166,7 +168,10 @@ const SETTINGS = {
 
 const OF_ACCOUNT = { accountId: ACCOUNT };
 
-// The argument of each channel that takes one.
+// What the player says of the market has to be another one than it is, and is taken back at once, so that the world is as it was.
+const OTHER_MARKET = { main: 'hardcore', hardcore: 'main' };
+
+// The argument of each channel that takes one. A function is given the market store of the world, and says it when it is asked.
 export const ASKED = {
   // What is only read. The setup for Zulrah is free without premium, so that a locked player is answered too.
   setupGet: { activityId: 'boss:zulrah', variantId: null, onTask: false, monster: null },
@@ -205,6 +210,12 @@ export const ASKED = {
   portfolioCount: { ...OF_ACCOUNT, id: 'seen-1', counted: 'no' },
   portfolioMark: { ...OF_ACCOUNT, itemId: FURY, keep: true },
   portfolioRemove: { ...OF_ACCOUNT, id: 'record-sold' },
+  marketAnswer: ({ marketOf }) => {
+    const other = OTHER_MARKET[marketOf(ACCOUNT)];
+    return { ...OF_ACCOUNT, market: other ?? 'unsure', when: other === undefined ? 'since' : 'now' };
+  },
+  marketRecord: { ...OF_ACCOUNT, recordId: 'record-bought', market: 'main' },
+  marketUndo: ({ held }) => ({ ...OF_ACCOUNT, eventId: held(ACCOUNT).events.at(-1)?.id ?? 'none' }),
   settingsSet: { bossSort: 'tier' },
   licenseActivate: 'NOT-A-KEY',
   licenseOverride: 'not the words',
@@ -223,6 +234,7 @@ export const CHANGES = [
   'tradingWatch', 'tradingUnwatch', 'tradingStart', 'tradingRecord', 'tradingTakeBack', 'tradingFinish', 'tradingReopen',
   'tradingRemove', 'tradingTestAlert',
   'portfolioOwnSave', 'portfolioRecord', 'portfolioCount', 'portfolioMark', 'portfolioRemove',
+  'marketAnswer', 'marketRecord', 'marketUndo',
   'settingsSet', 'licenseActivate', 'licenseOverride', 'syncRefresh',
   'accountsAdd', 'accountsHide', 'accountsShow', 'accountsSelect', 'accountsRemove',
 ];
@@ -255,9 +267,9 @@ export const ASKED_TOO = [
 // --- the parts ------------------------------------------------------------------------------------
 
 // The engines over the parts of a world, with the one way to a price before them.
-function enginesOf({ datasets, timeseries, pastPrices, marketStore, ...parts }) {
+function enginesOf({ datasets, timeseries, pastPrices, marketStore, marketDesk, ...parts }) {
   const { marketOf, stampOf, held } = marketStore;
-  const gate = createPriceGate({ datasets, timeseries, pastPrices, marketOf, stampOf, viewOf: (id) => ({ market: marketOf(id) }) });
+  const gate = createPriceGate({ datasets, timeseries, pastPrices, marketOf, stampOf, viewOf: marketDesk.view });
   return createEngines({ gate, marketFile: held, ...parts });
 }
 
@@ -389,14 +401,21 @@ async function openIn(dir, { market, prices, unlocked }) {
     setOwnerOverride: async () => ({ ok: false, owner: false, unlocked }),
   };
 
+  const emit = (event, payload) => sent.push(structuredClone({ event, payload }));
+  // Nobody plays in these worlds, no save is held, and the clock is right.
+  const marketDesk = createMarketDesk({
+    store, markets: marketStore, listedOf: () => null, look: async () => {}, emit, clock: { isWrong: () => false }, now,
+    judge: { isOther: () => false, claim: async () => false, playing: () => ({ isPlaying: false, showsPlace: false, withoutProofMs: 0, settingsLooked: true }) },
+    recordOf: createRecordFinder({ store, files: portfolioFiles, trades }),
+  });
   const gearWatch = createGearWatch({
     files: portfolioFiles, isGear: () => engines.isGear(),
     isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
   });
   const engines = enginesOf({
-    datasets, timeseries: createTimeseriesCache({ http, now }), pastPrices: createPastPrices({ http, now }), marketStore,
+    datasets, timeseries: createTimeseriesCache({ http, now }), pastPrices: createPastPrices({ http, now }), marketStore, marketDesk,
     store, settings, tables, isUnlocked: licensing.isUnlocked, trades, portfolioFiles, gearWatch, now,
-    emit: (event, payload) => sent.push(structuredClone({ event, payload })), yieldImpl: () => Promise.resolve(),
+    emit, yieldImpl: () => Promise.resolve(),
   });
 
   const timers = [];
@@ -413,11 +432,12 @@ async function openIn(dir, { market, prices, unlocked }) {
   const handlers = new Map();
   registerIpc({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, isTrustedSender: () => true,
-    sync, store, datasets, engines, settings, licensing, openExternal: async () => {}, copyText: () => {}, testAlert: tradeAlerts.test,
+    sync, store, datasets, engines, marketDesk, settings, licensing, openExternal: async () => {}, copyText: () => {}, testAlert: tradeAlerts.test,
   });
 
   const call = async (name, asked) => structuredClone(await handlers.get(CHANNELS[name])({}, structuredClone(asked)));
-  async function ask(name, asked = ASKED[name], set = {}) {
+  async function ask(name, given = ASKED[name], set = {}) {
+    const asked = typeof given === 'function' ? given(marketStore) : given;
     const changed = Object.keys(set);
     if (changed.length === 0) return call(name, asked);
     const before = await call('settingsGet');

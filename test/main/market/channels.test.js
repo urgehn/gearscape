@@ -35,7 +35,7 @@ const PLAIN = [
   'playstyleSetPreferences', 'playstyleDecide', 'playstyleUndecide', 'playstyleSetDoing', 'playstyleSetFavourites', 'playstyleClear',
   'tradingWatch', 'tradingUnwatch', 'tradingSearch', 'tradingStart', 'tradingRecord', 'tradingTakeBack', 'tradingFinish', 'tradingReopen',
   'tradingRemove', 'tradingTestAlert', 'portfolioOwnSave', 'portfolioRecord', 'portfolioRemove', 'portfolioCount', 'portfolioMark',
-  'settingsGet', 'settingsSet', 'licenseGet', 'licenseActivate', 'licenseOverride',
+  'marketGet', 'marketAnswer', 'marketRecord', 'marketUndo', 'settingsGet', 'settingsSet', 'licenseGet', 'licenseActivate', 'licenseOverride',
 ];
 
 // Without premium these answer that they are locked, or leave their prices away, in any market.
@@ -205,8 +205,10 @@ for (const unlocked of [true, false]) {
       if (unlocked) {
         it('every channel does what it is asked', () => {
           const refusing = Object.entries(worlds.first.answers).filter(([, answer]) => isRefusal(answer)).map(([title]) => title);
-          // Farming a boss is a goal by what the boss earns. An account that is given no rates has no such goal to ask for.
-          expect(refusing.sort()).toEqual([...IDLE, ...(isMain ? [] : ['progressGoal'])].sort());
+          // Farming a boss is a goal by what the boss earns. An account that is given no rates has no such goal to ask for. One of
+          // unknown market has no period that a record could be of, and "not sure" is no answer that could be taken back.
+          const more = { main: [], hardcore: ['progressGoal'], unknown: ['progressGoal', 'marketRecord', 'marketUndo'] }[market];
+          expect(refusing.sort()).toEqual([...IDLE, ...more].sort());
         });
       }
 

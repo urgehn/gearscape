@@ -77,6 +77,10 @@ export const CHANNELS = Object.freeze({
   portfolioRemove: 'gs:portfolio:remove',
   portfolioCount: 'gs:portfolio:count',
   portfolioMark: 'gs:portfolio:mark',
+  marketGet: 'gs:market:get',
+  marketAnswer: 'gs:market:answer',
+  marketUndo: 'gs:market:undo',
+  marketRecord: 'gs:market:record',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   licenseGet: 'gs:license:get',
@@ -111,6 +115,8 @@ export const EVENTS = Object.freeze({
   portfolioChecked: 'gs:event:portfolio-checked',
   // The player clicked an alert of the gear: the page opens Bank.
   portfolioOpen: 'gs:event:portfolio-open',
+  // Where an account plays, or only the question about it, is another one now (market/desk.js): { accountId, isNewMarket }.
+  marketChanged: 'gs:event:market-changed',
 });
 
 const EVENT_PREFIX = 'gs:event:';
@@ -243,7 +249,7 @@ const isItemId = (value) => Number.isSafeInteger(value) && value > 0;
 // The recorded trades. Whether an amount can be is for the ledger to say, which answers with a reason the
 // page can show; here it only has to be a number.
 const isNumber = (value) => typeof value === 'number';
-// The id of a trade, of one of its buys or sales, or of a record of the portfolio.
+// The id of a trade, of one of its buys or sales, of a record of the portfolio, or of an answer of the player.
 const MAX_RECORD_ID = 100;
 const isRecordId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_RECORD_ID;
 const isPlan = (value) => value === null || (isPlainObject(value) && isNumber(value.buy) && isNumber(value.sell) && isNumber(value.quantity));
@@ -254,6 +260,11 @@ const MAX_FAMILY_KEY = 200;
 const isFamilyKey = (value) => isString(value) && value.length >= 1 && value.length <= MAX_FAMILY_KEY;
 const COUNTED = ['auto', 'yes', 'no'];
 const COST_MARKS = ['drop', 'forgotten', null];
+// What the player can say of where a character plays and from when on it is so (shared/market/settle.js), and of which market a
+// record is, null to take that back.
+const MARKET_ANSWERS = ['main', 'hardcore', 'unsure'];
+const MARKET_TIMES = ['always', 'since', 'now', 'moved'];
+const RECORD_MARKETS = ['main', 'hardcore', null];
 // What a watchlist entry may hold beside its item. The store does not cap a note, so it is cut here.
 // null clears a field; anything else that is not of its kind is left out, and the field stays as it is.
 const MAX_WATCH_NOTE = 200;
@@ -315,10 +326,10 @@ function forPage(all) {
   return rest;
 }
 
-export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText, licensing = null, testAlert = async () => false, installUpdate = () => {}, checkUpdate = () => {} }) {
+export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, marketDesk, settings, openExternal, copyText, licensing = null, testAlert = async () => false, installUpdate = () => {}, checkUpdate = () => {} }) {
   const activeId = () => sync.state().activeId;
-  // A change of the recorded trades or of the portfolio: what was asked, once it names an account; and the
-  // change itself, done for the account in use alone.
+  // A change of the recorded trades, of the portfolio or of where a character plays: what was asked, once it names
+  // an account; and the change itself, done for the account in use alone.
   const changeAsked = (channel, asked) => {
     check(isPlainObject(asked), channel, 'an object');
     check(isAccountId(asked.accountId), channel, 'an account id');
@@ -772,6 +783,37 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(cost === undefined || COST_MARKS.includes(cost), channel, 'cost as drop, forgotten or null');
       const mark = { itemId, ...(keep === undefined ? {} : { keep }), ...(cost === undefined ? {} : { cost }) };
       return forActive(asked, (id) => engines.portfolio.mark(id, mark));
+    },
+
+    // Where the active account plays, as the page asks and shows it, with the account it is told of.
+    [CHANNELS.marketGet]() {
+      const id = activeId();
+      const view = id === null ? null : marketDesk.view(id);
+      return view === null ? null : { accountId: id, ...view };
+    },
+
+    // What the player says of it, or takes back, in the way of the changes above. → null, or as the desk answers
+    // (market/desk.js).
+    [CHANNELS.marketAnswer](asked) {
+      const channel = CHANNELS.marketAnswer;
+      const { market, when } = changeAsked(channel, asked);
+      check(MARKET_ANSWERS.includes(market), channel, 'a market of main, hardcore or unsure');
+      check(MARKET_TIMES.includes(when), channel, 'a time of always, since, now or moved');
+      return forActive(asked, (id) => marketDesk.answer(id, { market, when }));
+    },
+
+    [CHANNELS.marketUndo](asked) {
+      const { eventId } = changeAsked(CHANNELS.marketUndo, asked);
+      check(isRecordId(eventId), CHANNELS.marketUndo, 'the id of an answer');
+      return forActive(asked, (id) => marketDesk.undo(id, { eventId }));
+    },
+
+    [CHANNELS.marketRecord](asked) {
+      const channel = CHANNELS.marketRecord;
+      const { recordId, market } = changeAsked(channel, asked);
+      check(isRecordId(recordId), channel, 'the id of a record');
+      check(RECORD_MARKETS.includes(market), channel, 'a market of main or hardcore, or null');
+      return forActive(asked, (id) => marketDesk.record(id, { recordId, market }));
     },
 
     // The player's stated preferences, merged key by key. → the stored preferences, or null when

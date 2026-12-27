@@ -177,6 +177,19 @@ contextBridge.exposeInMainWorld('gearscape', {
     count: callWith(CHANNELS.portfolioCount),
     mark: callWith(CHANNELS.portfolioMark),
   },
+  // Where the active account plays: the main game or Hardcore Worlds, or that nobody knows.
+  market: {
+    // → { accountId, … the MarketView of shared/market/view.js } | null. 'market-changed' says when it is another one.
+    get: call(CHANNELS.marketGet),
+    // Each names the account it is about: { accountId, … }. → { ok: true } | { ok: false, error: code } | null when another
+    // account is in use. After 'not-saved' it counts until GearScape closes, after any other code nothing was changed.
+    // answer: { market: 'main' | 'hardcore' | 'unsure', when: 'always' | 'since' | 'now' | 'moved' }; undo: { eventId }, the
+    // `canUndo` of the view; record, of which market one record is: { recordId, market: 'main' | 'hardcore' | null }, null
+    // taking back what was said.
+    answer: callWith(CHANNELS.marketAnswer),
+    undo: callWith(CHANNELS.marketUndo),
+    record: callWith(CHANNELS.marketRecord),
+  },
   settings: {
     get: call(CHANNELS.settingsGet),
     set: callWith(CHANNELS.settingsSet),
@@ -200,7 +213,7 @@ contextBridge.exposeInMainWorld('gearscape', {
 
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |
   // 'progress-completed' | 'update-available' | 'update-status' | 'trading-checked' | 'trading-open' |
-  // 'portfolio-checked' | 'portfolio-open'. Returns a function that ends the subscription.
+  // 'portfolio-checked' | 'portfolio-open' | 'market-changed'. Returns a function that ends the subscription.
   on(event, callback) {
     const channel = eventChannel(event);
     // A misspelt event name would otherwise be a subscription that never fires.

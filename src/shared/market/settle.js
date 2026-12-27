@@ -52,8 +52,8 @@ function beginningOf({ periods, lostAt }, at) {
 // The span in which the present period ended, where something else is known at that time. It begins with the last proof of
 // the period, else with the answer that chose it, else with its beginning. No period ends before it begins, whatever the
 // clock said.
-function endOf({ asked }, present, at) {
-  const answeredAt = asked?.answer === present.market ? asked.at : null;
+function endOf(file, present, at) {
+  const answeredAt = file.asked?.answer === present.market && !isClockOff(file, file.asked.at) ? file.asked.at : null;
   const { after, by } = between(present.last ?? answeredAt ?? present.from.by, at);
   return { after, by: Math.max(by, present.from.by) };
 }
@@ -172,9 +172,10 @@ export function settle(file, { at, sign, isNewCharacter, wasThere }, { newId }) 
   }
 
   // The player knew of everything until the answer, so nothing from before it speaks for the answer or against it. All that
-  // it can say is that the character had come there by then.
+  // it can say is that the character had come there by then. When an answer was given is not known where the clock was wrong:
+  // of one that was ahead, nothing would be newer until that time has come.
   const isAnswer = isSaid && file.asked?.answer === present.market;
-  const isOld = isAnswer && at <= file.asked.at;
+  const isOld = isAnswer && at <= file.asked.at && !isClockOff(file, file.asked.at);
 
   if (!isOther) {
     const periods = begunBy(file, at);
