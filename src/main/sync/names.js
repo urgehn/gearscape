@@ -43,7 +43,8 @@
 //
 // An account by name and one by number are one only where that is proved (mayJoin). That the settings give the name to the
 // number is no proof: somebody else can have had it before. It takes experience that fits: at least two skills that both name,
-// none higher in the one and lower in the other, together less than twice as much, and the one with less was seen first. Or the
+// none higher in the one and lower in the other, together less than twice as much, and the one with less was seen first. Of the
+// number that has to be what RuneLite showed: the hiscores know names alone, and would only say the same name twice. Or the
 // word of the player, where the experience says nothing. What is not proved stays two accounts, with nothing lost, and is asked
 // again. Two characters that are alike in all of this cannot be told apart by it.
 //
@@ -487,9 +488,12 @@ export function createNames({ store, markets, now = Date.now } = {}) {
   }
 
   // Whether another account wrote the file of this name before this one did, or may have. What the plugin still holds under
-  // the name can be of that one then.
+  // the name can be of that one then. One that is known by the name alone wrote it only where a file was seen: the player may
+  // have typed the name.
   function isAfterAnother(id, others, name) {
-    const [own, before] = [lastWrote(id, name), others.filter((other) => hadName(other, name)).map((other) => lastWrote(other, name))];
+    const own = lastWrote(id, name);
+    const before = others.filter((other) => hadName(other, name) && (isNumbered(other) || lastWrote(other, name) !== null))
+      .map((other) => lastWrote(other, name));
     return before.some((last) => own === null || (last !== null && last >= own));
   }
 
@@ -642,7 +646,9 @@ export function createNames({ store, markets, now = Date.now } = {}) {
     const isGone = store.get(namedId) === null && named.save === null;
     if (isGone && entryOf(own, name)?.joined === true) return 'one';
     if (!isGivenTo(id, name)) return 'unproved';
-    const proof = areOne(glimpseIn(own, store.get(id)), glimpseIn(named, store.get(namedId)));
+    // The hiscores are asked by name. What they say of the number is no more than what they list under the name, whoever has it.
+    const seenAs = glimpseIn(own, store.get(id));
+    const proof = areOne(seenAs?.isHeard === true ? null : seenAs, glimpseIn(named, store.get(namedId)));
     if (proof !== null) return proof ? 'one' : 'two';
     return (entryOf(own, name)?.word ?? null) === null ? 'unproved' : 'one';
   }

@@ -1528,6 +1528,44 @@ describe('whether an account by name and one by number are one', () => {
     });
   });
 
+  // The hiscores are asked by name, so what they say of the number is what they say of whoever has the name on their list. Held
+  // against an account of that name it always fits, also where the number is another character than they list.
+  describe('with a number that the hiscores alone know', () => {
+    const heard = (id, rsn, skills, at) => {
+      const value = Object.fromEntries(Object.entries({ overall: 0, ...skills }).map(([name, xp]) => [name, { level: 50, xp, rank: 1 }]));
+      return store.apply({ accountId: id, rsn, sections: { skills: { value, at, source: 'hiscores' } } });
+    };
+    beforeEach(async () => {
+      await markets.change({ id: '111' }, () => emptyMarket());
+      await store.dropSource('111', 'exporter');
+      await settings(T0 - HOUR, ['111', 'Test Main']);
+      await heard('111', 'Test Main', SIXTY, T0);
+    });
+
+    it('is not yes, whoever saw the one by name', async () => {
+      expect([mayJoin(), names.areApart('111', NAMED)]).toEqual([false, false]);
+      await markets.change({ id: NAMED }, () => emptyMarket());
+      await store.dropSource(NAMED, 'exporter');
+      await heard(NAMED, 'Test Main', SIXTY, T0 - MIN);
+      expect([mayJoin(), names.areApart('111', NAMED)]).toEqual([false, false]);
+    });
+
+    it('is yes once a snapshot of the number fits, and by the word of the player', async () => {
+      await vouch('111', 'test main', T0);
+      expect(mayJoin()).toBe(true);
+      await markets.change({ id: '111' }, () => emptyMarket());
+      expect(mayJoin()).toBe(false);
+      await known('111', SIXTY, T0);
+      expect(mayJoin()).toBe(true);
+    });
+
+    // That they list another character than the one by name was is no proof either: they may list whoever had the name last.
+    it('is not two by what they say', async () => {
+      await heard('111', 'Test Main', ALT, T0 + MIN);
+      expect([mayJoin(), names.areApart('111', NAMED)]).toEqual([false, false]);
+    });
+  });
+
   it('is yes by the word of the player where the experience cannot tell, and no where it speaks against it', async () => {
     await settings(T0 - HOUR, ['111', 'Test Main']);
     await markets.change({ id: '111' }, () => emptyMarket());
@@ -1897,6 +1935,15 @@ describe('what else is said of a name', () => {
     await markets.change({ id: '111' }, () => emptyMarket());
     await markets.change({ id: '222' }, () => ({ ...emptyMarket(), names: { 'test main': { last: null, word: null, apart: false } } }));
     expect(isAfterAnother(T0 + HOUR)).toBe(true);
+  });
+
+  // The player typed the name before RuneLite was there. No file was ever read for that account.
+  it('that nobody wrote its file before where only an account by name alone is there, of which no file was seen', async () => {
+    await store.apply({ accountId: 'rsn:test main', rsn: 'Test Main', sections: { activities: { value: { Zulrah: 5 }, at: T0 - HOUR, source: 'hiscores' } } });
+    await saved(T0 - MIN, ['111', 'Test Main']);
+    expect(names.nameOf(shot('Test Main', T0)).isAfterAnother).toBe(false);
+    await stored('rsn:test main', 'Test Main');
+    expect(names.nameOf(shot('Test Main', T0)).isAfterAnother).toBe(true);
   });
 
   it('who has a word of the player about it, whether or not that counts', async () => {
