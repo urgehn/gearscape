@@ -8,7 +8,7 @@ import { appendFileSync, mkdirSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { normaliseRsn } from '../../shared/account.js';
-import { again, answer, lastLook, monthOf, note } from '../../shared/exchange/notes.js';
+import { again, answer, lastLook, monthOf, note, readNotes } from '../../shared/exchange/notes.js';
 import { fileNameOf } from '../accountFiles.js';
 import { inLog } from '../inLog.js';
 
@@ -16,6 +16,15 @@ export const NOTES_FOLDER = 'ge-notes';
 
 const RSN_PREFIX = 'rsn:';
 const REST_OF_NAME = /^\d{4}-\d{2}(?:\.(\d+))?\.jsonl$/;
+// A file of notes: what fileNameOf() makes of an account, the month, and a number where it was moved there.
+const NOTES_FILE = /^([A-Za-z0-9_-]+)\.(\d{4}-\d{2})(?:\.\d+)?\.jsonl$/;
+
+const isTime = (at) => Number.isFinite(at) && !Number.isNaN(new Date(at).getTime());
+// The month before that of a time, written as monthOf() writes one.
+function monthBefore(at) {
+  const day = new Date(at);
+  return monthOf(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() - 1));
+}
 
 // What a drive says that has no flush, as some shares have none. The lines are written all the same.
 const NO_FLUSH = ['EINVAL', 'ENOTSUP', 'ENOSYS', 'EPERM', 'EISDIR'];
@@ -252,5 +261,39 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     }
   }
 
-  return { seen, answered, close };
+  // What the notes hold around the time between two moments, for whoever holds it against the game
+  // (shared/exchange/checkFile.js). from, to: the two moments. → { accounts: [{ id, sights }], unread }: of each account that
+  // has any the sights of readNotes(), the oldest first, and how many lines of the files could not be read.
+  //
+  // What waits to be written is written first. A line that cannot be written now is not in it. The files of the months of
+  // the two moments are read, and the month before the first as well: what stood in the slots at the first moment is what the
+  // last look before it saw. So there are sights from outside the two moments, and the caller picks. The files that begin
+  // with the same account are one account, also those it had under its name before it got its number: such a file is named
+  // after the number, and its lines still carry the name. Nothing is changed or made, and without the folder there is
+  // nothing. A file that cannot be read rejects, with an error that names the file: of that only the code may be logged.
+  async function read({ from, to } = {}) {
+    if (!isTime(from) || !isTime(to) || from > to) throw new TypeError('read: expected two times, the first not after the second');
+    await writeAll();
+    const names = await fs.readdir(folder).catch((error) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    const [first, last] = [monthBefore(from), monthOf(to)];
+    const found = names.sort().map((name) => NOTES_FILE.exec(name)).filter((match) => match !== null && match[2] >= first && match[2] <= last);
+    const sightsOf = new Map(); // what the name of a file begins with → the sights of all such files
+    let unread = 0;
+    for (const [name, start] of found) {
+      const { sights, broken } = readNotes(await fs.readFile(path.join(folder, name), 'utf8'));
+      unread += broken;
+      sightsOf.set(start, [...(sightsOf.get(start) ?? []), ...sights]);
+    }
+    const accounts = [...sightsOf].filter(([, sights]) => sights.length > 0).map(([start, sights]) => ({
+      // The account the files are named after. Where no line says it, they are named after a number, which is the account.
+      id: sights.findLast(({ id }) => fileNameOf(id) === start)?.id ?? start,
+      sights: sights.toSorted((a, b) => a.at - b.at),
+    }));
+    return { accounts, unread };
+  }
+
+  return { seen, answered, read, close };
 }
