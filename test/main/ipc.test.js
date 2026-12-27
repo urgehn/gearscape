@@ -633,6 +633,14 @@ describe('a call that fails', () => {
     expect(failed.stack).toBe('Error: EBUSY');
   });
 
+  it('names no folder when a write to an open file fails, as on a full disk', async () => {
+    const { call, store } = setup();
+    // Such an error has no path, but its stack names the folder that the app runs from.
+    store.setManual.mockRejectedValueOnce(Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC', syscall: 'write' }));
+    const failed = await call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } }).catch((error) => error);
+    expect(failed.stack).toBe('Error: ENOSPC');
+  });
+
   it('says a mistake in the code as it is', async () => {
     const { call, store } = setup();
     store.setManual.mockRejectedValueOnce(new RangeError('a mistake'));

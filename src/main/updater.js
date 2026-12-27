@@ -96,6 +96,8 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
   function checkFailed(error) {
     endCheck();
     logger.error('The update check failed:', inLog(error));
+    // "Could not reach github.com" alone would not tell a certificate or a proxy from a mistake of our own.
+    if (error?.cause) logger.error('What was behind it:', inLog(error.cause));
     say('error', { reason: 'check', url: releasesUrl, ...(error?.unfit === true ? { unfit: true } : {}) });
     checkAgain();
   }
