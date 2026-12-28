@@ -42,8 +42,45 @@
 .getrade-alerts > p { margin: 0; max-width: 100ch; }
 .getrade-alerts > .getrade-filters { margin: 0; }
 
-/* Six figures in two even rows. */
-.getrade-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Eight figures in two even rows. */
+.getrade-figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* An alert: on top of any page, in the list of them and on the page of its item. */
+.trade-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+.trade-alert-body { flex: 1 1 360px; min-width: 0; }
+.trade-alert-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.trade-alert-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.trade-alert-label { color: var(--text-muted); font-size: 12px; }
+.trade-alert-why {
+  margin: 4px 0 0;
+  max-width: 100ch;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.trade-alert-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.getrade-alerts > .trade-alert + .trade-alert { padding-top: 12px; border-top: 1px solid var(--line); }
 
 .getrade-best-item {
   display: flex;

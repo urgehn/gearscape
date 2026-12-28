@@ -4,6 +4,9 @@
 //
 // beta15.json was recorded by running beta15.test.js inside a checkout of that version with GEARSCAPE_RECORD_BETA15=1 (this file,
 // the test and nothing else copied into it). It holds no answers, only names, so no text or figure of the wiki stands in it.
+//
+// GE Trading has other defaults since, and checks more items at once. So it is asked with the settings of that version, and with
+// no more items than that version checked.
 import { createHash } from 'node:crypto';
 import { DEFAULT_SETTINGS } from '../../../src/main/settings.js';
 import { addDays } from '../../../src/shared/portfolio/days.js';
@@ -15,7 +18,8 @@ import { avg, inputs, series } from '../../shared/trading/data.js';
 
 // The fields that came with the second market and the one judge of whose save RuneLite shows, and with what each sale earned and what
 // was sold out of an older copy of storage. A page of the main game may have them, and nothing else that is new.
-export const NEW_FIELDS = Object.freeze(['noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut', 'without', 'repeats', 'marketView', 'wordId', 'earned', 'earnedOn', 'lessCopy', 'dealings', 'unknownSold']);
+// Then what came with the least profit of a trade, the alerts of falls, and the protection from the followers of the gods.
+export const NEW_FIELDS = Object.freeze(['minTradeProfit', 'profitPerHour', 'riskLevel', 'drops', 'recentAlerts', 'protection', 'noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut', 'without', 'repeats', 'marketView', 'wordId', 'earned', 'earnedOn', 'lessCopy', 'dealings', 'unknownSold']);
 
 export const NOW = portfolio.NOW;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -101,9 +105,11 @@ async function ofBosses(build, say, account, more = {}) {
   for (const { goals } of groups) for (const goal of goals) await say(`goal ${goal.id}`, () => engines.goal(id, goal.id));
 }
 
+const OF_THEN = { tradingPrefs: { budget: 100_000_000, minTradeProfit: 0 }, tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 } };
+
 // GE Trading and My Trades, over invented items that trade the same all day long.
 async function ofTrading(build, say) {
-  const items = Array.from({ length: 20 }, (_, i) => {
+  const items = Array.from({ length: 12 }, (_, i) => {
     const units = 500 - i;
     return { id: i + 1, name: `Item ${i + 1}`, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, units, units), avg1h: avg(1200, 1000, units * 12, units * 12) };
   });
@@ -117,7 +123,7 @@ async function ofTrading(build, say) {
   };
   const engines = build({
     datasets: datasetsOf({ mapping: given.mapping, prices: given.latest, 'prices-5m': given.avg5m, 'prices-1h': given.avg1h }),
-    store: storeOf(account), settings: settingsOf({ tradingPrefs: { budget: 100_000_000 } }), timeseries, trades: { get: async () => ledger },
+    store: storeOf(account), settings: settingsOf(OF_THEN), timeseries, trades: { get: async () => ledger },
   });
   const { trading } = engines;
   await say('view', () => engines.geTrading(account.id));

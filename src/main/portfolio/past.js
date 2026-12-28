@@ -1,4 +1,5 @@
-// What every item was worth 30 days ago, for the change over 30 days of the Bank view and its alerts.
+// What every item was worth 30 days ago, for the change over 30 days of the Bank view and its alerts, or one day ago, by which
+// the trade alerts know a fall (main/index.js makes one of each).
 // The wiki's prices API gives the averages of any past hour, all items in one answer. Three hours of
 // that day are asked for, because many items do not trade in every hour. What comes is held in memory
 // only, and kept out of Chromium's cache on disk (noStore): GearScape stores no history of prices.
@@ -21,16 +22,19 @@ const HELD_MS = DAY_MS;
 const RETRY_MS = 10 * MINUTE_MS;
 const MAX_RETRY_MS = 2 * HOUR_MS;
 
+// What is of one day ago is out of date sooner.
+export const DAY_AGO = Object.freeze({ days: 1, hours: Object.freeze([-2, 0, 2]), keptMs: 2 * HOUR_MS, heldMs: 4 * HOUR_MS });
+
 // http: the client of the datasets, whose limit on requests under way it then shares.
 // → ask(): fetches the prices, unless some are held that were asked for less than 12 hours ago or the
-//     last try failed a moment ago. → true once a try is over, however it ended, and false where none
+//     last try failed a moment ago (keptMs; those of a day ago less long). → true once a try is over, however it ended, and false where none
 //     was made: only a try is something to tell a page about. All who ask during a try get the same
 //     promise. It never rejects.
 //   held() → { at, prices: { [id]: { high, low } } } | null. at: when they were asked for, not the
 //     time they are of.
 //   state(): 'ready' (some are held, also while newer ones are fetched or did not come), 'failed' (none
 //     are, and the last try brought none), 'waiting' (none are, and a try runs or none was made).
-export function createPastPrices({ http, now = Date.now, days = 30 }) {
+export function createPastPrices({ http, now = Date.now, days = 30, hours: around = HOURS, keptMs = KEPT_MS, heldMs = HELD_MS }) {
   let copy = null; // what held() answers, however old
   let trying = null; // the promise of the try that runs
   let failedAt = null;
@@ -55,7 +59,7 @@ export function createPastPrices({ http, now = Date.now, days = 30 }) {
     const at = now();
     const middle = Math.floor(at / HOUR_MS) * HOUR_MS - days * DAY_MS;
     const hours = [];
-    for (const hour of HOURS) {
+    for (const hour of around) {
       try {
         hours.push(await hourOf(middle + hour * HOUR_MS));
       } catch {
@@ -75,14 +79,14 @@ export function createPastPrices({ http, now = Date.now, days = 30 }) {
 
   function ask() {
     if (trying !== null) return trying;
-    if (isWithin(KEPT_MS, copy?.at ?? null) || isWithin(pauseMs, failedAt)) return Promise.resolve(false);
+    if (isWithin(keptMs, copy?.at ?? null) || isWithin(pauseMs, failedAt)) return Promise.resolve(false);
     trying = load().finally(() => {
       trying = null;
     });
     return trying;
   }
 
-  const held = () => (isWithin(HELD_MS, copy?.at ?? null) ? copy : null);
+  const held = () => (isWithin(heldMs, copy?.at ?? null) ? copy : null);
 
   function state() {
     if (held() !== null) return 'ready';

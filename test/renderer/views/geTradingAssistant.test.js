@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
 import geTrading from '../../../src/renderer/views/geTrading.js';
-import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
+import { ALERT_DEFAULTS, alertOf } from '../../../src/shared/trading/alerts.js';
 import { addFill } from '../../../src/shared/trading/ledger.js';
 import { ID, holding, specs, world } from '../../main/trading/world.js';
 import { MINUTE, NOW } from '../../shared/trading/data.js';
@@ -66,7 +66,7 @@ describe('the best trade', () => {
     expect(said).toContain('Item 1');
     expect(said).toContain(`Buy up to ${best.quantity.toLocaleString('en-US')} at ${best.buy.toLocaleString('en-US')} gp or less each`);
     expect(said).toContain(`Sell them at ${best.sell.toLocaleString('en-US')} gp each`);
-    for (const label of ['Expected profit', 'If everything fills', 'Money you need', 'Profit on each', 'Time', 'Traded per hour']) expect(said).toContain(label);
+    for (const label of ['Expected profit', 'Expected per hour', 'If everything fills', 'The most it can bring, not what to expect', 'Money you need', 'Risk', 'Profit on each', 'Time', 'Traded per hour']) expect(said).toContain(label);
     expect(said).toContain(best.timeText);
     expect(said).toMatch(/Buy limit 10,000 every 4 hours/);
     expect(said).toMatch(/Profit confidence (High|Medium)/);
@@ -88,7 +88,7 @@ describe('the best trade', () => {
   it('says there is none and why, and crowns nothing', async () => {
     const { ctx, text, markup } = await page({ items: specs(3).map((item) => ({ ...item, high: 1001, low: 1000, avg5m: { ...item.avg5m, avgHighPrice: 1040 }, avg1h: { ...item.avg1h, avgHighPrice: 1040 } })) });
     expect(ctx.data.best.state).toBe('none');
-    expect(text()).toContain('No good trades right now');
+    expect(text()).toContain('No sufficiently profitable trades right now');
     expect(text()).toContain(ctx.data.best.reason);
     expect(buttons(markup(), 'trading-start')).toEqual([]);
     expect(markup()).not.toMatch(/Best trade right now|is-top/);
@@ -105,7 +105,7 @@ describe('the best trade', () => {
     const made = await page();
     expect(draw({ ...made.ctx.data, best: { state: 'unavailable', best: null, alternatives: [], reason: 'No history.' } })).toContain('No history.');
     const paused = draw({ ...made.ctx.data, averages: { fetchedAt: null }, rows: [], best: { state: 'paused', best: null, alternatives: [], reason: null } });
-    expect(paused).not.toMatch(/No good trades|Best trade right now|Checking the best/);
+    expect(paused).not.toMatch(/No sufficiently profitable trades|Best trade right now|Checking the best/);
     expect(paused).toContain('Flips are paused');
   });
 
@@ -689,39 +689,46 @@ describe('my trades', () => {
 });
 
 describe('the alerts', () => {
-  it('are off at first, and say when they work', async () => {
+  it('are on at first, falls too, and say when they work', async () => {
     const { text, markup } = await page({}, { tradingTab: 'alerts' });
-    expect(text()).toContain('Alerts are off');
+    expect(text()).toContain('Alerts are on');
+    expect(text()).toContain('A fall is not a reason to buy.');
     expect(text()).toContain('Nothing is checked while GearScape is closed');
     expect(inputOf(markup(), 'alert-minutes')).not.toBe('');
   });
 
-  it('are turned on with a click, and the limits are stored on Apply', async () => {
+  it('are turned off and on with a click, the falls apart, and the limits are stored on Apply', async () => {
     const { act, type, api, text } = await page({}, { tradingTab: 'alerts' });
     await act('alert-toggle');
-    expect(api.settings.set.mock.calls).toEqual([[{ tradingAlerts: { ...ALERT_DEFAULTS, enabled: true } }]]);
+    expect(api.settings.set.mock.calls).toEqual([[{ tradingAlerts: { ...ALERT_DEFAULTS, enabled: false } }]]);
+    expect(text()).toContain('Alerts are off');
+    await act('alert-toggle');
     expect(text()).toContain('Alerts are on');
+    await act('alert-drops');
+    expect(api.settings.set.mock.calls.at(-1)).toEqual([{ tradingAlerts: { ...ALERT_DEFAULTS, drops: false } }]);
+    expect(text()).toContain('You do not hear of prices that fell.');
+    api.settings.set.mockClear();
     await type('alert-min-profit', '50k');
     await type('alert-min-roi', '2.5');
     await type('alert-min-volume', '100');
     await type('alert-minutes', '60');
     await type('alert-confidence', 'high');
-    expect(api.settings.set).toHaveBeenCalledTimes(1);
+    expect(api.settings.set).not.toHaveBeenCalled();
     await act('alert-apply');
-    expect(api.settings.set.mock.calls.at(-1)).toEqual([{ tradingAlerts: { enabled: true, minutes: 60, minProfit: 50_000, minRoi: 0.025, minConfidence: 'high', minVolume: 100 } }]);
+    expect(api.settings.set.mock.calls.at(-1)).toEqual([{ tradingAlerts: { enabled: true, drops: false, minutes: 60, minProfit: 50_000, minRoi: 0.025, minConfidence: 'high', minVolume: 100 } }]);
   });
 
-  it('take the limits that are typed along when they are turned on', async () => {
+  it('take the limits that are typed along when they are turned on or off', async () => {
     const { act, type, api, markup } = await page({}, { tradingTab: 'alerts' });
     await type('alert-min-profit', '50k');
     await act('alert-toggle');
-    expect(api.settings.set.mock.calls).toEqual([[{ tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minProfit: 50_000 } }]]);
+    expect(api.settings.set.mock.calls).toEqual([[{ tradingAlerts: { ...ALERT_DEFAULTS, enabled: false, minProfit: 50_000 } }]]);
     expect(valueOf(markup(), 'alert-min-profit')).toBe('50000');
   });
 
   it('do not promise more of telling once than they can keep', async () => {
     const { text } = await page({}, { tradingTab: 'alerts' });
-    expect(text()).toContain('While GearScape runs, you hear of the same item again only after 4 hours');
+    expect(text()).toContain('You hear of the same chance once, and again only if it went away and came back after at least 4 hours.');
   });
 
   it('keep the stored value of a field that holds no number', async () => {
@@ -738,6 +745,34 @@ describe('the alerts', () => {
     api.geTrading.testAlert.mockResolvedValueOnce({ shown: false });
     await act('alert-test');
     expect(text()).toContain('Windows did not show it');
+  });
+});
+
+describe('the alerts that were sent', () => {
+  const steady = { id: 2, kind: 'steady', name: 'Item 2', icon: 'Item 2.png', fall: 0.15, before: 1410, price: 1200, buy: 1010, sell: 1290, netPerUnit: 255, quantity: 300, capital: 303_000, roi: 0.25, potentialProfit: 76_500, expectedProfit: 15_300, volumePerHour: { low: 900, high: 700 }, riskLevel: { level: 'high', why: 'It can fall again.' }, why: ['It fell 15%.'] };
+
+  it('are listed on their tab, the newest first, each a way to its item', async () => {
+    const { ctx, desk, text, markup, act } = await page({}, { tradingTab: 'alerts' });
+    expect(text()).toContain('None since GearScape was started.');
+    desk.noteAlert(ID, alertOf(steady, NOW - 20 * MINUTE));
+    desk.noteAlert(ID, alertOf((await desk.view(ID)).best.best, NOW - MINUTE));
+    await ctx.reload();
+    expect(text().indexOf('Item 1: about')).toBeLessThan(text().indexOf('Item 2 has steadied'));
+    expect(buttons(markup(), 'trading-pick')).toHaveLength(2);
+    await act('trading-pick', { item: '2' });
+    expect(ctx.state.picked).toBe(2);
+  });
+
+  it('stand on the page of their item, told apart from the verdict on a flip, and a trade starts from the plan of a possible buy', async () => {
+    const { desk, ctx, text, act, state } = await page({ prefs: { minTradeProfit: 100_000_000 } });
+    desk.noteAlert(ID, alertOf(steady, NOW - MINUTE));
+    await act('trading-pick', { item: '2' });
+    expect(text()).toContain('Item 2 has steadied after falling 15%');
+    expect(text()).toContain('That is another matter than a price that fell.');
+    expect(text()).toContain('Not recommended.');
+    await act('trading-start', { item: '2' });
+    expect(state.ledger.trades[0]).toMatchObject({ itemId: 2, plan: { buy: 1010, sell: 1290, quantity: 300 } });
+    expect(ctx.data.trades.open).toHaveLength(1);
   });
 });
 
@@ -813,7 +848,12 @@ describe('the parts of the page', () => {
 
     const code = readFileSync('src/renderer/index.js', 'utf8');
     expect(code).toContain("if (reloadsOn(loader.shown().view, 'trading-checked') && !renewal.holds()) loader.reloadSoon();");
-    expect(code).toContain("api.on('trading-open', ({ itemId }) => navigate('ge-trading', viewById(VIEWS, 'ge-trading').opened(itemId))");
+    expect(code).toContain("api.on('trading-open', ({ itemId }) => showAlert(itemId));");
+    expect(code).toMatch(/function showAlert\(itemId\) \{\s*store\.set\(\{ tradeAlerts: \[\] \}\);\s*return navigate\('ge-trading', viewById\(VIEWS, 'ge-trading'\)\.opened\(itemId\)\)/);
+    // An alert stands in the frame, over whichever page is open, and goes with the account or the market it is for.
+    expect(code).toMatch(/setHtml\(page\.banner, \[[^\]]*alertBanner\(state\.tradeAlerts, Date\.now\(\)\)/);
+    expect(code).toMatch(/api\.on\('trading-alert', \(payload\) => \{\s*store\.set\(\{ tradeAlerts: alertsAfter\(store\.get\(\)\.tradeAlerts, payload, toldOf\) \}\);/);
+    expect(code).toMatch(/if \(event === 'market-changed' \|\| payload\?\.activeId !== toldOf\) store\.set\(\{ tradeAlerts: \[\] \}\);/);
   });
 
   it('open the alerts for a test alert that is clicked, which is about no item', async () => {
@@ -822,7 +862,7 @@ describe('the parts of the page', () => {
       Object.assign(made.ctx.state, geTrading.opened(none));
       await made.ctx.reload();
       expect(made.api.geTrading.item).not.toHaveBeenCalled();
-      expect(made.text()).toContain('Alerts are off');
+      expect(made.text()).toContain('Alerts are on');
     }
   });
 
@@ -836,9 +876,9 @@ describe('the parts of the page', () => {
     const { act, markup, text } = await page({ ledger: holding(1) });
     expect(text()).toContain('My trades (1)');
     await act('trading-tab', { tab: 'alerts' });
-    expect(text()).toContain('Alerts are off');
+    expect(text()).toContain('Alerts are on');
     await act('trading-tab', { tab: 'nonsense' });
-    expect(text()).toContain('Alerts are off');
+    expect(text()).toContain('Alerts are on');
     expect(buttons(markup(), 'trading-tab').filter((tag) => tag.includes('aria-pressed="true"'))).toHaveLength(1);
   });
 

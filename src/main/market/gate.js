@@ -8,22 +8,24 @@
 // The datasets that hold prices of the main game. money-making gives what an hour at a boss is worth, by those prices.
 export const GATED = Object.freeze(['prices', 'prices-5m', 'prices-1h', 'money-making']);
 
-const SOURCES = { datasets: ['get', 'refresh', 'status'], timeseries: ['get', 'held'], pastPrices: ['ask', 'held', 'state'] };
+const SOURCES = { datasets: ['get', 'refresh', 'status'], timeseries: ['get', 'held'], pastPrices: ['ask', 'held', 'state'], dayPrices: ['ask', 'held', 'state'] };
+const NO_DAY = Object.freeze({ ask: async () => false, held: () => null, state: () => 'waiting' });
 
 // How often an answer is worked out where the market of the account changed during the work.
 const TRIES = 3;
 
 const noPrices = () => Object.assign(new Error('there are no prices for this account'), { code: 'no-prices' });
 
-// datasets: createDatasets(). timeseries: createTimeseriesCache(). pastPrices: createPastPrices().
+// datasets: createDatasets(). timeseries: createTimeseriesCache(). pastPrices: createPastPrices(). dayPrices: the same of a day
+// ago (DAY_AGO); without it no fall is known.
 // marketOf(accountId) → 'main' | 'hardcore' | 'unknown', stampOf(accountId) → a string that is another one after each change
 //   of what counts for that account: both at once and out of memory (market/store.js). Any other market counts as unknown.
 // viewOf(accountId) → what the page is told of the market.
 // → { registry: the datasets without those that hold prices, which throw a TypeError there,
 //     marketOf, stampOf, viewOf: as given,
 //     pricesOf(accountId), settled(accountId, make): below }
-export function createPriceGate({ datasets, timeseries, pastPrices, marketOf, stampOf, viewOf }) {
-  for (const [name, source] of Object.entries({ datasets, timeseries, pastPrices })) {
+export function createPriceGate({ datasets, timeseries, pastPrices, dayPrices = NO_DAY, marketOf, stampOf, viewOf }) {
+  for (const [name, source] of Object.entries({ datasets, timeseries, pastPrices, dayPrices })) {
     const lacks = SOURCES[name].find((method) => typeof source?.[method] !== 'function');
     if (lacks !== undefined) throw new TypeError(`createPriceGate: ${name} must have ${lacks}()`);
   }
@@ -49,12 +51,19 @@ export function createPriceGate({ datasets, timeseries, pastPrices, marketOf, st
     loading: (name) => typeof datasets.loading === 'function' && datasets.loading(name) === true,
   };
 
+  // The promise is that of the try itself: what it comes to holds no price, and it tells whether two asked for the same one.
+  const behind = (source, isOpen) => ({
+    ask: () => (isOpen() ? source.ask() : Promise.reject(noPrices())),
+    held: () => (isOpen() ? source.held() : null),
+    state: () => (isOpen() ? source.state() : 'off'),
+  });
+
   // What there is of prices for an account now:
   //   none: null where there are some, else why not: 'hardcore' or 'unknown'
   //   stamp: that of the account, for whoever keeps what was worked out from the prices
   //   read(names, options) → Promise of { [name]: { value, fetchedAt } | null } for names of GATED, options those of
   //     datasets.get(). null for the whole where there are no prices: a dataset that did not arrive is an entry of null.
-  //   series: { get, held } as the timeseries have them, past: { ask, held, state } as the past prices have them. Without
+  //   series: { get, held } as the timeseries have them, past and day: { ask, held, state } as the past prices have them. Without
   //     prices get() and ask() reject with an error whose code is 'no-prices', held() gives null and state() 'off'.
   // All of it holds for as long as nothing changed for the account. After a change it gives no price any more, and neither
   // does what was asked for before the change and arrives after it: whoever still needs it asks anew.
@@ -82,12 +91,8 @@ export function createPriceGate({ datasets, timeseries, pastPrices, marketOf, st
         },
         held: (...asked) => (isOpen() ? timeseries.held(...asked) : null),
       },
-      past: {
-        // The promise is that of the try itself: what it comes to holds no price, and it tells whether two asked for the same one.
-        ask: () => (isOpen() ? pastPrices.ask() : Promise.reject(noPrices())),
-        held: () => (isOpen() ? pastPrices.held() : null),
-        state: () => (isOpen() ? pastPrices.state() : 'off'),
-      },
+      past: behind(pastPrices, isOpen),
+      day: behind(dayPrices, isOpen),
     };
   }
 

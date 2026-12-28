@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LedgerError, addFill, closeTrade, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
 import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
+import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { createDatasets } from '../../../src/main/wiki/index.js';
 import { createTradingDesk } from '../../../src/main/trading/desk.js';
-import { MINUTE, NOW } from '../../shared/trading/data.js';
+import { MINUTE, NOW, avg, inputs } from '../../shared/trading/data.js';
 import { openGate } from '../market/open.js';
 import { ID, holding, playsIn, settle, specs, world } from './world.js';
 
@@ -13,11 +14,11 @@ describe('the best trade of the desk', () => {
   it('is picked from the best rows, each checked once against its last 24 hours', async () => {
     const { desk, asked, timeseries } = world({ items: specs(20) });
     const view = await desk.view(ID);
-    expect(view.best).toMatchObject({ state: 'ready', checked: 12, reason: null });
+    expect(view.best).toMatchObject({ state: 'ready', checked: 20, reason: null });
     expect(view.best.best.id).toBe(1);
     expect(view.best.alternatives).toHaveLength(3);
     expect(view.rows).toHaveLength(20);
-    expect(asked()).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+    expect(asked()).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
     expect(timeseries.get).toHaveBeenCalledWith(1, '24h', { maxAgeMs: 10 * MINUTE });
   });
 
@@ -188,6 +189,112 @@ describe('the best trade of the desk', () => {
     const { desk } = world();
     const first = await desk.view(ID);
     expect(await desk.view(ID)).toBe(first);
+  });
+});
+
+// What the player asked for: no best trade that is not worth the time, by default a million.
+describe('the least profit of a trade', () => {
+  const least = TRADING_DEFAULTS.minTradeProfit;
+  // Trades like the ones above, but of a thousand times the price.
+  const dear = (id, units) => ({ id, name: `Dear ${id}`, low: 1_000_000, high: 1_100_000, limit: 100, avg5m: avg(1_100_000, 1_000_000, units, units), avg1h: avg(1_100_000, 1_000_000, units * 12, units * 12) });
+
+  it('keeps small trades from being recommended, asks for no history of them, and says why there is none', async () => {
+    const { desk, asked } = world({ items: specs(3), prefs: { minTradeProfit: 100_000_000 } });
+    const { best, rows } = await desk.view(ID);
+    expect(rows).toHaveLength(3);
+    expect(asked()).toEqual([]);
+    expect(best).toMatchObject({ state: 'none', best: null, checked: 0, reason: expect.stringMatching(/^3 flips were looked through, and none can bring the 100M gp/) });
+    expect(await desk.look(ID)).toEqual([]);
+  });
+
+  it('puts the trade that brings the most gp first, not the one with the best return', async () => {
+    const { desk } = world({ items: [...specs(3), dear(9, 20)], prefs: { budget: 300_000_000, minTradeProfit: least } });
+    const { best } = await desk.view(ID);
+    expect(best.best).toMatchObject({ id: 9, profitPerHour: expect.any(Number), riskLevel: { level: expect.any(String), why: expect.any(String) } });
+    expect(best.best.expectedProfit).toBeGreaterThanOrEqual(least);
+    expect(best.best.capital).toBeLessThanOrEqual(300_000_000);
+  });
+
+  it('is looked for again as soon as a price that moved brings one within reach', async () => {
+    const { desk, data, clock, asked } = world({ items: [{ ...dear(9, 20), high: 1_021_000, past: { low: 1_000_000, high: 1_100_000 } }], prefs: { budget: 300_000_000, minTradeProfit: least } });
+    expect((await desk.view(ID)).best.state).toBe('none');
+    expect(asked()).toEqual([]);
+    clock.now += MINUTE;
+    data.prices = { value: inputs([dear(9, 20)], clock.now).latest, fetchedAt: clock.now };
+    expect((await desk.view(ID)).best).toMatchObject({ state: 'ready', best: { id: 9 } });
+    expect(asked()).toEqual([9]);
+  });
+
+  it('holds for one item that is looked up as well', async () => {
+    const { desk } = world({ prefs: { minTradeProfit: 100_000_000 } });
+    expect((await desk.item(ID, 1)).verdict).toMatchObject({ good: false, code: 'least' });
+  });
+});
+
+describe('the prices that fell', () => {
+  // A price over the last week in steps of an hour: 1,000,000 until `since` hours ago, then what at(hours ago) says.
+  const days = (at, since) => Array.from({ length: 168 }, (_, i) => {
+    const ago = 167 - i;
+    const price = ago < since ? at(ago) : 1_000_000 * (Math.floor(ago / 12) % 2 === 0 ? 1.005 : 0.995);
+    return { timestamp: Math.floor(NOW / 1000) - ago * 3600 - 60, ...avg(price * 1.01, price * 0.99, 200, 200) };
+  });
+  const fallen = (id, over = {}) => ({ id, name: `Fallen ${id}`, low: 842_000, high: 858_000, limit: 70, avg5m: avg(858_000, 842_000, 20, 20), avg1h: avg(858_000, 842_000, 240, 240), days: days(() => 850_000, 16), ...over });
+  const day = Object.fromEntries([1, 2, 3, 4].map((id) => [id, { high: 1_010_000, low: 990_000 }]));
+  const prefs = { budget: 300_000_000, minTradeProfit: 1_000_000 };
+
+  it('are told apart: one that still falls has no price to buy at, one that has steadied is a possible buy', async () => {
+    const items = [fallen(1), fallen(2, { days: days((ago) => 850_000 + ago * 15_000, 9) }), fallen(3, { days: days(() => 990_000, 1) })];
+    const { desk, asked } = world({ items, day, prefs });
+    const found = await desk.drops(ID);
+    expect(found.map(({ id, kind }) => [id, kind]).toSorted()).toEqual([[1, 'steady'], [2, 'falling']]);
+    const [steady, falling] = [1, 2].map((id) => found.find((drop) => drop.id === id));
+    expect(steady.potentialProfit).toBeGreaterThanOrEqual(prefs.minTradeProfit);
+    expect(steady.capital).toBeLessThanOrEqual(prefs.budget);
+    expect(falling).toMatchObject({ buy: null, sell: null, quantity: null, expectedProfit: null });
+    expect(asked().toSorted()).toEqual([1, 2, 3]);
+  });
+
+  it('are asked for their last days only where the price is well below that of a day ago', async () => {
+    const { desk, timeseries } = world({ items: [fallen(1), ...specs(1).map((item) => ({ ...item, id: 4 }))], day: { ...day, 4: { high: 1200, low: 1000 } }, prefs });
+    await desk.drops(ID);
+    expect(timeseries.get.mock.calls).toEqual([[1, '7d', { maxAgeMs: 20 * MINUTE }]]);
+  });
+
+  it('are left out where they cannot bring the least profit, and where the player has an open trade in them', async () => {
+    const small = world({ items: [fallen(1)], day, prefs: { ...prefs, budget: 2_000_000 } });
+    expect(await small.desk.drops(ID)).toEqual([]);
+    const open = world({ items: [fallen(1)], day, prefs, ledger: holding(1) });
+    expect(await open.desk.drops(ID)).toEqual([]);
+    expect(open.asked()).toEqual([]);
+  });
+
+  it('are none while they cannot be told: without the prices of a day ago or of now, and where the days do not come', async () => {
+    expect(await world({ items: [fallen(1)], prefs }).desk.drops(ID)).toEqual([]);
+    const old = world({ items: [fallen(1)], day, prefs });
+    old.state.stale.add('prices');
+    expect(await old.desk.drops(ID)).toEqual([]);
+    const offline = world({ items: [fallen(1)], day, prefs });
+    offline.state.broken.add(1);
+    expect(await offline.desk.drops(ID)).toEqual([]);
+  });
+
+  it('are nobody\'s who may not trade: nothing is asked for', async () => {
+    for (const over of [{ mode: 'ironman' }, { unlocked: false }, { file: playsIn(['hardcore']) }]) {
+      const { desk, dayPrices, asked } = world({ items: [fallen(1)], day, prefs, ...over });
+      expect(await desk.drops(ID)).toEqual([]);
+      expect(dayPrices.ask).not.toHaveBeenCalled();
+      expect(asked()).toEqual([]);
+    }
+  });
+
+  it('come with the alerts that were sent, the newest first and twenty at the most, on the page of that account alone', async () => {
+    const { desk } = world();
+    expect((await desk.view(ID)).recentAlerts).toEqual([]);
+    for (let i = 0; i < 25; i += 1) desk.noteAlert(ID, { key: `flip-1-${i}` });
+    desk.noteAlert('hash:2', { key: 'other' });
+    const { recentAlerts } = await desk.view(ID);
+    expect(recentAlerts).toHaveLength(20);
+    expect([recentAlerts[0].key, recentAlerts.at(-1).key]).toEqual(['flip-1-24', 'flip-1-5']);
   });
 });
 

@@ -308,6 +308,8 @@ describe('the portfolio in src/main/index.js', () => {
 
   it('opens Bank when an alert of the gear is clicked, and GE Trading when one of a trade is', () => {
     expect(main()).toMatch(/createTradeAlerts\(\{[^}]*notify: notifierFor\('trading-open'\)/);
+    // Every alert is noted for the list on the page, and shown on whichever page is open.
+    expect(main()).toMatch(/createTradeAlerts\(\{[^}]*drops: engines\.trading\.drops,[^}]*onAlert: \(accountId, alert\) => \{\s*engines\.trading\.noteAlert\(accountId, alert\);\s*sendToWindow\('trading-alert', \{ accountId, alert \}\);/);
     expect(main()).toMatch(/createPortfolioAlerts\(\{[^}]*notify: notifierFor\('portfolio-open'\)/);
   });
 
@@ -317,7 +319,7 @@ describe('the portfolio in src/main/index.js', () => {
     expect(code).toMatch(/createGearWatch\(\{\s*files,/);
     expect(code).toMatch(/createSync\(\{[\s\S]*?\n {4}onSnapshot: gearWatch\.seen,\n/);
     expect(code).toMatch(/createEngines\(\{[\s\S]*?\n {4}portfolioFiles: files,\n {4}gearWatch,/);
-    expect(main()).toMatch(/assemble\(\{[\s\S]*?\n {4}pastPrices: createPastPrices\(\{ http \}\),/);
+    expect(main()).toMatch(/assemble\(\{[\s\S]*?\n {4}pastPrices: createPastPrices\(\{ http \}\),\n {4}dayPrices: createPastPrices\(\{ http, \.\.\.DAY_AGO \}\),/);
   });
 
   it('keeps what follows an account in the profile, and notes the Grand Exchange offers with a watch of their own', () => {

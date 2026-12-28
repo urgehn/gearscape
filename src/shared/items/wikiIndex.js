@@ -310,6 +310,7 @@ export function buildWikiItemIndex({ itemRows = null, equipment = null, aliases 
     dose,
     // The id's own row; aliases are not followed, so the version is the one of this very id.
     equipmentRow: (id) => gear.byId.get(id) ?? null,
+    equipmentIds: () => [...gear.byId.keys()],
     equipmentFor,
     hasRowOrAlias,
     pageBaseId,

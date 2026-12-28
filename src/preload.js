@@ -217,7 +217,7 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
 
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |
-  // 'progress-completed' | 'update-available' | 'update-status' | 'trading-checked' | 'trading-open' |
+  // 'progress-completed' | 'update-available' | 'update-status' | 'trading-checked' | 'trading-alert' | 'trading-open' |
   // 'portfolio-checked' | 'portfolio-open' | 'market-changed'. Returns a function that ends the subscription.
   on(event, callback) {
     const channel = eventChannel(event);

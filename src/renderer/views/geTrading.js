@@ -21,6 +21,7 @@ import { SMOKE_REASON_SIGHT, marketQuestion } from '../components/market/questio
 import { priceChart } from '../components/priceChart.js';
 import { alertSettings } from '../components/trading/alertSettings.js';
 import { bestTrade, itemPage } from '../components/trading/bestTrade.js';
+import { recentAlerts } from '../components/trading/tradeAlert.js';
 import { TABS, TRADE_ACTIONS, TRADE_FIELDS, TRADE_INPUTS, changesSeen, closedPages, openTradeOf, tabOf } from '../components/trading/handlers.js';
 import { intro } from '../components/trading/intro.js';
 import { myTrades } from '../components/trading/myTrades.js';
@@ -49,6 +50,7 @@ const MAX_STACK = 2147483647;
 // max is the largest number that is taken; a larger one is stored as max.
 const FILTERS = Object.freeze([
   Object.freeze({ input: 'trading-budget', field: 'budget', label: 'Budget (gp)', max: MAX_STACK }),
+  Object.freeze({ input: 'trading-min-trade-profit', field: 'minTradeProfit', label: 'Min expected profit per trade (gp)', max: MAX_STACK }),
   Object.freeze({ input: 'trading-min-profit', field: 'minProfit', label: 'Min net profit per item (gp)', max: MAX_STACK }),
   Object.freeze({ input: 'trading-min-roi', field: 'minRoi', label: 'Min ROI (%)', max: 1000, scale: 100 }),
   Object.freeze({ input: 'trading-min-volume', field: 'minVolume', label: 'Min hourly volume', max: MAX_STACK }),
@@ -80,7 +82,7 @@ const PAUSED_TITLE = 'Flips are paused';
 const PAUSED_TEXT = 'They come back by themselves once there are current 5-minute averages.';
 // Volume is a stand-in for liquidity: past trades, not what can be bought or sold now.
 const ESTIMATES_TEXT = 'Estimates from past Wiki trade data. Actual fills and prices can differ.';
-const ALL_FLIPS_TEXT = 'A quick estimate of every item. Only the best few are checked against their last 24 hours.';
+const ALL_FLIPS_TEXT = 'A quick estimate of every item. Only the best few are checked against their last 24 hours. The least profit per trade decides what is recommended above, not what is listed here.';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
 const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Loosen the filters or try another risk level, then look again.';
 
@@ -282,7 +284,7 @@ function body(data, state) {
   const trade = openTradeOf(data, state);
   if (trade !== undefined) return tradePage(trade, state, data.trades.marketView);
   if (tabOf(state) === 'mine') return myTrades(data.trades, state);
-  if (tabOf(state) === 'alerts') return alertSettings(readAlertSettings({ tradingAlerts: data.alerts }), state);
+  if (tabOf(state) === 'alerts') return html`${alertSettings(readAlertSettings({ tradingAlerts: data.alerts }), state)}${recentAlerts(data.recentAlerts ?? [], state.now)}`;
   return findTrades(data, state);
 }
 
@@ -393,8 +395,8 @@ const view = {
   id: 'ge-trading',
   title: 'GE Trading',
   // The rows are built from the wiki's price datasets.
-  // The check of the best trade comes in after them.
-  reloadOn: ['data-status', 'trading-checked'],
+  // The check of the best trade comes in after them. An alert is listed on its tab.
+  reloadOn: ['data-status', 'trading-checked', 'trading-alert'],
   // It shows how old the prices, the volumes and every item's last trade are.
   renews: true,
   // A list holds good for as long as its 5-minute averages do.

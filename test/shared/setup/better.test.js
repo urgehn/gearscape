@@ -292,10 +292,13 @@ describe('better: what the bank holds above a lower row', () => {
     expect(head('Magic', 'Trident of the Swamp', ['Mystic hat', 'Rune full helm'], TRIDENT_OF_THE_SWAMP, RUNE_FULL_HELM, VIRTUS_MASK)).toBe(VIRTUS_MASK);
 
     // Bandos armour leaves its wearer alone at General Graardor, and is no measure there.
-    const body = (key, list, held) => worn({ ...MELEE, body: list }, [ABYSSAL_WHIP, ...held], { label: 'Melee', order: order(), activity: { id: `boss:${key}` } }).slot('body').pick.ownedId;
+    const bodySlot = (key, list, held) => worn({ ...MELEE, body: list }, [ABYSSAL_WHIP, ...held], { label: 'Melee', order: order(), activity: { id: `boss:${key}` } }).slot('body');
+    const body = (...asked) => bodySlot(...asked).pick.ownedId;
     const chests = ['Bandos chestplate', 'Dragon chainbody'];
     expect(body('kalphite-queen', chests, [OATHPLATE_CHEST, DRAGON_CHAINBODY])).toBe(OATHPLATE_CHEST);
-    expect(body('general-graardor', chests, [OATHPLATE_CHEST, DRAGON_CHAINBODY])).toBe(DRAGON_CHAINBODY);
+    expect(bodySlot('kalphite-queen', chests, [OATHPLATE_CHEST, DRAGON_CHAINBODY]).reason.code).toBe('WIKI_ABOVE');
+    // The Oathplate chest is worn there all the same: it is of Zamorak, whose followers are there too (aggression.js).
+    expect(bodySlot('general-graardor', chests, [OATHPLATE_CHEST, DRAGON_CHAINBODY])).toMatchObject({ pick: { ownedId: OATHPLATE_CHEST }, reason: { code: 'REQUIRED' } });
     // Nor is armour of another style: it gives melee nothing, and is there for its magic defence.
     expect(body('kalphite-queen', ["Karil's leathertop", 'Dragon chainbody'], [BANDOS_CHESTPLATE, DRAGON_CHAINBODY])).toBe(DRAGON_CHAINBODY);
   });

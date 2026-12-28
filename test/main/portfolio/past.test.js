@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPastPrices } from '../../../src/main/portfolio/past.js';
+import { DAY_AGO, createPastPrices } from '../../../src/main/portfolio/past.js';
 import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
 
 const MINUTE = 60 * 1000;
@@ -67,6 +67,33 @@ describe('createPastPrices: what it asks for', () => {
 
     expect(http.getJson).toHaveBeenCalledTimes(3);
     expect(most).toBe(1);
+  });
+});
+
+describe('createPastPrices: the prices of a day ago', () => {
+  it('are of the whole hour a day ago and those 2 hours before and after it, asked for again after 2 hours', async () => {
+    const { clock, http, asked } = setup();
+    const past = createPastPrices({ http, now: () => clock.now, ...DAY_AGO });
+    await past.ask();
+    const middle = Date.UTC(2026, 11, 25, 14) / 1000;
+    expect(asked()).toEqual([middle - 7200, middle, middle + 7200]);
+    expect(past.held().prices[WHIP]).toEqual({ high: 1200, low: 1000 });
+    clock.now += 2 * HOUR - 1;
+    await past.ask();
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+    clock.now += 1;
+    await past.ask();
+    expect(http.getJson).toHaveBeenCalledTimes(6);
+  });
+
+  it('count for nothing once they are 4 hours old', async () => {
+    const { clock, http } = setup();
+    const past = createPastPrices({ http, now: () => clock.now, ...DAY_AGO });
+    await past.ask();
+    clock.now += 4 * HOUR - 1;
+    expect(past.held()).not.toBeNull();
+    clock.now += 1;
+    expect(past.held()).toBeNull();
   });
 });
 

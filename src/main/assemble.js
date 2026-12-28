@@ -26,7 +26,7 @@ import { defaultRuneliteDir } from './sync/runeliteDir.js';
 
 // dir: the userData folder. app: the version of the app. clock: createClock() (clock.js). settings: createSettings(), loaded.
 // tables, isUnlocked: as createEngines() takes them. datasets: createDatasets(). timeseries: createTimeseriesCache().
-// pastPrices: createPastPrices(). hiscoresHttp: the client the hiscores are asked with. homedir, detectWindows: as createSync()
+// pastPrices: createPastPrices(). dayPrices: the same of a day ago, or none. hiscoresHttp: the client the hiscores are asked with. homedir, detectWindows: as createSync()
 // takes them. emit(event, payload): sends an event to the page. onSync(): told after every event of the sync.
 // pickFile, writeFile: as createCheckFile() takes them. worlds, now: the list of worlds and the clock of this computer, unless
 // the app's own are to be used.
@@ -35,7 +35,7 @@ import { defaultRuneliteDir } from './sync/runeliteDir.js';
 //   load(): reads the accounts and their market files, before anything asks where one plays.
 //   stop(): nothing is looked at any more. close(): what waits goes to the disk at once, as the last thing of all.
 export function assemble({
-  dir, app, clock, settings, tables, datasets, timeseries, pastPrices, hiscoresHttp, homedir, detectWindows, isUnlocked, emit,
+  dir, app, clock, settings, tables, datasets, timeseries, pastPrices, dayPrices, hiscoresHttp, homedir, detectWindows, isUnlocked, emit,
   pickFile, writeFile, onSync = () => {}, worlds = listedWorlds, now = Date.now,
 }) {
   const { store, markets, files, trades, notes, judge, load, close } = createAccounts({
@@ -94,7 +94,7 @@ export function assemble({
   });
 
   const engines = createEngines({
-    gate: createPriceGate({ datasets, timeseries, pastPrices, marketOf: markets.marketOf, stampOf: markets.stampOf, viewOf: marketDesk.view }),
+    gate: createPriceGate({ datasets, timeseries, pastPrices, dayPrices, marketOf: markets.marketOf, stampOf: markets.stampOf, viewOf: marketDesk.view }),
     marketFile: markets.held,
     changeMarket: (accountId, fn) => markets.change(store.get(accountId), fn),
     // What the player writes down has the time of this computer. While that is known to be wrong it says nothing of the market,

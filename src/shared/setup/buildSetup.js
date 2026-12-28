@@ -24,6 +24,7 @@ import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { onlyInWilderness, onlyThere } from '../slayer/onlyWilderness.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
+import { protectionOf } from './aggression.js';
 import { isOnlyTipped } from './ammunition.js';
 import { isModest, listNameOf } from './better.js';
 import { checkAmmunition, checkForms, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone, unlikeUpgraded } from './checkBetter.js';
@@ -32,6 +33,7 @@ import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
 import { lowersCompared, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
+import { godName, godsAt, isOfGod } from './gods.js';
 import { annotateInventory, checkChecklist, checkInventory, checkRequiredLines, genericChecklist, requiredLines } from './inventory.js';
 import { tripKind } from './trip.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
@@ -964,6 +966,8 @@ function namingTabs(ctx, call, selection, tab) {
 //                                           (riskOfSetup()); null exactly for a call without a
 //                                           risk profile (W§7.9)
 //     withheld?: { code: 'no-price-check', why }  only on a setup that is held back (heldBack())
+//     protection?: [GodProtection]          only in the God Wars Dungeon, for a gear table: what is worn, or to be
+//                                           worn, for the gods whose followers are there (protectionOf() of aggression.js)
 //   }
 // A setup that is held back shows nothing to wear or pack: slots {}, special, loadouts and inventories [],
 // checklist null. What the task asks for stays, with whether the bank holds it (required, blockers), and so
@@ -1015,6 +1019,7 @@ export function buildSetup(given, call, mode) {
   const selection = namingTabs(ctx, call, walked, tab);
   const special = selection?.special ?? [];
   const risk = riskOfSetup(ctx, call, mode, selection, withheld);
+  const protection = withheld !== null ? null : protectionOf(ctx, call, mode, { required, slots: selection?.slots, swaps: selection?.swaps });
   // The stand-ins of its inventories come from what the setup wears and carries (5.1).
   const worn = wornIds(selection?.slots);
   const roles = withheld === null ? roleBookOf(ctx, call, mode, { worn, carried: special }) : null;
@@ -1055,6 +1060,7 @@ export function buildSetup(given, call, mode) {
     notes: notesOf(ctx, call, mode, selection, required, risk, tabbed, inventories, withheld),
     risk,
     ...(withheld === null ? {} : { withheld }),
+    ...(protection === null ? {} : { protection }),
   };
 }
 
@@ -1226,7 +1232,9 @@ export function checkSetup(result, given, call) {
   const picking = result.mode === 'bank' && ownership.bankKnown === true && Object.keys(slots).length > 0;
   const pieceSlots = required.set === null ? [] : required.set.row.ways[0].pieces.map((piece) => piece.slot);
   // The row that locks a slot, or null.
-  const lockOf = (slot) => [required.worn[slot], required.twoWay?.slot === slot ? required.twoWay : null, pieceSlots.includes(slot) ? required.set : null]
+  // In the God Wars Dungeon also what was put on for a god (rule 25 below).
+  const swapped = listOf(result.protection).filter((each) => each?.swap).map(({ god, swap }) => ({ slot: swap.slot, lock: true, row: { strength: 'recommended' }, against: `the followers of ${god} around the boss`, ids: [swap.id] }));
+  const lockOf = (slot) => [required.worn[slot], swapped.find((state) => state.slot === slot), required.twoWay?.slot === slot ? required.twoWay : null, pieceSlots.includes(slot) ? required.set : null]
     .find((state) => state?.lock === true) ?? null;
 
   for (const [name, pick] of picked) {
@@ -1489,6 +1497,17 @@ export function checkSetup(result, given, call) {
   if (ofRows(result.blockers, 'MISSING_REQUIRED', (state) => state.missing).length > 0) fault('blockers', 'a MISSING_REQUIRED that no row of required items gives');
   if (ofRows(result.notes, 'REQUIRED_NOTE', (state) => state.note).length > 0) fault('notes', 'a REQUIRED_NOTE that no row of required items gives');
 
+  // 25. What is said to be worn for a god is worn, is held and is of a god whose followers are there; a slot of the task stays the task's.
+  const gods = godsAt(call.activity);
+  if (Object.hasOwn(result, 'protection') !== (gods.length > 0 && variant?.kind === 'table' && held === null)) fault('protection', 'it stands where no followers are, or is missing where they are');
+  for (const [i, entry] of listOf(result.protection).entries()) {
+    if (entry.god !== godName(gods[i])) fault('protection', `${entry.god} is not the god whose followers are there`);
+    if (!picking) continue;
+    const wears = Object.entries(slots).filter(([, slot]) => slot.pick && isOfGod(gods[i], rowOf(slot.pick)?.name)).map(([, slot]) => slot.pick.ownedId);
+    if (!same([...wears].sort(), entry.covered.map(({ id }) => id).sort())) fault('protection', `${entry.god}: what is said to be worn for it is not what is worn`);
+    if (entry.swap !== null && !(wears.includes(entry.swap.id) && isRequired(entry.swap.slot))) fault(entry.swap.slot, `rule 25: ${entry.swap.name} was put on for ${entry.god}, and is not worn for that`);
+    if (entry.swap !== null && required.worn[entry.swap.slot]?.lock === true) fault(entry.swap.slot, 'rule 25: the slot is that of the task');
+  }
   // 13. REQUIRED stands only on a slot a row locks, or on the weapon and the ammunition a
   // weapon row asks for, and it names what that row is against.
   for (const name of Object.keys(slots).filter(isRequired)) {

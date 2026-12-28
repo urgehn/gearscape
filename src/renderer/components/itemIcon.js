@@ -6,21 +6,15 @@
 // (renderer/index.js marks such a picture `is-missing`), so a slot never shows a broken image
 // and never a made-up one. An item the data names no file for gets the box at once.
 
+import { WIKI_IMAGES, wikiImageUrl } from '../../shared/wikiImage.js';
 import { html } from '../html.js';
 
-const WIKI_IMAGES = 'https://oldschool.runescape.wiki/images/';
+export { wikiImageUrl };
 
 // Inventory sprites are at most 36 by 32 pixels. A fixed box keeps the layout
 // still while the images arrive; the sprite is drawn at its own size inside it.
 const WIDTH = 36;
 const HEIGHT = 32;
-
-// `image` is a wiki file name such as "Abyssal whip.png". The wiki stores it
-// with underscores. Encoding the rest keeps a file name from the data inside
-// the images folder, whatever characters it holds.
-export function wikiImageUrl(image) {
-  return WIKI_IMAGES + encodeURIComponent(image.replaceAll(' ', '_'));
-}
 
 // The wiki's copy of a picture scaled to `width` pixels, with the picture's own height to width:
 // MediaWiki makes it at /images/thumb/<file>/<width>px-<file> (asked of the OSRS Wiki on

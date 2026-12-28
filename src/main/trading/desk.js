@@ -7,8 +7,8 @@
 // the main game, and come through the gate of an account (main/market/gate.js): one that plays elsewhere, or of whom that is
 // not known, gets no advice. Its trades are written down all the same, and stand beside the sums without a figure.
 // Price histories are asked for the short list alone, once for each set of 5-minute averages (or when
-// the player changes what the list is made from, or it was made from old prices), and live in the memory
-// of the cache of timeseries.
+// the player changes what the list is made from, or it was made from old prices), and for the few items that fell
+// unusually far when the alerts look. They live in the memory of the cache of timeseries.
 
 import { IRON_MODES } from '../../shared/account.js';
 import { marketOfTrade, namesMarket, onlyMainTrades, wordsOf } from '../../shared/market/records.js';
@@ -16,6 +16,7 @@ import { isCurrentPrices } from '../../shared/prices.js';
 import { readAlertSettings } from '../../shared/trading/alerts.js';
 import { describeTrade, judge, pickTrades, shortlist } from '../../shared/trading/best.js';
 import { checkTrade } from '../../shared/trading/check.js';
+import { describeDrop, dropCandidates, dropOf } from '../../shared/trading/drops.js';
 import { isTaxExempt } from '../../shared/trading/exempt.js';
 import {
   LedgerError, addFill, closeTrade, deleteTrade, limitUsed, removeFill, reopenTrade, startTrade, statistics, tradeFigures,
@@ -42,6 +43,11 @@ const HISTORY_AGE_MS = 10 * 60 * 1000;
 const OLD_HISTORY_MS = 25 * 60 * 1000;
 // A history of one item that could not be fetched is asked for again after this long.
 const RETRY_MS = 2 * 60 * 1000;
+// The last days of an item that fell. They are in steps of an hour, so a copy serves for a good part of one.
+const DAYS = '7d';
+const DAYS_AGE_MS = 20 * 60 * 1000;
+// How many alerts the page can list again.
+const ALERTS_KEPT = 20;
 const FOUND = 20;
 const FINISHED = 50;
 const LIMIT_WINDOW_MS = 4 * 60 * 60 * 1000;
@@ -72,6 +78,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   let batch = null;
   const failedAt = new Map(); // item id → when the history that item() asked for did not come
   let saidUnread = false;
+  const alerted = new Map(); // account id → the alerts it was sent since the app was started, the newest first
 
   // What every call that rests on prices answers instead of data, or null for an account that may use it. An ironman cannot
   // trade, which is said whether or not the app is unlocked; it is read from the account of now and never stored. So is it
@@ -167,9 +174,10 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   // with old latest prices or hourly figures and they are new now. A request that fails is asked again with the next list
   // and not before: a page that is loaded every half minute must not become a stream of requests while
   // the prices cannot be reached.
-  function check(key, rows, { open, accountId, old, prices }) {
-    if (batch?.key === key && batch.old.every((name) => old.includes(name))) return batch;
-    const ids = shortlist(rows, { open }).map(({ id }) => id);
+  function check(key, rows, { open, accountId, old, prices, least }) {
+    const ids = shortlist(rows, { open, least }).map(({ id }) => id);
+    // Where nothing was in reach before, a price that moved may have brought something there.
+    if (batch?.key === key && batch.old.every((name) => old.includes(name)) && (batch.ids.length > 0 || ids.length === 0)) return batch;
     const started = { key, ids, old, over: false, told: false };
     let failures = 0;
     started.done = Promise.all(ids.map((id) => prices.series.get(id, HISTORY, { maxAgeMs: HISTORY_AGE_MS }).catch(() => {
@@ -196,14 +204,14 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
       const series = prices.series.held(row.id, HISTORY, { maxAgeMs: OLD_HISTORY_MS });
       if (series !== null) checks.set(row.id, checkOf(row, series.points, prefs, at));
     }
-    return pickTrades({ rows: candidates, checks, open, budget: budgetOf(prefs) });
+    return pickTrades({ rows: ids.length === 0 ? rows : candidates, checks, open, budget: budgetOf(prefs), least: prefs.minTradeProfit, listed: rows.length });
   }
 
   // → null (no such account) | { ironman: true } | { noPrices: what the page is told of the market } | { locked: true }
   //   | { accountId, asOf, prices: { fetchedAt: ms|null, stale }, averages: { fetchedAt: ms|null, expiresAt: ms|null, stale, failed },
   //       volumes: { fetchedAt: ms|null, stale, failed }, rows: [Opportunity], prefs, counts: { ranked, watched },
   //       best: { state, best, alternatives, checked, refused, reason }, openItems: [item id], openTrades: how many, tradesFailed,
-  //       alerts: the settings of the trade alerts, introSeen: whether the introduction was closed }
+  //       alerts: the settings of the trade alerts, recentAlerts: [alertOf()], the newest first, introSeen: whether the introduction was closed }
   // prices is the state of the latest prices, averages that of the 5-minute averages (prices-5m;
   // expiresAt: when they are out of date), volumes that of the hourly figures (prices-1h). failed: the
   // last try to fetch them did. Without hourly figures the volumes of the rows are null.
@@ -234,10 +242,11 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const { open, used } = commitments(ledger, at);
     const alerts = readAlertSettings(settings.get());
     const introSeen = settings.get().tradingIntroSeen === true;
+    const recentAlerts = alerted.get(account.id) ?? [];
     const openTrades = (ledger?.trades ?? []).filter((trade) => trade.status === 'open').length;
     const standing = [account.id, pricesNow.stamp, prefs, [...open], used];
     const key = JSON.stringify([
-      standing, openTrades, alerts, introSeen, watchlist, prices, volumes, averages, tradesFailed, Math.floor(at / RERANK_MS), ...DATASETS.map((name) => fetchedAt(data[name])),
+      standing, openTrades, alerts, recentAlerts[0]?.key ?? null, introSeen, watchlist, prices, volumes, averages, tradesFailed, Math.floor(at / RERANK_MS), ...DATASETS.map((name) => fetchedAt(data[name])),
     ]);
 
     const kept = viewCache?.key === key ? viewCache : null;
@@ -246,7 +255,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     let best = { state: 'paused', ...NOTHING };
     // Without the hourly volumes every row is worth 0, which would read as a market without a good trade.
     if (ranks && volumes.fetchedAt !== null) {
-      const checking = check(JSON.stringify([standing, averages.fetchedAt, fetchedAt(data.mapping)]), rows, { open, accountId, prices: pricesNow, old: [...(prices.stale ? ['prices'] : []), ...(volumes.stale ? ['volumes'] : [])] });
+      const checking = check(JSON.stringify([standing, averages.fetchedAt, fetchedAt(data.mapping)]), rows, { open, accountId, least: prefs.minTradeProfit, prices: pricesNow, old: [...(prices.stale ? ['prices'] : []), ...(volumes.stale ? ['volumes'] : [])] });
       if (!checking.over) await atMost(checking.done, patienceMs);
       if (checking.over) best = pick(rows, checking, { open, prefs, at, prices: pricesNow });
       else {
@@ -268,6 +277,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
       openTrades,
       tradesFailed,
       alerts,
+      recentAlerts,
       introSeen,
     };
     viewCache = { key, view: made };
@@ -287,6 +297,36 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     if (!found?.best) return [];
     if (['paused', 'checking'].includes(found.best.state)) return null;
     return found.best.state === 'ready' ? [found.best.best, ...found.best.alternatives] : [];
+  }
+
+  // The items whose price fell unusually far, for the alerts, as describeDrop() gives them: those the budget could make the least
+  // profit of a trade with, were the price to come back halfway. [] while that cannot be told: without the prices of now or of
+  // a day ago, and for an account that may not trade.
+  const drops = (accountId) => gate.settled(accountId, (prices) => dropsBy(prices, accountId));
+
+  async function dropsBy(pricesNow, accountId) {
+    const first = admit(accountId);
+    if (!first.account) return [];
+    await pricesNow.day.ask().catch(() => false);
+    const [market, { ledger }] = [await readPrices(pricesNow, PATIENT_MS), await recorded(first.account)];
+    const before = pricesNow.day.held();
+    if (!admit(accountId).account || !market.ranks || market.prices.stale || market.volumes.fetchedAt === null || before === null) return [];
+    const prefs = readTradingPrefs(settings.get());
+    const { open, used } = commitments(ledger, market.at);
+    const given = pricesFor(market, { prefs, used });
+    const least = prefs.minTradeProfit;
+    const found = await Promise.all(dropCandidates({ ...given, before: before.prices, least, open }).map(async (itemId) => {
+      const days = await pricesNow.series.get(itemId, DAYS, { maxAgeMs: DAYS_AGE_MS }).catch(() => null);
+      const drop = days === null ? null : dropOf({ points: days.points, now: market.at });
+      return drop === null ? null : describeDrop({ row: describeItem(itemId, given), drop, budget: budgetOf(prefs), maxPerItem: maxPerItemOf(prefs) });
+    }));
+    if (!admit(accountId).account) return [];
+    return found.filter((drop) => drop !== null && drop.reach >= least).sort((a, b) => b.reach - a.reach || a.id - b.id);
+  }
+
+  // One alert that was sent, for the list of them on the page. It is held in memory alone.
+  function noteAlert(accountId, alert) {
+    alerted.set(accountId, [alert, ...(alerted.get(accountId) ?? [])].slice(0, ALERTS_KEPT));
   }
 
   // The last day of one item, or null where it cannot be fetched and none is held that the list would go
@@ -344,7 +384,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const about = { id: itemId, name: entry.name, icon: entry.icon ?? null, geLimit: row?.geLimit ?? entry.limit ?? null, limitLeft: row?.limitLeft ?? null };
     if (row === null) return { accountId, item: about, prices: null, trade: null, verdict: NO_PRICE, noPrices: null };
     const check = series === null ? undefined : checkOf(row, series.points, prefs, market.at);
-    const verdict = judge(row, check, { budget: budgetOf(prefs), open });
+    const verdict = judge(row, check, { budget: budgetOf(prefs), open, least: prefs.minTradeProfit });
     return { accountId, item: about, prices: { buy: (check ?? row).buy, sell: (check ?? row).sell }, trade: check ? describeTrade(row, check, verdict) : null, verdict, noPrices: null };
   }
 
@@ -488,5 +528,5 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   const reopen = (accountId, { tradeId }) => change(accountId, (ledger) => reopenTrade(ledger, tradeId));
   const remove = (accountId, { tradeId }) => change(accountId, (ledger) => deleteTrade(ledger, tradeId));
 
-  return { refusal, view, look, item, search, series, trades: list, start, record, takeBack, finish, reopen, remove };
+  return { refusal, view, look, drops, noteAlert, item, search, series, trades: list, start, record, takeBack, finish, reopen, remove };
 }

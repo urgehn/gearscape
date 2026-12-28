@@ -65,8 +65,8 @@ const SETTINGS = {
   ownerUnlock: false,
   updateChannel: 'beta',
   updateInstalling: null,
-  tradingPrefs: { budget: 10000000, minProfit: 0, minRoi: 0, minVolume: 0, maxPerItem: 0, style: 'balanced', riskTolerance: 'medium' },
-  tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
+  tradingPrefs: { budget: 10000000, minProfit: 0, minTradeProfit: 1000000, minRoi: 0, minVolume: 0, maxPerItem: 0, style: 'balanced', riskTolerance: 'medium' },
+  tradingAlerts: { enabled: true, drops: true, minutes: 15, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
   tradingIntroSeen: false,
   portfolio: { watch: true, minValue: 1000000, idleDays: 30, moveShare: 0.15, moveGp: 1000000, alerts: false, alertRise: true, alertDrop: true, alertUnused: true },
 };
@@ -312,6 +312,7 @@ describe('channel names', () => {
       updateAvailable: 'gs:event:update-available',
       updateStatus: 'gs:event:update-status',
       tradingChecked: 'gs:event:trading-checked',
+      tradingAlert: 'gs:event:trading-alert',
       tradingOpen: 'gs:event:trading-open',
       portfolioChecked: 'gs:event:portfolio-checked',
       portfolioOpen: 'gs:event:portfolio-open',
@@ -341,7 +342,7 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(12);
+    expect(Object.keys(EVENTS)).toHaveLength(13);
   });
 
   it('ipc: eventChannel knows progress-completed', () => {

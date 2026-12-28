@@ -494,7 +494,7 @@ describe('the handlers', () => {
 
   it('a risk level is stored as a whole bundle and the list asked for again', async () => {
     const set = vi.fn(async () => {});
-    const stored = { budget: 5000000, minProfit: 100, minRoi: 0.02, minVolume: 50, maxPerItem: 70, style: 'high-volume', riskTolerance: 'medium' };
+    const stored = { budget: 5000000, minProfit: 100, minTradeProfit: 2000000, minRoi: 0.02, minVolume: 50, maxPerItem: 70, style: 'high-volume', riskTolerance: 'medium' };
     const ctx = fakeContext(vi, { data, api: { settings: { get: vi.fn(async () => ({ tradingPrefs: stored })), set } } });
     await geTrading.inputs['trading-risk'](ctx, 'low');
     expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...stored, riskTolerance: 'low' } }]]);
@@ -506,8 +506,8 @@ describe('the handlers', () => {
 
 describe('the budget and the filters', () => {
   const data = tradingAnswer(ITEMS);
-  const FIELDS = ['trading-budget', 'trading-min-profit', 'trading-min-roi', 'trading-min-volume', 'trading-max-per-item'];
-  const stored = { budget: 5000000, minProfit: 100, minRoi: 0.02, minVolume: 50, maxPerItem: 70, style: 'high-volume', riskTolerance: 'low' };
+  const FIELDS = ['trading-budget', 'trading-min-trade-profit', 'trading-min-profit', 'trading-min-roi', 'trading-min-volume', 'trading-max-per-item'];
+  const stored = { budget: 5000000, minProfit: 100, minTradeProfit: 2000000, minRoi: 0.02, minVolume: 50, maxPerItem: 70, style: 'high-volume', riskTolerance: 'low' };
   const setUp = () => {
     const set = vi.fn(async () => {});
     const ctx = fakeContext(vi, { data, api: { settings: { get: vi.fn(async () => ({ tradingPrefs: stored })), set } } });
@@ -515,13 +515,14 @@ describe('the budget and the filters', () => {
   };
   const inputOf = (markup, name) => markup.match(new RegExp(`<input[^>]*data-input="${name}"[^>]*>`))?.[0] ?? '';
 
-  it('shows the five stored values, ROI as a percentage', () => {
-    const markup = draw(tradingAnswer(ITEMS, { prefs: { ...TRADING_DEFAULTS, budget: 1000000, minProfit: 3, minRoi: 0.07, minVolume: 25, maxPerItem: 9 } }));
+  it('shows the six stored values, ROI as a percentage', () => {
+    const markup = draw(tradingAnswer(ITEMS, { prefs: { ...TRADING_DEFAULTS, budget: 1000000, minTradeProfit: 500000, minProfit: 3, minRoi: 0.07, minVolume: 25, maxPerItem: 9 } }));
     const shown = FIELDS.map((name) => inputOf(markup, name).match(/ value="([^"]*)"/)?.[1]);
-    expect(shown).toEqual(['1000000', '3', '7', '25', '9']);
+    expect(shown).toEqual(['1000000', '500000', '3', '7', '25', '9']);
     // Text fields: a number field loses the caret when it is written anew, and the typing with it.
     for (const name of FIELDS) expect(inputOf(markup, name)).toMatch(/type="text" inputmode="(numeric|decimal)"/);
     expect(markup).toContain('Budget (gp)');
+    expect(markup).toContain('Min expected profit per trade (gp)');
     expect(markup).toContain('Min net profit per item (gp)');
     expect(markup).toContain('Min ROI (%)');
     expect(markup).toContain('Min hourly volume');
@@ -530,7 +531,7 @@ describe('the budget and the filters', () => {
     expect(markup).toContain('Reset filters');
   });
 
-  const draftKey = { 'trading-budget': 'budget', 'trading-min-profit': 'minProfit', 'trading-min-roi': 'minRoi', 'trading-min-volume': 'minVolume', 'trading-max-per-item': 'maxPerItem' };
+  const draftKey = { 'trading-budget': 'budget', 'trading-min-trade-profit': 'minTradeProfit', 'trading-min-profit': 'minProfit', 'trading-min-roi': 'minRoi', 'trading-min-volume': 'minVolume', 'trading-max-per-item': 'maxPerItem' };
   const apply = (ctx) => geTrading.actions['trading-apply-filters'](ctx, {});
 
   it('a keystroke keeps the typed text and writes and reloads nothing', () => {
@@ -546,7 +547,7 @@ describe('the budget and the filters', () => {
   it('shows what is typed over the stored value, also an emptied field', () => {
     const markup = draw(data, { filterDraft: { budget: '1,000,000', minRoi: '2.', minProfit: '' } });
     const shown = FIELDS.map((name) => inputOf(markup, name).match(/ value="([^"]*)"/)?.[1]);
-    expect(shown).toEqual(['1,000,000', '', '2.', '0', '0']);
+    expect(shown).toEqual(['1,000,000', '1000000', '', '2.', '0', '0']);
   });
 
   it('offers Apply, by button and by Enter in every field', () => {
@@ -569,6 +570,8 @@ describe('the budget and the filters', () => {
     ['budget', '99999999999', 2147483647],
     ['minProfit', '1e300', 2147483647],
     ['minProfit', '250', 250],
+    ['minTradeProfit', '3000000', 3000000],
+    ['minTradeProfit', '0', 0],
     ['minRoi', '2.5', 0.025],
     ['minRoi', '5000', 10],
     ['minVolume', '12.9', 12],
@@ -606,7 +609,7 @@ describe('the budget and the filters', () => {
     expect(ctx.state.filterDraft).toEqual({ budget: '1000000' });
   });
 
-  it('reset restores the five defaults, drops what is typed and keeps the style and the risk level', async () => {
+  it('reset restores the six defaults, drops what is typed and keeps the style and the risk level', async () => {
     const { ctx, set } = setUp();
     ctx.state.filterDraft = { budget: '77' };
     await geTrading.actions['trading-reset-filters'](ctx);

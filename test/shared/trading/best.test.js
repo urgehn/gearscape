@@ -13,21 +13,31 @@ const steady = (id, { low = 1000, high = 1200, units = 500, limit = 10_000, ...o
 // The same prices now, but for most of the day there was nothing in it.
 const lucky = (id) => ({ ...steady(id), points: series((i) => (i < 260 ? avg(1005, 1000, 500, 500) : avg(1200, 1000, 500, 500))) });
 
-function ask(items, { open = new Set(), budget = BUDGET, failed = [], limitUsed } = {}) {
+function ask(items, { open = new Set(), budget = BUDGET, failed = [], limitUsed, least = 0 } = {}) {
   const wanted = prefs({ budget });
   const { rows } = rankOpportunities({ ...inputs(items.map(({ spec }) => spec)), prefs: wanted, limitUsed });
   const checks = new Map(items.filter(({ spec }) => !failed.includes(spec.id)).map(({ spec, points }) => {
     const row = rows.find(({ id }) => id === spec.id);
     return [spec.id, row === undefined ? null : checkTrade({ row, points, now: NOW, budget, risk: 'medium' })];
   }));
-  return { rows, checks, picked: pickTrades({ rows, checks, open, budget }) };
+  return { rows, checks, picked: pickTrades({ rows, checks, open, budget, least }) };
 }
 
 describe('shortlist', () => {
   const rows = (count, over = {}) => Array.from({ length: count }, (_, i) => ({ id: i + 1, score: 100 - i, averaged: true, limitLeft: 5, ...over }));
 
+  it('gives no place to a row that cannot bring the least profit, and one to a row that came close in the last hour', () => {
+    const some = rows(3).map((row, i) => ({ ...row, potentialProfit: [100_000, 500_000, 3_000_000][i] }));
+    expect(shortlist(some, { least: 1_000_000 }).map(({ id }) => id)).toEqual([2, 3]);
+    expect(shortlist(some).map(({ id }) => id)).toEqual([1, 2, 3]);
+  });
+
+  it('looks at three times as many as the twelve of before', () => {
+    expect(SHORTLIST).toBe(36);
+  });
+
   it('takes the first rows of the ranking', () => {
-    expect(shortlist(rows(40)).map(({ id }) => id)).toEqual(Array.from({ length: SHORTLIST }, (_, i) => i + 1));
+    expect(shortlist(rows(60)).map(({ id }) => id)).toEqual(Array.from({ length: SHORTLIST }, (_, i) => i + 1));
   });
 
   it('leaves out what cannot be recommended whatever its last day says', () => {
@@ -121,6 +131,75 @@ describe('the best trade right now', () => {
     const others = { open: new Set([1]) };
     expect(ask([steady(1)], others).picked).toMatchObject({ state: 'none', best: null, checked: 0 });
     expect(ask([steady(1)], { limitUsed: { 1: { quantity: 10_000 } } }).picked.best).toBeNull();
+  });
+});
+
+// The case the player reported: a budget of hundreds of millions, and Feather as the best trade.
+describe('a least profit for a trade', () => {
+  const feather = steady(1, { name: 'Feather', low: 2, high: 4, units: 40_000, limit: 30_000 });
+  // Dearer items that trade often enough: 20 an hour on each side and more.
+  const claws = steady(2, { name: 'Dear claws', low: 40_000_000, high: 42_000_000, units: 2, limit: 8 });
+  const ring = steady(3, { name: 'Dear ring', low: 3_000_000, high: 3_200_000, units: 9, limit: 70 });
+  const budget = 300_000_000;
+
+  it('no small trade is the best one, however sure it is', () => {
+    expect(ask([feather], { budget }).picked.best).toMatchObject({ name: 'Feather' });
+    const { picked } = ask([feather], { budget, least: 1_000_000 });
+    expect(picked).toMatchObject({ state: 'none', best: null, alternatives: [], checked: 0 });
+    expect(picked.reason).toBe('One flip was looked through, and it cannot bring the 1M gp after tax you want at a size that really trades. The most to be had is about 60K gp, if all of it is sold.');
+  });
+
+  it('larger trades that really fill come first, by the profit in gp and not by the return', () => {
+    const { picked } = ask([feather, ring, claws], { budget, least: 1_000_000 });
+    expect([picked.best, ...picked.alternatives].map(({ name }) => name)).toEqual(['Dear claws', 'Dear ring']);
+    expect(picked.best.expectedProfit).toBeGreaterThan(picked.alternatives[0].expectedProfit);
+    expect(ask([feather], { budget }).picked.best.roi).toBeGreaterThan(picked.best.roi);
+    for (const { expectedProfit, capital } of [picked.best, ...picked.alternatives]) {
+      expect(expectedProfit).toBeGreaterThanOrEqual(1_000_000);
+      expect(capital).toBeLessThanOrEqual(budget);
+    }
+  });
+
+  it('a dear item that hardly trades is not among them, whatever its margin', () => {
+    const rare = { ...steady(4, { low: 100_000_000, high: 120_000_000, units: 1, limit: 8 }), points: series((i) => (i % 24 === 0 ? avg(120_000_000, 100_000_000, 1, 1) : null)) };
+    rare.spec.avg1h = avg(120_000_000, 100_000_000, 1, 1);
+    expect(ask([rare], { budget, least: 1_000_000 }).picked.best).toBeNull();
+  });
+
+  it('holds for the profit to expect, not for what everything would bring', () => {
+    const { rows, checks } = ask([ring], { budget });
+    const check = checks.get(3);
+    expect(judge(rows[0], check, { budget, least: check.expectedProfit })).toMatchObject({ good: true });
+    const short = { ...check, expectedProfit: 999_999, potentialProfit: 5_000_000 };
+    expect(judge(rows[0], short, { budget, least: 1_000_000 })).toMatchObject({ good: false, code: 'least', text: 'The profit to expect is below the least you want from a trade.' });
+  });
+
+  it('says so where the budget is what makes it out of reach', () => {
+    expect(ask([feather], { budget: 10_000_000, least: 1_000_000 }).picked.reason).toMatch(/With your budget of 10M gp that takes a return of 10\.0% on one trade\. Set the budget you really trade with, or a lower least profit, in the fields below\.$/);
+  });
+});
+
+describe('what a trade brings for its time, and its risk', () => {
+  it('counts the profit an hour over buying and selling', () => {
+    const { best } = ask([steady(1)]).picked;
+    expect(best.profitPerHour).toBe(Math.round(best.expectedProfit / (best.hours.buy + best.hours.sell)));
+  });
+
+  const describeIt = (check, levels = ['high', 'high'], factors = []) => describeTrade(
+    { id: 1, name: 'x', freshness: {}, limitLeft: null, geLimit: null }, { ...ask([steady(1)]).checks.get(1), ...check },
+    { profitConfidence: { level: levels[0], factors }, fillConfidence: { level: levels[1], factors: [] } },
+  );
+
+  it('is of low risk only where both labels are high and a quick sale would not cost more than it brings', () => {
+    expect(describeIt({ atRisk: 10, expectedProfit: 1000 }).riskLevel).toEqual({ level: 'low', why: 'Both sides trade often, and such trades held up through the last 24 hours.' });
+    expect(describeIt({ atRisk: 1000, expectedProfit: 1000 }).riskLevel).toMatchObject({ level: 'medium', why: expect.stringMatching(/sell everything at once/) });
+    expect(describeIt({ atRisk: 3000, expectedProfit: 1000 }).riskLevel).toMatchObject({ level: 'high' });
+    expect(describeIt({ atRisk: 0 }, ['high', 'medium'], [{ good: false, text: 'It is thin' }]).riskLevel).toEqual({ level: 'medium', why: 'It is thin.' });
+    expect(describeIt({ atRisk: 0 }, ['low', 'high']).riskLevel.level).toBe('high');
+  });
+
+  it('has no profit an hour where the time is not known', () => {
+    expect(describeIt({ hours: { buy: null, sell: null } }).profitPerHour).toBeNull();
   });
 });
 

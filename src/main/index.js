@@ -34,7 +34,7 @@ import { inLog } from './inLog.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createPortfolioAlerts } from './portfolio/alerts.js';
-import { createPastPrices } from './portfolio/past.js';
+import { DAY_AGO, createPastPrices } from './portfolio/past.js';
 import { createProgressWatch } from './progressWatch.js';
 import { createReleases } from './releases.js';
 import { createSettings, defaultChannelForVersion } from './settings.js';
@@ -55,6 +55,7 @@ import {
 import { detectRuneliteWindows } from './sync/windowTitle.js';
 import { createTradeAlerts } from './trading/alerts.js';
 import { createNotifier } from './trading/notifier.js';
+import { createPictures } from './trading/pictures.js';
 import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wiki/index.js';
 
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
@@ -329,6 +330,7 @@ async function createServices() {
     datasets,
     timeseries: createTimeseriesCache({ http }),
     pastPrices: createPastPrices({ http }),
+    dayPrices: createPastPrices({ http, ...DAY_AGO }),
     // A client of its own, so a slow hiscores answer never holds up a wiki download.
     hiscoresHttp: createHttp({ fetchImpl, userAgent: hiscoresAgent, onServerTime, timeoutMs: HISCORES_TIMEOUT_MS, maxConcurrent: 1 }),
     homedir,
@@ -341,26 +343,40 @@ async function createServices() {
   });
   const { store, markets, sync, engines, marketDesk } = accounts;
   await loadOrCarryOn('the stored accounts', () => accounts.load());
+  const pictureOf = createPictures({
+    fetchImpl,
+    userAgent: agent,
+    toImage: (bytes) => {
+      const image = nativeImage.createFromBuffer(bytes);
+      return image.isEmpty() ? null : image;
+    },
+  });
   // Shows an alert, and sends the page `event` when it is clicked. A smoke run shows none.
   const notifierFor = (event) => (smokeCheck
     ? async () => false
     : createNotifier({
         Notification,
         icon: WINDOW_ICON,
+        pictureOf,
         onClick: (alert) => {
           raiseWindow();
           sendToWindow(event, alert);
         },
       }));
   const activeId = () => sync.state().activeId ?? null;
-  // Trade alerts, which the player turns on in GE Trading, and those of the gear, turned on in Bank.
+  // Trade alerts, which the player can turn off in GE Trading, and those of the gear, turned on in Bank.
   const tradeAlerts = createTradeAlerts({
     settings,
     activeId,
     marketOf: markets.marketOf,
     stampOf: markets.stampOf,
     look: engines.trading.look,
+    drops: engines.trading.drops,
     notify: notifierFor('trading-open'),
+    onAlert: (accountId, alert) => {
+      engines.trading.noteAlert(accountId, alert);
+      sendToWindow('trading-alert', { accountId, alert });
+    },
   });
   const portfolioAlerts = createPortfolioAlerts({
     settings,
