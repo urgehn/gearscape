@@ -1730,6 +1730,11 @@ const SENTENCES = [
     {},
     'Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.',
   ],
+  [
+    'RISK_NO_PRICES',
+    { withheld: true },
+    'There are no prices for this character, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.',
+  ],
   // 6.2 Per-slot details
   [
     'RISK_KEPT',
@@ -2289,6 +2294,7 @@ describe('reasons: the catalogue', () => {
       // The Wilderness plan's 5.4.
       WILDERNESS_BOSS: ['maxLevel', 'place'],
       RISK_PVM_DEATH: ['place'],
+      RISK_NO_PRICES: ['withheld'],
       RISK_MODE: ['required'],
       RISK_SPECIAL_LEFT: ['limit'],
       RISK_WEAPON_UNKEPT: ['role', 'limit', 'cheaper', 'cheaperGp'],

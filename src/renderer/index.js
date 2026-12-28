@@ -13,6 +13,7 @@ import {
   CHIP_ID,
   accountChip,
   accountMenuPanel,
+  afterAccountEvent,
   afterUpdateStatus,
   askForUpdate,
   bannerAfter,
@@ -240,6 +241,18 @@ function navigate(id, patch) {
   const done = loader.navigate(view, state);
   renewal.navigated();
   return done;
+}
+
+// The active account the page was last told of, or null: what an event about an account is held against.
+let toldOf = null;
+
+// Follows an event about an account (afterAccountEvent): opens the view on screen anew, or loads it behind what stands there.
+function followAccount(event, payload) {
+  const shown = { accountId: toldOf, viewId: store.get().view, isChanging: loader.shown().state?.changing === true };
+  const does = afterAccountEvent(shown, event, payload);
+  if (event === 'account-changed') toldOf = payload?.activeId ?? null;
+  if (does === 'open') navigate(store.get().view).catch((error) => console.error('The page could not be opened for another account:', error));
+  if (does === 'reload') loader.reloadSoon();
 }
 
 // Scrolls the view back just far enough that the start of one of its elements is in sight.
@@ -718,8 +731,10 @@ async function start() {
     const { banner } = store.get();
     if (banner !== null && payload?.activeId !== banner.accountId) store.set({ banner: null });
     loadChip();
-    loader.reloadSoon();
+    followAccount('account-changed', payload);
   });
+  // Where an account plays, or only the question about it, is another one now (main/market/desk.js).
+  api.on('market-changed', (payload) => followAccount('market-changed', payload));
   api.on('slayer-task-changed', taskChanged);
   // The active account finished a quest, a diary tier or a Combat Achievement task: mark it with
   // the completion sound. Nothing on screen changes; the next sync reloads the views as ever.
@@ -757,7 +772,10 @@ async function start() {
 
   await Promise.all([
     // Stored the moment it arrives, so a sync-status event that follows it is never overwritten.
-    api.accounts.state().then((sync) => store.set({ sync })),
+    api.accounts.state().then((sync) => {
+      store.set({ sync });
+      toldOf ??= sync?.activeId ?? null;
+    }),
     loadChip(),
     // Which build runs here and since when, and the look the app wears: the theme is put on the root
     // before the first view is drawn.

@@ -412,6 +412,41 @@ describe('createLoader', () => {
     expect(loader.shown().view).toBe(settings);
   });
 
+  // The account changed while its page was loading: the page is opened again, and the first answer is of the account before.
+  it('drops what the load before brings when the same view is opened again', async () => {
+    const { log, loader } = setup();
+    const bank = view('bank');
+
+    const first = loader.navigate(bank, {});
+    const second = loader.navigate(bank, {});
+    bank.loads[1].resolve('the second account');
+    await second;
+    bank.loads[0].resolve('the first account');
+    await first;
+
+    expect(log).toEqual([['loading', 'bank'], ['loading', 'bank'], ['show', 'bank:the second account@0', true]]);
+    expect(loader.shown().data).toBe('the second account');
+  });
+
+  it('takes the page away at once when its view is opened again, and not when it is loaded again', async () => {
+    const { log, loader } = setup();
+    const bank = view('bank');
+    const first = loader.navigate(bank, {});
+    bank.loads[0].resolve('the first account');
+    await first;
+    log.length = 0;
+
+    const again = loader.reload();
+    expect(log).toEqual([]);
+    bank.loads[1].resolve('the first account');
+    await again;
+    log.length = 0;
+
+    loader.navigate(bank, {});
+    expect(log).toEqual([['loading', 'bank']]);
+    expect(loader.shown().data).toBeNull();
+  });
+
   it('drops the error of a load the user has moved on from', async () => {
     const { log, loader } = setup();
     const bank = view('bank');

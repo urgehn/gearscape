@@ -1,0 +1,41 @@
+// A character of the main game is answered as in version 2.4.2-beta.15, on every page. See beta15.js.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as engines from '../../../src/main/engines.js';
+import { NOW, answersOf, hasNewField } from './beta15.js';
+
+const FILE = new URL('./beta15.json', import.meta.url);
+const isRecording = process.env.GEARSCAPE_RECORD_BETA15 === '1';
+
+// Of the version before there is no gate, and its engines are handed the sources themselves.
+async function builder() {
+  if (isRecording) return (given) => engines.createEngines(given);
+  const [{ openGate }, { playsIn }] = await Promise.all([import('./open.js'), import('../trading/world.js')]);
+  const file = playsIn(['main']);
+  return ({ datasets, timeseries, pastPrices, ...given }) =>
+    engines.createEngines({ ...given, gate: openGate({ datasets, timeseries, ...(pastPrices ? { pastPrices } : {}) }), marketFile: () => file });
+}
+
+describe('a character of the main game', () => {
+  let found;
+
+  beforeAll(async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    found = await answersOf(await builder());
+  }, 120_000);
+
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  it.runIf(isRecording)('is recorded', () => {
+    expect(Object.keys(found.answers).filter((name) => hasNewField(found.answers[name]))).toEqual([]);
+    writeFileSync(FILE, `${JSON.stringify(found.names, null, 2)}\n`);
+  });
+
+  it.skipIf(isRecording)('has the answers of 2.4.2-beta.15 on every page', () => {
+    const before = JSON.parse(readFileSync(FILE, 'utf8'));
+    expect(Object.keys(found.names)).toEqual(Object.keys(before));
+    expect(Object.keys(before).filter((name) => found.names[name] !== before[name])).toEqual([]);
+  });
+});

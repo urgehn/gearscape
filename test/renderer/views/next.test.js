@@ -84,11 +84,11 @@ describe('next view', () => {
       'open-goal', 'close-goal', 'next-more', 'progress-mark', 'goal-boss', 'goal-skill',
       'focus-boss', 'focus-skill', 'clear-focus', 'set-focus',
       'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'setup-risk', 'setup-copy',
-      'travel-place', 'travel-have',
+      'travel-place', 'travel-have', 'market-answer', 'market-open',
     ]);
     expect(Object.keys(next.inputs)).toEqual([QUEST_STATE_INPUT]);
     // Its entry of the navigation leads to the list.
-    expect(next.home()).toEqual({ goal: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined });
+    expect(next.home()).toEqual({ goal: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, marketOpen: undefined, marketPick: undefined, marketProblem: undefined });
   });
 
   it('next view: renders every sample; the groups, ten rows each and Show more; the pinned task above Do now; State not known as a closed fold after Longer term, its rows with their control', () => {

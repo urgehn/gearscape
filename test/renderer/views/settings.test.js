@@ -40,6 +40,7 @@ describe('settings view', () => {
     expect(settingsView.render).toBeTypeOf('function');
     // The options of the app only: the account is chosen in the account menu, a setup's mode on the setup.
     expect(Object.keys(settingsView.actions)).toEqual([
+      'save-check-file',
       'save-runelite-dir',
       'default-runelite-dir',
       'activate-license',
@@ -50,7 +51,7 @@ describe('settings view', () => {
       'account-shown',
       'accounts-hide-others',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'license-key', 'owner-passphrase', 'slayer-auto-open', 'completion-sound', 'live-gear', 'update-channel', 'theme', 'wilderness-kept', 'wilderness-limit']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['check-from', 'check-to', 'runelite-dir', 'license-key', 'owner-passphrase', 'slayer-auto-open', 'completion-sound', 'live-gear', 'update-channel', 'theme', 'wilderness-kept', 'wilderness-limit']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {

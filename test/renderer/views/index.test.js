@@ -6,8 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import pkg from '../../../package.json';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { FOLDS, KEYED_FOLDS, setFold } from '../../../src/renderer/components/fold.js';
+import * as marketWords from '../../../src/renderer/components/market/words.js';
 import { NAV_GROUPS, focusSelector, pageTitle } from '../../../src/renderer/frame.js';
-import { toString } from '../../../src/renderer/html.js';
+import { html, toString } from '../../../src/renderer/html.js';
 import { ENTER_ATTRIBUTE, actedSelector } from '../../../src/renderer/motion.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -34,9 +35,11 @@ import {
   dashboardData,
   datasets,
   fakeContext,
+  heldBackSetup,
   nextFocusSamples,
   nextSample,
   nextStepsView,
+  playsOnMain,
   playstyleSamples,
   questsSample,
   SLAYER_KINDS,
@@ -51,12 +54,13 @@ import {
   testAccount,
   travelSample,
   upgradesSample,
+  upgradesViewFor,
   wildernessBossList,
   wildernessSetupViewFor,
 } from './samples.js';
 import { ASSISTANT_SAMPLES, ASSISTANT_STATES } from './geTradingAssistantSamples.js';
 import { ITEMS, tradingAnswer } from './geTradingSamples.js';
-import { PORTFOLIO_SAMPLES, PORTFOLIO_STATES, portfolioOf } from './portfolioSamples.js';
+import { PORTFOLIO_SAMPLES, PORTFOLIO_STATES, noPricesOf, portfolioOf } from './portfolioSamples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
@@ -88,6 +92,13 @@ const GLOBAL_ACTIONS = [
   'account-manage',
   'fold',
 ];
+// Every sentence about where a character plays, as it is written into a page. The words of its buttons stand elsewhere too.
+const textsOf = (value) => (typeof value === 'string' ? [value] : value !== null && typeof value === 'object' ? Object.values(value).flatMap(textsOf) : []);
+const MARKET_TEXTS = [
+  ...textsOf(marketWords), ...Object.values(marketWords.DOUBT_TEXTS).map((text) => text('Test Main')),
+  ...['titleText', 'waitingText', 'unsureText', 'noRatesText', 'hardcoreText', 'lostText'].map((name) => marketWords[name]('Test Main')),
+  ...['saved', 'not-saved'].map(marketWords.noticeText),
+].filter((text) => /[.?]$/.test(text)).map((text) => toString(html`${text}`));
 const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked', 'portfolio-checked'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
@@ -105,6 +116,11 @@ function withTwoInventories() {
   view.result.inventories.push(second);
   return view;
 }
+
+// Why a character gets no prices: another market, and one nobody knows, which the page asks about.
+const ASKED = [noPricesOf('hardcore'), noPricesOf('unknown', { ask: 'unsure' })];
+// A page that asks at the setup that is held back: by itself, and once the player tells it to.
+const askedAt = (sample) => ['now', 'unsure'].map((ask) => ({ ...sample, setup: heldBackSetup(sample.setup, noPricesOf('unknown', { ask })) }));
 
 // For each view: data sets that between them bring every part of its markup on screen.
 const SAMPLES = {
@@ -139,6 +155,13 @@ const SAMPLES = {
     accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: null }) }),
     accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: 'Could not reach secure.runescape.com' }) }),
     accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: 'not found on hiscores' }) }),
+    // Where it plays: not known, moved from Hardcore Worlds by the word of the player, and lost.
+    accountData({ market: playsOnMain({ market: 'unknown', basis: null, ask: 'now', periods: [] }) }),
+    accountData({ market: playsOnMain({ basis: 'player', canUndo: 'e1', canSay: ['hardcore', 'main'], periods: [{ id: 'p1', market: 'hardcore' }, { id: 'p2', market: 'main' }] }) }),
+    accountData({ market: playsOnMain({ wasLost: true, canSay: ['main'] }) }),
+    // RuneLite shows another save of it, or one the player said is their own.
+    accountData({ sync: syncState({ otherSave: { why: 'two-names', canClaim: true, isKnown: true, name: 'Test Main' } }) }),
+    accountData({ sync: syncState({ ownSaid: 'Test Main' }) }),
     // An account that has marked items as not usable in a setup, whose skills are older than a day.
     accountData({ active: accountAnswer(testAccount({ manual: { unusable: [4151, 11802] }, sections: { skills: { value: {}, source: 'hiscores', at: NOW - 2 * DAY } } })) }),
   ],
@@ -166,6 +189,8 @@ const SAMPLES = {
     // The list in its two other orders: under the tiers of the ladder, and by readiness.
     { list: bossList(), setup: null, sort: 'tier' },
     { list: bossList(), setup: null, sort: 'state' },
+    // For a character that gets no prices: why there are no gp rates, and the question where it plays.
+    ...ASKED.map((noPrices) => ({ list: bossList({ noPrices }), setup: null })),
     // One detail per setup the panel can show. The sample `hostile` is not among them: its
     // escaped text still reads " onerror=", which the check for handler attributes below would
     // take for one. The Bosses view and the panel each have an escaping test of their own. Of the
@@ -192,12 +217,16 @@ const SAMPLES = {
   slayer: [
     ...SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
     { ...slayerSample('blueDragons'), slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } },
+    ...askedAt(slayerSample('blueDragons')),
   ],
   // Every state of the page: no account, no bank, the list in each of its forms, nothing found and no
   // gear tables. Not `hostile`, for the reason given above. (The states below open rows and show more.)
-  upgrades: await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample)),
+  upgrades: [
+    ...(await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample))),
+    ...(await Promise.all(ASKED.map(async (noPrices) => ({ upgrades: await upgradesViewFor({ gp: null }, { noPrices, pricesAt: null }) })))),
+  ],
   // The list in each of its states, and a page of each kind (the states below open them).
-  playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples()],
+  playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples(), ...ASKED.map((noPrices) => ({ view: { ...playstyleSamples()[0].view, noPrices } }))],
   // The dashboard with a watched item and with prices out of date, its two empty states, and what
   // stands in its place for a locked and an ironman account; the best trade, the recorded trades, one
   // item, the alerts and the introduction (the states below open them).
@@ -211,12 +240,12 @@ const SAMPLES = {
     { locked: true },
     { ironman: true },
   ],
-  next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples()],
+  next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples(), ...askedAt(nextSample('vetion'))],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
   quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
   // The grid in each of its states, and the page of a skill (the states below open it) on its general
   // setup, on places and on a place without one. Not `hostile`, for the reason given above.
-  skilling: SKILLING_KINDS.filter((kind) => kind !== 'hostile').map(skillingSample),
+  skilling: [...SKILLING_KINDS.filter((kind) => kind !== 'hostile').map(skillingSample), ...askedAt(skillingSample('altar'))],
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),
@@ -243,6 +272,8 @@ const STATES = [
   ...ASSISTANT_STATES,
   // The Bank view: an item that is open, what is typed into its forms, and a filter.
   ...PORTFOLIO_STATES,
+  // The question where the character plays, opened from the line that stands for the prices.
+  { marketOpen: true },
   { filter: 'no such item', rsn: 'Iron Tester', addError: 'network', dirDraft: 'D:\\x', refreshing: true },
   { dirDraft: 'runelite', dirRefused: true },
   { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
@@ -291,7 +322,9 @@ const STATES = [
   { opened: { 11840: true, 25975: true, 7462: true }, places: { 25975: true } },
   { opened: { 11840: true }, shown: { buy: 20, 'save-10000000': 10, 'save-top': 10, earn: 10 } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true, gearPast: true, gearLimits: true } } },
+  { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, check: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true, gearPast: true, gearLimits: true } } },
+  // Account: the change of where it plays, with a market picked.
+  { marketOpen: true, marketPick: 'hardcore' },
   // Playstyle: the "Not for me" reasons of a suggestion opened.
   { rejecting: 'zulrah' },
 ];
@@ -442,6 +475,24 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
 
     expect(named.length).toBeGreaterThan(0);
     expect([...new Set(named)].filter((name) => !known.includes(name))).toEqual([]);
+  });
+
+  // question.js is held by a test of its own (test/renderer/components/market.test.js). Here is where the pages have it.
+  it('says nothing of markets to a character that has its prices, and asks the others once', () => {
+    if (view.id === 'account') return; // which says it to everybody, at its foot
+    const isAsking = Object.hasOwn(view.actions, 'market-answer');
+    const [without, having] = [true, false].map((lacks) => SAMPLES[view.id].filter((data) => /"noPrices":\{/.test(JSON.stringify(data)) === lacks));
+    const pageOf = (data, state) => toString(view.render(data, { now: NOW, ...state }));
+
+    for (const data of having) {
+      for (const state of STATES) {
+        const markup = pageOf(data, state);
+        expect(MARKET_TEXTS.filter((text) => markup.includes(text))).toEqual([]);
+      }
+    }
+    expect(without.length > 0).toBe(isAsking);
+    const boxes = without.flatMap((data) => STATES.map((state) => count(pageOf(data, { ...state, marketOpen: true }), 'id="market-box"')));
+    expect(Math.max(0, ...boxes)).toBe(isAsking ? 1 : 0);
   });
 
   it('names only inputs that exist', () => {

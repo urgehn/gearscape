@@ -7,12 +7,13 @@
 import { loaded } from './loadGuard.js';
 import { execFile } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { autoUpdater, Provider } from 'electron-updater';
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, Notification, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, session, shell } from 'electron';
 // The bundler copies the two icon files next to the main bundle; each import
 // is the file name of the copy.
 import iconIco from '../../assets/icon.ico';
@@ -21,23 +22,19 @@ import { BUILD } from '../shared/build.js';
 // The curated tables of the Setup Advisor. This is the one place the app imports them; the
 // engines get them as an argument.
 import { tables } from '../shared/data/index.js';
-import { readPortfolioSettings } from '../shared/portfolio/settings.js';
 // The rules of Next steps, which a seeded smoke run holds the steps to (smoke.js imports nothing).
 import { checkProgress } from '../shared/progress/check.js';
+import { assemble } from './assemble.js';
 import { createCache } from './cache.js';
+import { createClock } from './clock.js';
 import { isInstalledBuild, profileReport, useDevProfile } from './devProfile.js';
-import { createEngines } from './engines.js';
-import { createExchangeNotes } from './exchange/notes.js';
-import { createExchangeWatch } from './exchange/watch.js';
 import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
 import { inLog } from './inLog.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createPortfolioAlerts } from './portfolio/alerts.js';
-import { createPortfolioFiles } from './portfolio/files.js';
 import { createPastPrices } from './portfolio/past.js';
-import { createGearWatch } from './portfolio/watch.js';
 import { createProgressWatch } from './progressWatch.js';
 import { createReleases } from './releases.js';
 import { createSettings, defaultChannelForVersion } from './settings.js';
@@ -51,14 +48,11 @@ import {
   registerSmokeSteps,
   seededRunProblems,
   smokeAnswerFile,
+  smokeMarket,
   smokeReport,
   smokeSeedDir,
 } from './smoke.js';
-import { createAccountStore } from './sync/accountStore.js';
-import { createSync } from './sync/index.js';
-import { defaultRuneliteDir } from './sync/runeliteDir.js';
 import { detectRuneliteWindows } from './sync/windowTitle.js';
-import { createTrades } from './trades.js';
 import { createTradeAlerts } from './trading/alerts.js';
 import { createNotifier } from './trading/notifier.js';
 import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wiki/index.js';
@@ -66,7 +60,8 @@ import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wik
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
 
-// The public GitHub repository the releases are published to, for the update check (releases.js).
+// The public GitHub repository the releases are published to, for the update check (releases.js), and the address the hiscores
+// are given.
 const UPDATE_REPO = 'urgehn/gearscape';
 const UPDATE_TIMEOUT_MS = 15000;
 
@@ -247,6 +242,13 @@ function answerRequestsInside() {
   });
 }
 
+// Asks the player where a file is to go. → the place, or null where they closed the dialog. A smoke run has nobody to ask.
+async function pickFile(name) {
+  if (smokeCheck || mainWindow === null) return null;
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, { defaultPath: name, filters: [{ name: 'JSON', extensions: ['json'] }] });
+  return canceled || !filePath ? null : filePath;
+}
+
 // Local state that cannot be read must not keep the app from starting: it
 // carries on with the defaults, or without stored accounts.
 async function loadOrCarryOn(what, load) {
@@ -263,6 +265,8 @@ async function createServices() {
   const userData = app.getPath('userData');
   const { homedir, fetchImpl, detectWindows } = outsideWorld();
   const agent = userAgent(app.getVersion());
+  // Whoever runs the hiscores can see what asks them, and where to say so.
+  const hiscoresAgent = userAgent(app.getVersion(), { contact: `https://github.com/${UPDATE_REPO}` });
 
   // A fresh install follows the channel of the build it is (beta build → beta, stable build →
   // stable); a stored choice still wins once load() reads it.
@@ -271,17 +275,18 @@ async function createServices() {
   });
   await loadOrCarryOn('the settings', () => settings.load());
   await loadOrCarryOn('which build ran last', () => noteInstalled(settings, BUILD));
-  const store = createAccountStore(path.join(userData, 'accounts'));
-  await loadOrCarryOn('the stored accounts', () => store.load());
 
+  // What time it is for certain, by what the servers say that are asked anyway. So every client tells it of their answers.
+  const clock = createClock();
+  const onServerTime = clock.heard;
   // One client for the datasets and the price history of single items, which then share its limit
   // on requests under way.
-  const http = createHttp({ fetchImpl, userAgent: agent });
+  const http = createHttp({ fetchImpl, userAgent: agent, onServerTime });
   const datasets = createDatasets({
     http,
     // The wiki's own API is asked one request at a time. The app asks for every dataset at
     // start, and through the shared client two of those requests would be under way at once.
-    wikiHttp: createHttp({ fetchImpl, userAgent: agent, timeoutMs: WIKI_API_TIMEOUT_MS, maxConcurrent: 1 }),
+    wikiHttp: createHttp({ fetchImpl, userAgent: agent, onServerTime, timeoutMs: WIKI_API_TIMEOUT_MS, maxConcurrent: 1 }),
     // Not 'cache': Chromium keeps its own 'Cache' folder in userData, and on
     // Windows and macOS that would be the same folder.
     cache: createCache(path.join(userData, 'wiki-cache')),
@@ -302,68 +307,40 @@ async function createServices() {
     slayerWatch.observe(account, state);
     progressWatch.observe(account, state);
   };
-  // Writes down every offer that is seen in the Grand Exchange slots, from the exporter's files as they come.
-  const exchangeNotes = createExchangeNotes({ dir: userData, app: app.getVersion(), isKnown: (id) => store.get(id) !== null });
-  const exchangeWatch = createExchangeWatch({
-    dir: () => settings.get().runeliteDir || defaultRuneliteDir(homedir),
-    accountOf: (rsn) => {
-      const account = store.findByRsn(rsn);
-      return account === null || settings.get().hiddenAccountIds.includes(account.id) ? null : account;
-    },
-    notes: exchangeNotes,
-  });
-  // Writes down what every snapshot shows of the gear: the offers for it and the days it was used. It asks the
-  // engines below what is gear, and they ask it in turn what the newest snapshot said.
-  const portfolioFiles = createPortfolioFiles({ dir: userData });
-  const gearWatch = createGearWatch({
-    files: portfolioFiles,
-    isGear: () => engines.isGear(),
-    isOn: () => readPortfolioSettings(settings.get()).watch,
-    isKnown: (id) => store.get(id) !== null,
-    onSettled: exchangeNotes.answered,
-  });
-  const sync = createSync({
-    settings,
-    store,
-    // A client of its own, so a slow hiscores answer never holds up a wiki download.
-    http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: HISCORES_TIMEOUT_MS, maxConcurrent: 1 }),
-    homedir,
-    detectWindows,
-    // The sync sends 'sync-status' and 'account-changed'. The window hears of them first.
-    emit: (event, payload) => {
-      sendToWindow(event, payload);
-      lookAtTask();
-    },
-    onSnapshot: gearWatch.seen,
-  });
   // The licence (licensing.js) decides what the engines withhold. A smoke run has none and stays
   // fully unlocked, and reaches no network: no licence check is built outside a normal run.
   const licensing = smokeCheck
     ? null
     : createLicensing({
-        http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: LICENSE_TIMEOUT_MS, maxConcurrent: 1 }),
+        http: createHttp({ fetchImpl, userAgent: agent, onServerTime, timeoutMs: LICENSE_TIMEOUT_MS, maxConcurrent: 1 }),
         productId: GUMROAD_PRODUCT_ID,
         settings,
         ownerHash: OWNER_HASH,
         secret: LICENSE_SECRET,
         now: () => Date.now(),
       });
-  const timeseries = createTimeseriesCache({ http });
-  // The trades the player records, in a folder of their own beside the accounts.
-  const trades = createTrades({ dir: path.join(userData, 'trades') });
-  const engines = createEngines({
-    datasets,
-    store,
+  // The accounts and all that follows them.
+  const accounts = assemble({
+    dir: userData,
+    app: app.getVersion(),
+    clock,
     settings,
     tables,
-    isUnlocked: licensing?.isUnlocked ?? (() => true),
-    timeseries,
-    trades,
-    emit: sendToWindow,
-    portfolioFiles,
+    datasets,
+    timeseries: createTimeseriesCache({ http }),
     pastPrices: createPastPrices({ http }),
-    gearWatch,
+    // A client of its own, so a slow hiscores answer never holds up a wiki download.
+    hiscoresHttp: createHttp({ fetchImpl, userAgent: hiscoresAgent, onServerTime, timeoutMs: HISCORES_TIMEOUT_MS, maxConcurrent: 1 }),
+    homedir,
+    detectWindows,
+    isUnlocked: licensing?.isUnlocked ?? (() => true),
+    emit: sendToWindow,
+    pickFile,
+    writeFile,
+    onSync: lookAtTask,
   });
+  const { store, markets, sync, engines, marketDesk } = accounts;
+  await loadOrCarryOn('the stored accounts', () => accounts.load());
   // Shows an alert, and sends the page `event` when it is clicked. A smoke run shows none.
   const notifierFor = (event) => (smokeCheck
     ? async () => false
@@ -380,12 +357,16 @@ async function createServices() {
   const tradeAlerts = createTradeAlerts({
     settings,
     activeId,
+    marketOf: markets.marketOf,
+    stampOf: markets.stampOf,
     look: engines.trading.look,
     notify: notifierFor('trading-open'),
   });
   const portfolioAlerts = createPortfolioAlerts({
     settings,
     activeId,
+    marketOf: markets.marketOf,
+    stampOf: markets.stampOf,
     desk: engines.portfolio,
     notify: notifierFor('portfolio-open'),
   });
@@ -407,7 +388,7 @@ async function createServices() {
         Provider,
         // A client of its own, so a check neither waits for a wiki download nor holds one up.
         releases: createReleases({
-          http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: UPDATE_TIMEOUT_MS, maxConcurrent: 1 }),
+          http: createHttp({ fetchImpl, userAgent: agent, onServerTime, timeoutMs: UPDATE_TIMEOUT_MS, maxConcurrent: 1 }),
           repo: UPDATE_REPO,
         }),
         settings,
@@ -425,26 +406,27 @@ async function createServices() {
     store,
     datasets,
     engines,
+    marketDesk,
     settings,
     openExternal: (url) => shell.openExternal(url),
     copyText: (text) => clipboard.writeText(text),
     licensing,
     testAlert: tradeAlerts.test,
+    saveCheckFile: accounts.saveCheckFile,
     installUpdate: updater?.install,
     checkUpdate: updater?.checkNow,
   });
 
-  return { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts, portfolioAlerts, exchangeNotes, exchangeWatch };
+  return { ...accounts, accounts, datasets, settings, updater, licensing, tradeAlerts, portfolioAlerts };
 }
 
-// The end of the app: nothing is looked at any more, and the notes that wait go to the disk at once.
+// The end of the app: nothing is looked at any more, and what waits goes to the disk at once.
 function endServices() {
   if (!services) return;
-  services.sync.stop();
   services.tradeAlerts.stop();
   services.portfolioAlerts.stop();
-  services.exchangeWatch.stop();
-  services.exchangeNotes.close();
+  services.accounts.stop();
+  services.accounts.close();
 }
 
 function createWindow() {
@@ -509,7 +491,7 @@ async function onReady() {
     // run answers the channel it asks for them over.
     if (smokeSeedDir(process.env) !== null) {
       registerSmokeSteps({ ipcMain, isTrustedSender, sync: services.sync, store: services.store, settings: services.settings });
-      smokeCheck.hold(seededRunProblems({ ...services, checkProgress }).then((problems) => problems.forEach(smokeCheck.problem)));
+      smokeCheck.hold(seededRunProblems({ ...services, checkProgress, market: smokeMarket(process.env) }).then((problems) => problems.forEach(smokeCheck.problem)));
     }
   }
   createWindow();

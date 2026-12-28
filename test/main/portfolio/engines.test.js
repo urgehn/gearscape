@@ -1,14 +1,22 @@
 // The portfolio through the engines, over the fixtures of the wiki: where the gear of an account is needed is worked out from its
 // bank as every setup is, in the background, and kept for as long as nothing changed that decides it.
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEngines } from '../../../src/main/engines.js';
+import { createPriceGate } from '../../../src/main/market/gate.js';
+import { createMarketStore } from '../../../src/main/market/store.js';
 import { DEFAULT_SETTINGS } from '../../../src/main/settings.js';
 import { createDatasets } from '../../../src/main/wiki/index.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf } from '../../../src/shared/portfolio/days.js';
 import { emptyUse } from '../../../src/shared/portfolio/use.js';
 import { xpForLevel } from '../../../src/shared/skills.js';
+import { playsIn } from '../../shared/market/playsIn.js';
+import { WHIP, offerOf } from '../../shared/portfolio/data.js';
 import * as fx from '../../shared/setup/data.js';
+import { openGate } from '../market/open.js';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -61,6 +69,7 @@ const again = (account, sections = {}, more = {}) => ({
 });
 
 // The engines over those values, with a portfolio in memory. without: datasets that cannot be fetched. loads: loaders in place of those of the values.
+// more: what the engines are given beside or in place of that, or a function that makes it from the datasets.
 function world({ accounts = [holding()], without = [], loads = {}, more = {} } = {}) {
   const clock = { now: fx.FIXTURE_NOW };
   const stored = new Map(accounts.map((account) => [account.id, account]));
@@ -77,14 +86,14 @@ function world({ accounts = [holding()], without = [], loads = {}, more = {} } =
   const yieldImpl = vi.fn(() => turns.held ?? Promise.resolve());
   const waitImpl = vi.fn(() => (turns.late ? Promise.resolve() : new Promise(() => {})));
   const emit = vi.fn();
+  const gate = openGate({ datasets, pastPrices: { ask: async () => false, held: () => ({ at: clock.now, prices: {} }), state: () => 'ready' } });
   const engines = createEngines({
-    datasets, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, waitImpl, emit, now: () => clock.now,
-    pastPrices: { ask: async () => false, held: () => ({ at: clock.now, prices: {} }), state: () => 'ready' },
-    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [], isOther: () => false }, ...more,
+    gate, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, waitImpl, emit, now: () => clock.now,
+    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [] }, ...(typeof more === 'function' ? more(datasets) : more),
   });
   const [{ id }] = accounts;
   return {
-    engines, portfolio: engines.portfolio, datasets, settings, clock, yieldImpl, waitImpl, turns, emit, id,
+    engines, portfolio: engines.portfolio, gate, datasets, settings, clock, yieldImpl, waitImpl, turns, emit, id,
     put: (account) => stored.set(account.id, account),
     account: () => stored.get(id),
     // The first copy of every dataset.
@@ -219,6 +228,18 @@ describe('what is worked out again', () => {
       all.put(again(all.account(), sections));
       expect(await isMadeAgain(all), JSON.stringify(sections).slice(0, 60)).toBe(false);
     }
+    await all.renew('prices');
+    expect(await isMadeAgain(all)).toBe(false);
+  });
+
+  // On the way through the Wilderness it is the prices that say what may be risked.
+  it('is whether there are prices, and not which', async () => {
+    const wiki = { prices: null };
+    const all = await made({ loads: { prices: async () => wiki.prices ?? Promise.reject(new Error('offline')) } });
+    expect(await isMadeAgain(all)).toBe(false);
+    wiki.prices = fx.prices();
+    await all.renew('prices');
+    expect(await isMadeAgain(all)).toBe(true);
     await all.renew('prices');
     expect(await isMadeAgain(all)).toBe(false);
   });
@@ -416,35 +437,123 @@ describe('where the needs cannot be told', () => {
   });
 });
 
+describe('where the gear is needed, and the prices', () => {
+  it('is asked for by nobody whose market is not the main game, and is there again at once in it', async () => {
+    const all = await made();
+    all.gate.set('unknown');
+    expect((await all.portfolio.view(all.id)).needs).toBe('off');
+    await quietIn(all);
+    all.yieldImpl.mockClear();
+    all.gate.set('main');
+    expect((await all.portfolio.view(all.id)).needs).toBe('ready');
+    expect(all.yieldImpl).not.toHaveBeenCalled();
+  });
+});
+
 describe('the engines without the parts of the portfolio', () => {
   it('still answer, and keep nothing that is recorded', async () => {
-    const all = world({ more: { portfolioFiles: undefined, pastPrices: undefined, gearWatch: undefined, emit: undefined } });
+    const all = world({ more: { portfolioFiles: undefined, gearWatch: undefined, emit: undefined } });
     await all.download();
 
     const view = await all.portfolio.view(all.id);
-    expect(view).toMatchObject({ premium: true, month: 'failed', needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false }, totals: { paid: null } });
+    expect(view).toMatchObject({ premium: true, needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false, keptOut: [] }, totals: { paid: null } });
     expect(view.bank).toBe(await all.engines.bank(all.id));
     expect(await all.portfolio.record(all.id, { side: 'buy', itemId: CLAWS, quantity: 1, price: 5, day: null })).toEqual({ error: 'not-saved' });
   });
 });
 
-describe('what the watch says of the newest snapshot', () => {
-  it('reaches the page, for the account it is of', async () => {
-    const other = { ...holding(), id: 'hash:2' };
-    const all = world({ accounts: [holding(), other], more: { gearWatch: { setupsOf: () => [], leftOut: (id) => (id === 'hash:2' ? ['combat'] : []), isOther: (id) => id === 'hash:2' && 'guessed' } } });
-    await all.download();
-    expect((await all.portfolio.view(all.id)).watch).toMatchObject({ leftOut: [], otherSave: false });
-    expect((await all.portfolio.view('hash:2')).watch).toMatchObject({ leftOut: ['combat'], otherSave: 'guessed' });
+describe('what the player leaves out', () => {
+  // A book in memory, with one purchase of a whip that GearScape saw.
+  const whip = { ...offerOf(WHIP, 1, 2_000_000, dayOf(fx.FIXTURE_NOW - 5 * DAY)), inSlot: false };
+  const bookFile = () => {
+    const file = { content: { ...emptyBook(), offers: [whip] } };
+    file.get = async () => file.content;
+    file.change = vi.fn(async (_account, fn) => {
+      file.content = (await fn(file.content, {})).book;
+    });
+    return file;
+  };
+  const filesOf = (book) => ({ book, use: { get: async () => emptyUse() } });
+  const PAST = { ask: async () => false, held: () => ({ at: fx.FIXTURE_NOW, prices: {} }), state: () => 'ready' };
+
+  let dir;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-left-out-'));
+  });
+  afterEach(() => fs.rm(dir, { recursive: true, force: true }));
+
+  it('does not count as a change of market', async () => {
+    const onChange = vi.fn();
+    const markets = createMarketStore({ dir, onChange, now: () => fx.FIXTURE_NOW });
+    const player = { id: holding().id, rsn: 'Test Main' };
+    await markets.change(player, () => playsIn(fx.FIXTURE_NOW, ['main']));
+    const book = bookFile();
+    const all = await made({ more: (datasets) => ({
+      gate: createPriceGate({
+        datasets, timeseries: { get: async () => null, held: () => null }, pastPrices: PAST, marketOf: markets.marketOf, stampOf: markets.stampOf, viewOf: () => ({ market: 'main' }),
+      }),
+      marketFile: markets.held, changeMarket: (id, fn) => markets.change({ ...player, id }, fn), portfolioFiles: filesOf(book),
+    }) });
+    const upgrades = await all.engines.upgrades(all.id);
+    await quietIn(all);
+    for (const spy of [onChange, all.yieldImpl]) spy.mockClear();
+    expect((await all.portfolio.view(all.id)).totals.paid).toBe(2_000_000);
+
+    for (const [counted, paid] of [['no', null], ['auto', 2_000_000], ['no', null]]) {
+      expect(await all.portfolio.count(all.id, { id: whip.id, counted })).toEqual({ ok: true });
+      expect((await all.portfolio.view(all.id)).totals.paid, counted).toBe(paid);
+      expect(await all.engines.upgrades(all.id)).toBe(upgrades);
+    }
+    expect(markets.held(all.id).records[whip.id].leftOut).toBe(fx.FIXTURE_NOW);
+    await quietIn(all);
+    for (const spy of [onChange, all.yieldImpl]) expect(spy).not.toHaveBeenCalled();
+
+    // What a change of market does, so that this can be told from none.
+    await markets.change(player, () => playsIn(fx.FIXTURE_NOW, ['main'], ['hardcore', fx.FIXTURE_NOW - DAY]));
+    await all.engines.upgrades(all.id);
+    for (const spy of [onChange, all.yieldImpl]) expect(spy).toHaveBeenCalled();
   });
 
-  it('is corrected by the player there', async () => {
-    const claim = vi.fn(async (id) => id === 'hash:1');
-    const all = world({ more: { gearWatch: { setupsOf: () => [], leftOut: () => [], isOther: () => 'guessed', claim } } });
+  it('is not left out by engines that cannot write down when it was', async () => {
+    const book = bookFile();
+    const { portfolio, id } = world({ more: { portfolioFiles: filesOf(book) } });
+    expect(await portfolio.count(id, { id: whip.id, counted: 'no' })).toEqual({ error: 'not-saved' });
+    expect(book.change).not.toHaveBeenCalled();
+    expect(said.mock.calls).toEqual([['Could not store a change of the portfolio:', 'unknown']]);
+  });
+
+  it('is handed out with the rest of the book, each offer with how sure Bank is of it', async () => {
+    const { portfolio, id } = world({ more: { portfolioFiles: filesOf(bookFile()) } });
+    expect(await portfolio.marked(id)).toEqual([{ ...whip, mark: 'confirmed' }]);
+  });
+});
+
+describe('what is said of the newest snapshot', () => {
+  const OTHER = { why: 'two-names', canClaim: true, isKnown: true, name: 'Test Main' };
+  const savesOf = (more) => ({ isOther: () => false, keptOut: () => [], claim: async () => false, unclaim: async () => false, ...more });
+
+  it('reaches the page, for the account it is of', async () => {
+    const other = { ...holding(), id: 'hash:2' };
+    const all = world({ accounts: [holding(), other], more: {
+      gearWatch: { setupsOf: () => [], leftOut: (id) => (id === 'hash:2' ? ['combat'] : []) },
+      saves: savesOf({ isOther: (id) => id === 'hash:2' && OTHER, keptOut: (id) => (id === 'hash:2' ? ['bank'] : []) }),
+    } });
+    await all.download();
+    expect((await all.portfolio.view(all.id)).watch).toMatchObject({ leftOut: [], otherSave: false, keptOut: [] });
+    expect((await all.portfolio.view('hash:2')).watch).toMatchObject({ leftOut: ['combat'], otherSave: OTHER, keptOut: ['bank'] });
+  });
+
+  it('is corrected by the player there, and that taken back', async () => {
+    const [claim, unclaim] = [vi.fn(async (id) => id === 'hash:1'), vi.fn(async (id) => id === 'hash:2')];
+    const all = world({ more: { saves: savesOf({ claim, unclaim }) } });
     expect(await all.portfolio.ownSave('hash:1')).toEqual({ ok: true });
     expect(await all.portfolio.ownSave('hash:2')).toEqual({ error: 'not-now' });
     expect(claim.mock.calls).toEqual([['hash:1'], ['hash:2']]);
-    // Without a watch there is nothing to correct.
-    expect(await world({ more: { gearWatch: undefined } }).portfolio.ownSave('hash:1')).toEqual({ error: 'not-now' });
+    expect(await all.portfolio.ownSave('hash:1', { isOwn: false })).toEqual({ error: 'not-now' });
+    expect(await all.portfolio.ownSave('hash:2', { isOwn: false })).toEqual({ ok: true });
+    expect(unclaim.mock.calls).toEqual([['hash:1'], ['hash:2']]);
+    // Where nobody judges whose save it is, there is nothing to correct.
+    for (const isOwn of [true, false]) expect(await world().portfolio.ownSave('hash:1', { isOwn })).toEqual({ error: 'not-now' });
   });
 });
 

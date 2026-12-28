@@ -20,6 +20,7 @@ import { fold } from './fold.js';
 import { isGoalId } from './goalId.js';
 import { GOAL_TYPE_LABELS } from './goalRow.js';
 import { gettingThere } from './gettingThere.js';
+import { marketQuestion } from './market/question.js';
 import { quietReasonLine, reasonLine, reasonList } from './reasonLine.js';
 import { leafMarks, reqLines } from './reqLines.js';
 import { setupPanel, wikiPageUrl } from './setupPanel.js';
@@ -167,17 +168,18 @@ function caBody(panel, now) {
 
 // --- A milestone --------------------------------------------------------------------------------
 
-function unlockBody(panel, now) {
+// noPrices: why the character gets no prices, null where it does. market: as goalPanel() takes it.
+function unlockBody(panel, now, noPrices, market) {
   const bosses = records(panel.bosses).filter((boss) => isText(boss.key) && isText(boss.name));
   const items = records(panel.items).filter((item) => isText(item.name));
   return [
     isRecord(panel.have) ? reasonLine(panel.have, now) : '',
     requirementsPart(panel.requirements, now),
     bosses.length === 0 ? '' : part(TITLES.unlockBosses, html`<div class="goal-bosses">${bosses.map((boss) => html`<div class="goal-boss"><span class="goal-boss-name">${boss.name}</span>${bossButton(boss.key)}</div>`)}</div>`),
-    // A price that is not known is no price: nothing is said of it.
+    // A price that is not known is no price: nothing is said of it. Where there are none for the character, it is said why.
     items.length === 0 ? '' : part(TITLES.unlockItems, html`<ul class="goal-prices">${items.map((item) => html`<li class="goal-price-item">${item.name}${
       Number.isFinite(item.price) && item.price > 0 ? html`<span class="rec-price">about ${formatGp(item.price)}</span>` : ''
-    }</li>`)}</ul>`),
+    }</li>`)}</ul>${market === undefined ? '' : marketQuestion(noPrices, market)}`),
   ];
 }
 
@@ -270,8 +272,9 @@ function needCard(parts) {
 // detail: a GoalDetail { accountId, goal, panel }. parts: { setup, setupFailed, travel, travelFailed,
 // missing } — the SetupView and the TravelView of the step's activity as the view holds them (null
 // while none is, or one of another activity or account), whether asking for each threw, and the
-// datasets the step's view names as missing. state: { now, folds, setup, travel } — the open folds,
-// the state of the setup panel and of the card of Getting there. said: the reasons the summary of the
+// datasets the step's view names as missing. state: { now, folds, setup, travel, market } — the open folds,
+// the state of the setup panel and of the card of Getting there, and the state of the view where it asks
+// where the character plays (components/market/question.js). said: the reasons the summary of the
 // page says already. → markup: the card "What do I need" and, for a boss and the Slayer task, the
 // cards of Getting there and the setup.
 export function goalPanel(detail, parts = {}, state = {}, said = []) {
@@ -283,7 +286,7 @@ export function goalPanel(detail, parts = {}, state = {}, said = []) {
     case 'quest': return needCard(questBody(panel, now, said));
     case 'diary': return needCard(diaryBody(panel, now, folds));
     case 'ca': return needCard(caBody(panel, now));
-    case 'unlock': return needCard(unlockBody(panel, now));
+    case 'unlock': return needCard(unlockBody(panel, now, detail.noPrices, state.market));
     case 'skill': return needCard(skillBody(panel, now));
     case 'bossLearn':
     case 'bossFarm':

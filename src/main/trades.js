@@ -6,7 +6,8 @@
 import { LEDGER_VERSION, cleanLedger, emptyLedger, mergeLedgers } from '../shared/trading/ledger.js';
 import { createAccountFiles } from './accountFiles.js';
 
-export function createTrades({ dir, now, newId }) {
+// mayJoin(id, namedId) → true where what is under the name of an account may be folded into it (accountFiles.js).
+export function createTrades({ dir, now, newId, mayJoin }) {
   const files = createAccountFiles({
     dir,
     what: 'trades',
@@ -21,6 +22,7 @@ export function createTrades({ dir, now, newId }) {
     merge: mergeLedgers,
     now,
     newId,
+    mayJoin,
   });
 
   return {

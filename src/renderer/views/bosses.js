@@ -21,6 +21,8 @@ import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { ratesQuestion } from '../components/market/question.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { bossFacts, bossTile, favoriteStar, whyOf } from '../components/bossRow.js';
@@ -51,8 +53,8 @@ const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
 
 // What load() ties to the account the list came back for. The filter is not account data.
 // travelOpen: the places of the open boss whose other ways are shown (Getting there). asked: the
-// setup of a boss another view opened it on (openBossPatch).
-const ACCOUNT_FIELDS = ['open', 'onTask', 'expanded', 'inventoryTab', 'travelOpen', 'asked'];
+// setup of a boss another view opened it on (openBossPatch). The last ones are of the question where the character plays.
+const ACCOUNT_FIELDS = ['open', 'onTask', 'expanded', 'inventoryTab', 'travelOpen', 'asked', ...MARKET_FIELDS];
 // The kill count and the Combat Achievements stand on lines of their own, so a row does not
 // say them a second time among its positives.
 const SAID_ABOVE = ['EXPERIENCE', 'CA_PROGRESS'];
@@ -460,6 +462,7 @@ function listView(list, state, sort, favorites, unlocked) {
   const more = moreFilters(filter, foldOpen(state, 'filters'));
   return html`<div class="stack">
     ${listNotices(list)}
+    ${ratesQuestion(list.noPrices, state)}
     ${bankChip(list.bank, state.now)}
     <div class="boss-bar">
       <div class="boss-search" id="boss-search">${searchBox(state)}</div>
@@ -586,6 +589,7 @@ function detail(row, data, state, favorites) {
   const { facts } = bossFacts(row, now, data.locked === true ? ['kc', 'ca', 'gp', 'gear'] : ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
+    ${ratesQuestion(data.list.noPrices, state)}
     ${unlockBanner(row, now)}
     <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${freeBadge(row, data.unlocked)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}${bossFocusButton(row.key, data.focusTarget ?? null)}</span></div>${levels(row.soft)}</section>
     ${bankChip(data.list.bank, now)}
@@ -699,7 +703,7 @@ const view = {
   // the list, with no boss open and nothing of a boss kept. The search, the filters and the rows
   // that are open stay as the player left them.
   home() {
-    return { open: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, asked: undefined };
+    return { open: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, asked: undefined, ...closedMarket() };
   },
 
   // What the top bar says after the title of the view while a boss is open: its name, with the
@@ -983,6 +987,7 @@ const view = {
 
     // Getting there of the open boss: the other ways of a place, and "I have this" (gettingThere.js).
     ...travelActions(shownTravel),
+    ...QUESTION_ACTIONS,
   },
 
   inputs: {
@@ -1032,20 +1037,22 @@ function smokeBoss(list) {
 // mode" off and on again, shows it as the wiki recommends it and from the bank again, and goes back
 // to the list. Where the page does not show the switch and its line in bank mode, or the loss of an
 // alternative in Recommended, it logs one line for each (smokeSeesRisk), which fails the run: the
-// seeded profile holds the six Wilderness pages of the fixtures, and prices.
+// seeded profile holds the six Wilderness pages of the fixtures, and prices. For a character that gets no prices it looks for
+// the reason and for the setup that is held back instead.
 async function wildernessSmoke(getContext) {
   const row = listOf(getContext().data?.list?.rows).find((entry) => entry?.hasSetup === true && isRecord(entry.wilderness));
   if (!row) return;
   const where = `the page of the Wilderness boss "${isText(row.name) ? row.name : row.key}"`;
+  const hasPrices = !isRecord(getContext().data.list.noPrices);
   await view.actions['open-boss'](getContext(), { boss: row.key });
   await view.actions['setup-mode'](getContext(), { mode: 'bank' });
-  smokeSeesRisk(getContext(), 'bank', where);
-  for (let turn = 0; turn < 2; turn += 1) {
+  smokeSeesRisk(getContext(), 'bank', where, { hasPrices });
+  for (const isOn of [false, true]) {
     await view.actions['setup-risk'](getContext(), {});
-    smokeSeesRisk(getContext(), 'bank', where);
+    smokeSeesRisk(getContext(), 'bank', where, { hasPrices, isOn });
   }
   await view.actions['setup-mode'](getContext(), { mode: 'recommended' });
-  smokeSeesRisk(getContext(), 'recommended', where);
+  smokeSeesRisk(getContext(), 'recommended', where, { hasPrices });
   await view.actions['setup-mode'](getContext(), { mode: 'bank' });
   await view.actions['close-boss'](getContext(), {});
 }

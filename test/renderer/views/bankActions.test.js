@@ -9,7 +9,7 @@ import bank from '../../../src/renderer/views/bank.js';
 import { addEntry, removeEntry } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { NOW, fakeContext } from './samples.js';
-import { BOOK, CLAWS, M, PICKAXE, RAPIER, RING, WEBWEAVER, ago, gearPage, gearView, seriesOf } from './portfolioSamples.js';
+import { BOOK, CLAWS, M, PICKAXE, RAPIER, RING, TWO_NAMES, WEBWEAVER, ago, gearPage, gearView, noPricesOf, seriesOf, withoutPrices } from './portfolioSamples.js';
 
 const { actions, inputs } = bank;
 const ACCOUNT = 'hash:1';
@@ -281,6 +281,13 @@ describe('the records and marks of an item', () => {
     expect(portfolio.mark).toHaveBeenLastCalledWith({ accountId: ACCOUNT, itemId: CLAWS, keep: true });
   });
 
+  it('leave out a purchase or a sale of what has no page, from the list of all', async () => {
+    const ctx = page('dragon claws');
+    delete ctx.state.gear;
+    await actions['gear-deal-count'](ctx, { id: 'f1', counted: 'no' });
+    expect(ctx.api.portfolio.count).toHaveBeenCalledWith({ accountId: ACCOUNT, id: 'f1', counted: 'no' });
+  });
+
   it('say at their own place that they could not be changed', async () => {
     const ctx = page('dragon claws', {}, { remove: refuse('no-entry'), mark: refuse('not-saved') });
     await actions['gear-remove'](ctx, { id: 'e2' });
@@ -292,14 +299,14 @@ describe('the records and marks of an item', () => {
   });
 });
 
-describe('saying that RuneLite shows the main save', () => {
-  const guessed = () => {
+describe('saying that RuneLite shows the own save', () => {
+  const unsure = () => {
     const view = gearView();
-    return { ...view, watch: { ...view.watch, otherSave: 'guessed' } };
+    return { ...view, watch: { ...view.watch, otherSave: TWO_NAMES } };
   };
-  const press = async (portfolio, event) => {
-    const ctx = on(guessed(), {}, portfolio);
-    await actions['gear-own-save'](ctx, {}, event);
+  const press = async (portfolio, event, dataset = {}) => {
+    const ctx = on(unsure(), {}, portfolio);
+    await actions['gear-own-save'](ctx, dataset, event);
     return ctx;
   };
 
@@ -307,21 +314,35 @@ describe('saying that RuneLite shows the main save', () => {
     const ctx = await press();
     expect(ctx.api.portfolio.ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT }]]);
     expect(ctx.reload).toHaveBeenCalledTimes(1);
-    expect(ctx.focus.mock.calls).toEqual([['[id="gear-figure-idle"]']]);
-    expect(toString(bank.render(ctx.data, { now: NOW }))).toContain('id="gear-figure-idle"');
+    // First where a line stands in the place of that one, if any does.
+    expect(ctx.focus.mock.calls).toEqual([['[id="own-save"]']]);
+    expect(toString(bank.render(ctx.data, { now: NOW }))).toContain('id="own-save"');
     expect(ctx.state.gearProblem).toBeUndefined();
+  });
+
+  it('goes on at what stands above once no line does', async () => {
+    const ctx = on(unsure());
+    ctx.focus = vi.fn((selector) => selector === '[id="gear-figure-idle"]');
+    await actions['gear-own-save'](ctx, {});
+    expect(ctx.focus.mock.calls.at(-1)).toEqual(['[id="gear-figure-idle"]']);
+    expect(toString(bank.render(gearView(), { now: NOW }))).toContain('id="gear-figure-idle"');
+  });
+
+  it('is taken back by the button of that line, and by nothing else', async () => {
+    expect((await press({}, undefined, { own: 'no' })).api.portfolio.ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT, isOwn: false }]]);
+    for (const own of ['yes', '']) expect((await press({}, undefined, { own })).api.portfolio.ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT }]]);
   });
 
   it('says beside the button when that cannot be done now, and on the page when another account is open', async () => {
     const refused = await press({ ownSave: refuse('not-now') });
     expect(refused.state.gearProblem).toEqual({ key: null, field: 'save', code: 'not-now' });
-    expect(toString(bank.render(guessed(), { now: NOW, ...refused.state }))).toContain('That can&#39;t be changed right now.');
+    expect(toString(bank.render(unsure(), { now: NOW, ...refused.state }))).toContain('That can&#39;t be changed right now.');
     const elsewhere = await press({ ownSave: vi.fn(async () => null) });
     expect(elsewhere.state.gearProblem).toEqual({ key: null, field: 'page', code: 'other-account' });
   });
 
   it('leaves the keyboard at the name of the item where it was told on the page of one', async () => {
-    const ctx = on(guessed(), { gear: 'dragon claws' });
+    const ctx = on(unsure(), { gear: 'dragon claws' });
     ctx.focus = vi.fn((selector) => selector === '[id="gear-page"]');
     await actions['gear-own-save'](ctx, {});
     expect(ctx.focus).toHaveLastReturnedWith(true);
@@ -462,14 +483,16 @@ describe('the limits', () => {
 
 describe('the smoke steps', () => {
   // The page over a book that takes what is written down and gives it back, and what it holds asked for as a smoke run does.
+  // over: what of the account is not as in the samples, or a function that says it for the book of the moment.
   async function running({ over = {}, portfolio = {}, series = seriesOf(29, M, 2 * M), blindTo = [] } = {}) {
     let book = BOOK;
     const changes = [];
+    const given = () => (typeof over === 'function' ? over(book) : { book, ...over });
     const ctx = fakeContext(vi, {
       api: {
         portfolio: {
-          get: async () => gearView({ book, ...over }),
-          item: async ({ key }) => gearPage(key, { book, ...over }).item,
+          get: async () => gearView(given()),
+          item: async ({ key }) => gearPage(key, given()).item,
           record: async ({ accountId, ...entry }) => {
             changes.push(['record', accountId, entry]);
             ({ book } = addEntry(book, entry, { now: NOW, id: 'smoke' }));
@@ -526,6 +549,25 @@ describe('the smoke steps', () => {
     };
     const { failures } = await running({ portfolio: { get } });
     expect(failures).toEqual([]);
+  });
+
+  // Nothing is worth anything there, so nothing is worth a look and no item has a chart. What is written down stays.
+  it('look for the reason on the page of a character without prices, and still write a purchase down and take it back', async () => {
+    const { ctx, changes, failures } = await running({ over: (book) => withoutPrices('hardcore', { book }) });
+    expect(failures).toEqual([]);
+    expect(changes).toEqual([
+      ['record', ACCOUNT, expect.objectContaining({ side: 'buy', quantity: 1, price: 1_234_567, day: null })],
+      ['remove', ACCOUNT, 'smoke'],
+    ]);
+    expect(ctx.api.geTrading.series).not.toHaveBeenCalled();
+    expect(ctx.state.gear).toBeUndefined();
+  });
+
+  it('say where such a page gives no reason, or a figure', async () => {
+    const over = (book) => withoutPrices('hardcore', { book });
+    expect((await running({ over, blindTo: ['.market-line'] })).failures).toEqual(['The smoke steps of Bank failed: why there are no prices is not shown']);
+    const get = async () => ({ ...gearView(), noPrices: noPricesOf('hardcore') });
+    expect((await running({ over, portfolio: { get } })).failures).toContain('The smoke steps of Bank failed: what is worth a look is shown without prices');
   });
 
   it('do nothing without an account, or without a bank', async () => {

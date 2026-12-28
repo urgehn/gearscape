@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECKS as ALL_CHECKS, hasEnded, main } from '../../scripts/update-check.mjs';
 import { readAsarFile, versionInAsar } from '../../scripts/update-check/asar.mjs';
 import { KEPT, builtHere, checksOfBuild, commitOfBuild, downloadByBlockMap, handOver, keepBlockMap, leftOut } from '../../scripts/update-check/built.mjs';
-import { changedFiles, gearFiles, keepsNotes, lastNoted, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
+import { changedFiles, gearFiles, keepsMarket, keepsNotes, lastNoted, marketNoted, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from '../../scripts/update-check/guard.mjs';
 import { main as giveNumber, numbered } from '../../scripts/update-check/old-version.mjs';
 import { CHANGES, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
@@ -28,6 +28,7 @@ import { readExporterSnapshots } from '../../src/main/sync/exporter.js';
 import { createTrades } from '../../src/main/trades.js';
 import { addEntry, emptyBook, setMark } from '../../src/shared/portfolio/book.js';
 import { dayOf } from '../../src/shared/portfolio/days.js';
+import { openApp } from '../main/app.js';
 
 const RUNNER = Object.freeze({ GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' });
 // A commit, and the first of it, by which the texts name it.
@@ -311,7 +312,7 @@ describe('the profile of the update check', () => {
     const settings = createSettings(path.join(profile, 'settings.json'));
     expect(await settings.load()).toMatchObject({ selectedAccountId: seeded.accountIds[0], updateChannel: 'beta', unlock: null, ownerUnlock: false });
     // The smoke profile is whole, for the packaged smoke run.
-    expect(readdirSync(path.join(dir, 'smoke')).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
+    expect(readdirSync(path.join(dir, 'smoke')).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'market', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
   });
 
   it('is asked for changes that no fresh profile holds', async () => {
@@ -347,7 +348,7 @@ describe('the profile of the update check', () => {
       profile = path.join(dir, 'profile');
       seeded = await seedProfile({ profile, smokeProfile: path.join(dir, 'smoke'), updateChannel: 'beta' });
     });
-    const plant = () => plantGear(profile, { account: readProfile(profile)['accounts/rsn_test_alt__fixture_.json'], smokeProfile: path.join(dir, 'smoke') });
+    const plant = (options) => plantGear(profile, { account: readProfile(profile)['accounts/rsn_test_alt__fixture_.json'], smokeProfile: path.join(dir, 'smoke'), ...options });
 
     it('are put there for the account that is not shown, as the app writes them', async () => {
       const planted = await plant();
@@ -426,10 +427,10 @@ describe('the profile of the update check', () => {
       expect(id).toBe(seeded.accountIds[0]);
       expect(compareProfiles(before, readProfile(profile)).lost).toEqual([]);
 
-      // A day of use is noted by it, once the hiscores have answered that they know no such player.
+      // A day of use is noted by it, once the judge took it for the account's own.
       const files = createPortfolioFiles({ dir: profile });
       const watch = createGearWatch({ files, isGear: async () => (itemId) => worn.includes(itemId), isOn: () => true, isKnown: () => true });
-      await watch.seen(store.get(id), snapshot, { hiscores: null });
+      await watch.seen(store.get(id), snapshot, { use: 'take', partial: snapshot.partial, period: null, strangeAt: 0 });
       const use = readProfile(profile)['gear-use/rsn_test_main__fixture_.json'];
       expect(use.days).toEqual([dayOf(snapshot.timestamp)]);
       expect(use.items[worn[0]].worn).toEqual(use.days);
@@ -440,7 +441,93 @@ describe('the profile of the update check', () => {
       notes.close();
       expect(lastNoted(profile, id)).toEqual({ world: 302, broken: 0, offers: [game.offer] });
       expect(game.offer).toMatchObject({ itemId: 385, total: 100, done: 40, spent: 27_600, state: 'running' });
-      expect(readProfile(profile)).not.toHaveProperty(['portfolio/rsn_test_main__fixture_.json']);
+      // It is written down among the purchases all the same.
+      expect(readProfile(profile)['portfolio/rsn_test_main__fixture_.json'].offers).toMatchObject([{ itemId: 385, done: 40, spent: 27_600, inSlot: true }]);
+    });
+
+    // Such a version leaves the file of an account nobody plays alone, as it does the others.
+    it('hold where the account plays too, where the old version keeps that', async () => {
+      const planted = await plant({ hasMarket: true });
+      expect(Object.keys(planted)).toContain('market/rsn_test_alt__fixture_.json');
+      expect(marketNoted(profile, seeded.accountIds[1])).toEqual({ market: 'main', basis: 'player', periods: 1 });
+      expect(readProfile(profile)).toHaveProperty(['market/rsn_test_alt__fixture_.json']);
+      rmSync(path.join(profile, 'market'), { recursive: true });
+      expect(changedFiles(planted, gearFiles(profile))).toEqual(['market/rsn_test_alt__fixture_.json is gone']);
+      expect(marketNoted(profile, seeded.accountIds[1])).toBeNull();
+    });
+
+    // The app of this version over the profile an older one left, as the check has it: one account is played, the other is not.
+    describe('in the hands of this version', () => {
+      const [PLAYED, OTHER] = ['rsn_test_main__fixture_.json', 'rsn_test_alt__fixture_.json'];
+      const FURY = 6585;
+      let app;
+      const start = async () => { app = await openApp({ dir: profile, now: Date.now }); };
+      afterEach(() => app?.quit());
+
+      it('get where the played account plays from the game, and nothing for the one that is not played', async () => {
+        const planted = await plant();
+        const home = path.join(profile, 'home');
+        mkdirSync(home);
+        const game = playedOn(home, readProfile(profile)[`accounts/${PLAYED}`]);
+        game.write();
+        await start();
+        expect(marketNoted(profile, seeded.accountIds[0])).toBeNull();
+        for (let look = 0; look < 3; look += 1) {
+          game.write();
+          await app.look();
+        }
+        expect(marketNoted(profile, seeded.accountIds[0])).toEqual({ market: 'main', basis: 'seen', periods: 1 });
+        expect(readdirSync(path.join(profile, 'market')).filter((name) => name.endsWith('.json'))).toEqual([PLAYED]);
+        expect(changedFiles(planted, gearFiles(profile))).toEqual([]);
+      });
+
+      // The old version had made its file of purchases. While it is played, the new one adds every offer it sees to it.
+      it('add the offers of the played account to its purchases, and lose nothing that was there', async () => {
+        const name = `portfolio/${PLAYED}`;
+        const account = { id: seeded.accountIds[0], rsn: 'x' };
+        const files = createPortfolioFiles({ dir: profile });
+        const old = { id: 'old', slot: 1, side: 'buy', itemId: FURY, listed: 5, total: 1, done: 1, spent: 5, tax: 0, state: 'finished', at: 5, lastAt: 5, begun: true, inSlot: false, closedAt: 6, counted: 'auto' };
+        await files.book.change(account, (book) => ({ book: { ...book, offers: [old] } }));
+        const before = readProfile(profile);
+        expect(before[name].offers).toHaveLength(1);
+        const home = path.join(profile, 'home');
+        mkdirSync(home);
+        const game = playedOn(home, before[`accounts/${PLAYED}`]);
+        await start();
+        for (let look = 0; look < 3; look += 1) {
+          game.write();
+          await app.look();
+        }
+        const after = readProfile(profile);
+        const [, added] = after[name].offers;
+        expect(added).toMatchObject({ itemId: 385, done: 40 });
+        const ofBook = ({ lost, added: more }) => [lost, more].map((list) => list.filter((text) => text.startsWith(name)));
+        expect(ofBook(compareProfiles(before, after))).toEqual([[], [`${name}: offers.${added.id}`]]);
+        // One that is gone, or says something else, is no addition.
+        const having = (offers) => ({ ...after, [name]: { ...after[name], offers } });
+        expect(ofBook(compareProfiles(before, having([added])))[0]).toEqual([expect.stringMatching(/offers\.old was .* and is not there$/)]);
+        expect(ofBook(compareProfiles(before, having([{ ...old, spent: 6 }, added])))[0]).toEqual([`${name}: offers.old.spent was 5 and is 6`]);
+      });
+
+      // Somebody who updates and has RuneLite closed: there are no prices yet, and what they paid is all there.
+      it('show what was paid before anybody has settled where the account plays', async () => {
+        await plant();
+        const book = readProfile(profile)[`portfolio/${OTHER}`];
+        await start();
+        await app.look();
+        await app.ask('accountsSelect', seeded.accountIds[1]);
+        const [view, item] = [await app.ask('portfolioGet'), await app.ask('portfolioItem', { accountId: seeded.accountIds[1], key: 'amulet of fury' })];
+        expect(view.noPrices).toMatchObject({ market: 'unknown' });
+        const paid = book.entries.filter(({ itemId }) => itemId === FURY).map(({ price }) => price);
+        expect(paid.length).toBeGreaterThan(0);
+        expect(item.history.map(({ price }) => price)).toEqual(paid);
+        expect(view.watch.days).toBe(readProfile(profile)[`gear-use/${OTHER}`].days.length);
+      });
+    });
+
+    it('are asked where an account plays only of a version that keeps it', () => {
+      for (const version of ['2.4.2-beta.16', '2.4.2-beta.17', '2.4.2', '2.5.0-beta.1']) expect(keepsMarket(version), version).toBe(true);
+      for (const version of ['2.4.1', '2.4.2-beta.9', '2.4.2-beta.15']) expect(keepsMarket(version), version).toBe(false);
     });
 
     it('are asked for only of a version that keeps notes of the offers', () => {

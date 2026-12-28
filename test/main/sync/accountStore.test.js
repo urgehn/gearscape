@@ -29,7 +29,7 @@ let dir;
 let clock;
 let store;
 
-const newStore = () => createAccountStore(dir, { now: () => clock });
+const newStore = (options = {}) => createAccountStore(dir, { now: () => clock, ...options });
 const readAccountFile = async (name) => JSON.parse(await readFile(path.join(dir, name), 'utf8'));
 const jsonFiles = async () => (await readdir(dir)).filter((name) => name.endsWith('.json')).sort();
 
@@ -602,6 +602,187 @@ describe('merging an rsn: account into its hash account', () => {
 
     expect(await jsonFiles()).toEqual([`${HASH}.json`]);
     expect(Object.keys(store.get(HASH).sections).sort()).toEqual(['bank', 'skills']);
+  });
+
+  // The same courses as above, where the account by name alone was somebody else, such as the former owner of the name.
+  describe('where the two are different characters', () => {
+    const NAMED_ID = 'rsn:test main';
+    const NAMED_FILE = 'rsn_test_main.json';
+    const bytesOf = (name) => readFile(path.join(dir, name), 'utf8');
+    let may;
+    let mayJoin;
+
+    beforeEach(async () => {
+      may = false;
+      mayJoin = vi.fn(() => may);
+      store = newStore({ mayJoin });
+      await store.load();
+    });
+
+    it('the spellings go to the numbered one from then on, and the other keeps what it had', async () => {
+      await store.apply({ rsn: 'Test_Main', sections: { skills: section('hiscores', T0, skills(70)) } });
+      const named = store.get(NAMED_ID);
+      await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { bank: section('questhelper', T0, items(4151)) } });
+      await store.apply({ rsn: 'Test\u00a0Main', sections: { equipment: section('exporter', T0, items(1215)) } });
+      await store.apply({ rsn: 'TEST-MAIN', sections: { activities: section('hiscores', T0, { Zulrah: 12 }) } });
+
+      expect(store.list().map(({ id }) => id).sort()).toEqual([HASH, NAMED_ID]);
+      expect(Object.keys(store.get(HASH).sections).sort()).toEqual(['activities', 'bank', 'equipment']);
+      expect(store.get(NAMED_ID)).toBe(named);
+      expect(store.findByRsn('test main').id).toBe(HASH);
+      expect(await jsonFiles()).toEqual([`${HASH}.json`, NAMED_FILE]);
+    });
+
+    it('a new numbered one gets nothing of the other, whose file stays byte for byte', async () => {
+      await seedRsnAccount();
+      const named = store.get(NAMED_ID);
+      const before = await bytesOf(NAMED_FILE);
+      clock = T0 + 1000;
+
+      const result = await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { bank: section('questhelper', T0, items(4151)) } });
+
+      expect(mayJoin.mock.calls).toEqual([[HASH, NAMED_ID]]);
+      expect(result).toEqual({
+        changed: true,
+        account: {
+          id: HASH,
+          rsn: 'Test Main',
+          mode: 'unknown',
+          modeSource: null,
+          sections: { bank: section('questhelper', T0, items(4151)) },
+          manual: { owned: [], unlocks: {}, quests: {}, ...NO_CHOICES },
+          revision: 1,
+          updatedAt: T0 + 1000,
+        },
+      });
+      expect(result).not.toHaveProperty('absorbedId');
+      expect(store.get(NAMED_ID)).toBe(named);
+      expect(await bytesOf(NAMED_FILE)).toBe(before);
+      expect(await readAccountFile(`${HASH}.json`)).toEqual(result.account);
+    });
+
+    // What the player chose for the character that is known by name alone, beside a numbered one of that name.
+    async function seedRsnAccountBeside() {
+      await store.apply({ accountId: NAMED_ID, rsn: 'Test Main', mode: 'ironman', modeSource: 'hiscores', sections: { activities: section('hiscores', T0 - HOUR, { Zulrah: 12 }) } });
+      await store.setManual(NAMED_ID, {
+        owned: [4151, 11802],
+        unusable: [4151, 12006],
+        quests: { 'Dragon Slayer I': 'FINISHED', 'Monkey Madness I': 'IN_PROGRESS' },
+        variantChoice: { 'boss:vorkath': 'Vorkath/Melee', 'boss:kraken': 'Kraken/Magic' },
+        slayerVariant: { gargoyles: 'generic' },
+      });
+      await store.setUnlock(NAMED_ID, 'travel:mountain-guide', true);
+    }
+
+    it('one that is there already keeps its own sections, mode, marks and choices, and is not written anew', async () => {
+      await store.apply({ accountHash: HASH, mode: 'main', modeSource: 'exporter', sections: { skills: section('exporter', T0 - 2 * HOUR, skills(75)) } });
+      await store.apply({ accountHash: HASH, rsn: 'Test Main' });
+      await store.setManual(HASH, {
+        owned: [11802, 6570],
+        unusable: [11865, 4151],
+        quests: { 'Dragon Slayer I': 'IN_PROGRESS' },
+        variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' },
+        slayerVariant: { 'abyssal demons': 'generic' },
+      });
+      await store.setUnlock(HASH, 'travel:poh:portal@barrows', true);
+      await store.apply({ accountId: NAMED_ID, rsn: 'Test Main' });
+      await seedRsnAccountBeside();
+      const [own, named] = [store.get(HASH), store.get(NAMED_ID)];
+      const before = await Promise.all((await jsonFiles()).map(bytesOf));
+      const heard = [];
+      store.onChange(({ id }) => heard.push(id));
+
+      expect(await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} })).toEqual({ account: own, changed: false });
+
+      expect(mayJoin).toHaveBeenLastCalledWith(HASH, NAMED_ID);
+      expect([store.get(HASH), store.get(NAMED_ID)]).toEqual([own, named]);
+      expect(store.get(HASH)).toBe(own);
+      expect(own.manual).toMatchObject({
+        owned: [6570, 11802],
+        unlocks: { 'travel:poh:portal@barrows': true },
+        quests: { 'Dragon Slayer I': 'IN_PROGRESS' },
+        unusable: [4151, 11865],
+        variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' },
+        slayerVariant: { 'abyssal demons': 'generic' },
+      });
+      expect(Object.keys(own.sections)).toEqual(['skills']);
+      expect(await Promise.all((await jsonFiles()).map(bytesOf))).toEqual(before);
+      expect(heard).toEqual([]);
+    });
+
+    it('two maps of choices that are too long for one both stay whole', async () => {
+      const choices = (prefix, count) => Object.fromEntries(Array.from({ length: count }, (_, i) => [`${prefix}:${i}`, 'v']));
+      await seedRsnAccount();
+      await store.setManual(NAMED_ID, { variantChoice: choices('slayer', 300) });
+      await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+      await store.setManual(HASH, { variantChoice: choices('boss', 300) });
+      await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { skills: section('exporter', T0, skills(75)) } });
+
+      const second = newStore({ mayJoin });
+      await second.load();
+      expect(second.get(HASH).manual.variantChoice).toEqual(choices('boss', 300));
+      expect(second.get(NAMED_ID).manual.variantChoice).toEqual(choices('slayer', 300));
+    });
+
+    it('two files that are there at a start stay two, by the number and by the name alone', async () => {
+      await storeLoadedWithLeftover();
+      const second = newStore({ mayJoin });
+      await second.load();
+      const named = second.get(NAMED_ID);
+      const before = await bytesOf(NAMED_FILE);
+      expect(second.findByRsn('test main').id).toBe(HASH);
+
+      await second.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+      const result = await second.apply({ rsn: 'test_main', sections: { skills: section('hiscores', T0, skills(71)) } });
+
+      expect(result.account.id).toBe(HASH);
+      expect(result).not.toHaveProperty('absorbedId');
+      expect(result.account.sections).toEqual({ skills: section('hiscores', T0, skills(71)) });
+      expect(result.account.manual.owned).toEqual([]);
+      expect(second.get(NAMED_ID)).toBe(named);
+      expect(await bytesOf(NAMED_FILE)).toBe(before);
+    });
+
+    // It can be a no for the moment only, as while the settings of RuneLite were not read yet.
+    it('the answer is asked for with all that comes, and a no that became a yes joins them though nothing else is new', async () => {
+      await seedRsnAccount();
+      const partial = { accountHash: HASH, rsn: 'Test Main', sections: {} };
+      for (let time = 0; time < 3; time += 1) await store.apply(partial);
+      expect(mayJoin).toHaveBeenCalledTimes(3);
+      expect(store.list()).toHaveLength(2);
+      expect(store.get(HASH).revision).toBe(1);
+
+      may = true;
+      const result = await store.apply(partial);
+      expect(result).toMatchObject({ changed: true, absorbedId: NAMED_ID, account: { id: HASH, mode: 'ironman', revision: 2 } });
+      expect(result.account.manual.owned).toEqual([4151, 11802]);
+      expect(await jsonFiles()).toEqual([`${HASH}.json`]);
+
+      // Nothing is left to ask about, until somebody has that name again.
+      may = false;
+      await store.apply(partial);
+      expect(mayJoin).toHaveBeenCalledTimes(4);
+      await store.apply({ accountId: NAMED_ID, rsn: 'Test Main' });
+      expect(mayJoin).toHaveBeenCalledTimes(4);
+      await store.apply(partial);
+      expect(mayJoin).toHaveBeenCalledTimes(5);
+      expect(store.list()).toHaveLength(2);
+    });
+
+    it('anything but a plain yes is a no', async () => {
+      await seedRsnAccount();
+      for (const said of [async () => true, () => 'yes', () => 1, () => undefined, () => null]) {
+        const second = newStore({ mayJoin: said });
+        await second.load();
+        await second.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+        expect(second.get(NAMED_ID)).not.toBeNull();
+        expect(second.get(HASH).manual.owned).toEqual([]);
+      }
+    });
+
+    it('is no store without somebody to ask', () => {
+      for (const mistake of [null, true, 'yes']) expect(() => createAccountStore(dir, { mayJoin: mistake })).toThrow(TypeError);
+    });
   });
 });
 
@@ -1382,6 +1563,18 @@ describe('absorbing an rsn: account carries its focus', () => {
   it('stays null when neither has one', async () => {
     expect(await mergeWith(null, null)).toBeNull();
   });
+
+  it.each([['both have one', BOSS_A], ['the hash account has none', null]])('leaves each its own where the two are different characters and %s', async (_label, own) => {
+    const base = { rsn: 'Test Main', sections: {}, revision: 1, updatedAt: T0 };
+    const file = (id, focus) => JSON.stringify({ ...base, id, manual: { focus } });
+    await writeFile(path.join(dir, `${HASH}.json`), file(HASH, own));
+    await writeFile(path.join(dir, 'rsn_test_main.json'), file('rsn:test main', BOSS_B));
+    const second = newStore({ mayJoin: () => false });
+    await second.load();
+    await second.apply({ accountHash: HASH, rsn: 'Test Main' });
+    expect(second.get(HASH).manual.focus).toEqual(own);
+    expect(second.get('rsn:test main').manual.focus).toEqual(BOSS_B);
+  });
 });
 
 describe('manual.trading', () => {
@@ -1471,5 +1664,177 @@ describe('manual.trading', () => {
     const { watchlist } = result.account.manual.trading;
     expect(watchlist).toHaveLength(2);
     expect(watchlist).toEqual(expect.arrayContaining([{ id: 1, addedAt: T0, note: 'hash' }, { id: 2, addedAt: T0 }]));
+  });
+
+  it('is of each its own where the two are different characters', async () => {
+    const base = { rsn: 'Test Main', sections: {}, revision: 1, updatedAt: T0 };
+    const lists = { [HASH]: [{ id: 1, addedAt: T0, note: 'hash' }], [RSN_ID]: [{ id: 1, addedAt: T0 + 1 }, { id: 2, addedAt: T0 }] };
+    const file = (id) => JSON.stringify({ ...base, id, manual: { trading: { watchlist: lists[id] } } });
+    await writeFile(path.join(dir, `${HASH}.json`), file(HASH));
+    await writeFile(path.join(dir, 'rsn_test_main.json'), file(RSN_ID));
+    const second = newStore({ mayJoin: () => false });
+    await second.load();
+    await second.apply({ accountHash: HASH, rsn: 'Test Main' });
+    for (const id of [HASH, RSN_ID]) expect(second.get(id).manual.trading.watchlist, id).toEqual(lists[id]);
+  });
+});
+
+// Two characters can carry one name: an account known by its number, and one known by name alone that turned out to be somebody
+// else, such as the former owner of the name. A name alone reaches the numbered one. So whoever knows which account is meant
+// names it outright.
+describe('an account named by its address', () => {
+  const NAMED_ID = 'rsn:test main';
+  const fromHiscores = (attack) => ({ skills: section('hiscores', clock, skills(attack)) });
+
+  // The numbered account and the one by name alone, both called Test Main.
+  async function twoOfOneName() {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main', sections: { skills: section('exporter', T0, skills(90)) } });
+    await store.apply({ accountId: NAMED_ID, rsn: 'Test Main' });
+    clock += HOUR;
+  }
+
+  it('makes the account by name alone beside a numbered one of that name', async () => {
+    await twoOfOneName();
+    expect(store.list().map((account) => account.id).sort()).toEqual([HASH, NAMED_ID].sort());
+    expect(await jsonFiles()).toEqual([`${HASH}.json`, 'rsn_test_main.json']);
+    expect(store.get(NAMED_ID)).toMatchObject({ id: NAMED_ID, rsn: 'Test Main', sections: {} });
+  });
+
+  it('the name alone never reaches the numbered one where the account is named', async () => {
+    await twoOfOneName();
+    const numbered = store.get(HASH);
+
+    const { account, changed, absorbedId } = await store.apply({ accountId: NAMED_ID, rsn: 'Test Main', sections: fromHiscores(40) });
+
+    expect({ id: account.id, changed, absorbedId }).toEqual({ id: NAMED_ID, changed: true, absorbedId: undefined });
+    expect(store.get(NAMED_ID).sections.skills).toEqual(section('hiscores', clock, skills(40)));
+    expect(store.get(HASH)).toBe(numbered);
+    expect((await readAccountFile(`${HASH}.json`)).sections.skills.value).toEqual(skills(90));
+  });
+
+  it('a name without an address still goes to the numbered one, as a name the player typed does', async () => {
+    await twoOfOneName();
+    const named = store.get(NAMED_ID);
+    expect(store.resolveId({ rsn: 'test_main' })).toBe(HASH);
+    expect(store.resolveId({ accountId: undefined, rsn: 'test_main' })).toBe(HASH);
+    expect(store.findByRsn('Test Main').id).toBe(HASH);
+    expect(store.get(NAMED_ID)).toBe(named);
+  });
+
+  it('data named for the number lands on the number, whatever name comes with it', async () => {
+    await store.apply({ accountHash: HASH, rsn: 'Test Main' });
+    await store.apply({ accountId: 'rsn:renamed since', rsn: 'Renamed Since' });
+    const other = store.get('rsn:renamed since');
+    clock += HOUR;
+
+    const { account } = await store.apply({ accountId: HASH, rsn: 'Test Main', sections: fromHiscores(55) });
+
+    expect(account.id).toBe(HASH);
+    expect(store.get(HASH).sections.skills.value).toEqual(skills(55));
+    expect(store.get('rsn:renamed since')).toBe(other);
+    expect(store.resolveId({ accountId: NEGATIVE_HASH })).toBe(NEGATIVE_HASH);
+    expect(store.resolveId({ accountId: HASH, accountHash: HASH, rsn: 'Any Name' })).toBe(HASH);
+  });
+
+  it('a mode that was looked up for the account by name alone lands on it', async () => {
+    await twoOfOneName();
+    await store.apply({ accountId: NAMED_ID, rsn: 'Test Main', mode: 'ironman', modeSource: 'hiscores', sections: {} });
+    expect(store.get(NAMED_ID)).toMatchObject({ mode: 'ironman', modeSource: 'hiscores' });
+    expect(store.get(HASH)).toMatchObject({ mode: 'unknown', modeSource: null });
+  });
+
+  it('an address that is neither a number nor the name is refused, and nothing is stored', async () => {
+    await twoOfOneName();
+    const before = store.list();
+    const refused = [
+      { accountId: 'rsn:somebody else', rsn: 'Test Main' }, // the name of another
+      { accountId: 'rsn:Test Main', rsn: 'Test Main' }, // not as the store spells an id
+      { accountId: 'rsn:', rsn: '' },
+      { accountId: NAMED_ID }, // no name to hold it against
+      { accountId: '', rsn: 'Test Main' },
+      { accountId: '../x', rsn: 'Test Main' },
+      { accountId: ' 12 ', rsn: 'Test Main' },
+      { accountId: '12.5', rsn: 'Test Main' },
+      { accountId: 12, rsn: 'Test Main' },
+      { accountId: null, rsn: 'Test Main' },
+      { accountId: NEGATIVE_HASH, accountHash: HASH, rsn: 'Test Main' }, // two numbers that differ
+      { accountId: NAMED_ID, accountHash: HASH, rsn: 'Test Main' }, // by name alone, and a number
+    ];
+    for (const partial of refused) {
+      expect(() => store.resolveId(partial), JSON.stringify(partial)).toThrow(TypeError);
+      await expect(store.apply({ ...partial, sections: fromHiscores(1) }), JSON.stringify(partial)).rejects.toThrow(TypeError);
+    }
+    expect(store.list()).toEqual(before);
+    expect(await jsonFiles()).toHaveLength(2);
+  });
+
+  it('an account that is stored under an id of another shape can still be named by it', async () => {
+    await store.apply({ accountHash: 'hash-9', rsn: 'Odd One' });
+    expect(store.resolveId({ accountId: 'hash-9', rsn: 'Odd One' })).toBe('hash-9');
+    expect(() => store.resolveId({ accountId: 'hash-10', rsn: 'Odd One' })).toThrow(TypeError);
+  });
+});
+
+describe('dropSource', () => {
+  const stored = async () => {
+    await store.apply({
+      accountHash: HASH,
+      rsn: 'Test Main',
+      mode: 'ironman',
+      modeSource: 'hiscores',
+      sections: {
+        skills: section('hiscores', T0, skills(70)),
+        activities: section('hiscores', T0, { zulrah: 12 }),
+        bank: section('exporter', T0, items(4151)),
+      },
+    });
+    clock += HOUR;
+    return store.get(HASH);
+  };
+
+  it('takes the sections of that source alone', async () => {
+    const before = await stored();
+    const heard = [];
+    store.onChange((account) => heard.push(account.revision));
+
+    const after = await store.dropSource(HASH, 'hiscores');
+
+    expect(Object.keys(after.sections)).toEqual(['bank']);
+    expect(after.sections.bank).toBe(before.sections.bank);
+    // The mode is no section: what the hiscores said of it stays.
+    expect(after).toMatchObject({ mode: 'ironman', modeSource: 'hiscores', rsn: 'Test Main', revision: before.revision + 1, updatedAt: clock });
+    expect(after.manual).toBe(before.manual);
+    expect(store.get(HASH)).toBe(after);
+    expect(await readAccountFile(`${HASH}.json`)).toEqual(JSON.parse(JSON.stringify(after)));
+    expect(heard).toEqual([after.revision]);
+  });
+
+  it('a second time changes nothing and writes nothing', async () => {
+    await stored();
+    const after = await store.dropSource(HASH, 'hiscores');
+    const writes = vi.mocked(writeJsonAtomic).mock.calls.length;
+    const heard = [];
+    store.onChange((account) => heard.push(account.revision));
+
+    expect(await store.dropSource(HASH, 'hiscores')).toBe(after);
+    expect(await store.dropSource(HASH, 'questhelper')).toBe(after);
+
+    expect(vi.mocked(writeJsonAtomic).mock.calls).toHaveLength(writes);
+    expect(heard).toEqual([]);
+  });
+
+  it('is there after a restart', async () => {
+    await stored();
+    await store.dropSource(HASH, 'hiscores');
+    const second = newStore();
+    await second.load();
+    expect(Object.keys(second.get(HASH).sections)).toEqual(['bank']);
+  });
+
+  it('answers null for an account the store does not hold, and refuses what is no source', async () => {
+    await stored();
+    expect(await store.dropSource('rsn:nobody', 'hiscores')).toBeNull();
+    for (const source of ['', null, undefined, 7]) await expect(store.dropSource(HASH, source)).rejects.toThrow(TypeError);
+    expect(Object.keys(store.get(HASH).sections).sort()).toEqual(['activities', 'bank', 'skills']);
   });
 });

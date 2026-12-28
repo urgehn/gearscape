@@ -9,6 +9,7 @@ import { toString } from '../../../src/renderer/html.js';
 import { createLoader } from '../../../src/renderer/loader.js';
 import { createRenewal } from '../../../src/renderer/renewal.js';
 import geTrading from '../../../src/renderer/views/geTrading.js';
+import { openGate } from '../../main/market/open.js';
 
 const NOW = 1_800_000_000_000;
 const MINUTE = 60_000;
@@ -64,7 +65,7 @@ describe('the GE Trading page while it is open', () => {
       emit: (event) => listeners.forEach((listener) => listener(event)),
     });
     const account = { id: ID, rsn: 'Tester', mode: 'main', sections: {}, manual: { trading: { watchlist } }, revision: 1 };
-    const engines = createEngines({ datasets, store: { get: (id) => (id === ID ? account : null) }, settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true, timeseries: { get: async () => ({ timestep: 300, points: [] }), held: () => null } });
+    const engines = createEngines({ gate: openGate({ datasets }), store: { get: (id) => (id === ID ? account : null) }, settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true });
     // What crosses to the page is a copy, as over IPC.
     const api = {
       accounts: { state: async () => ({ activeId: ID }) },

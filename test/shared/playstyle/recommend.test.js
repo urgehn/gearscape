@@ -338,6 +338,20 @@ describe('A4 gp reward preference', () => {
     expect(scoreWith('not-a-real-boss', gp)).toBe(base('not-a-real-boss'));
     expect(scoreWith('yak', gp)).toBe(base('yak'));
   });
+  // The rates are those of the main game. Where the character may play elsewhere there are none, and the wish for gp has nothing to go by.
+  it('without rates the lanes are those of a player who stated no wish for gp', () => {
+    const rows = [row('cerberus', 'caution'), row(falseKey, 'caution'), row('zulrah', 'ready'), row('kraken', 'caution', { tier: 'Elite' }), row('yak', 'locked')];
+    const decisions = [dec(1, 'kraken', 'postpone')];
+    const build = (preferences, more) => buildRecommendations({ rows, playstyle: { preferences, decisions }, now: 1, ...more });
+    const rest = { social: 'solo', length: 'short' };
+    expect(build({ ...rest, ...gp }, { hasRates: false })).toEqual(build(rest, { hasRates: false }));
+    expect(build({ ...rest, ...gp }, { hasRates: false }).lanes).not.toEqual(build({ ...rest, ...gp }).lanes);
+    expect(build({ ...rest, ...gp }, { hasRates: true })).toEqual(build({ ...rest, ...gp }));
+  });
+  it('without rates nothing is said of what is known about gp', () => {
+    const { lanes } = buildRecommendations({ rows: [row('cerberus', 'caution')], hasRates: false });
+    expect(lanes.almost[0].provenance).toEqual({ social: 'estimate', length: 'estimate', rewardGp: 'unknown' });
+  });
   it('the reward axis is capped at +5 even with every reward stored', () => {
     expect(scoreWith('cerberus', { rewards: ['gp', 'pet', 'uniques', 'progression', 'gp'] }) - base('cerberus')).toBe(5);
   });

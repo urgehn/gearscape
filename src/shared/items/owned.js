@@ -16,7 +16,8 @@ const PLATINUM_TOKEN_GP = 1000;
 const CONTAINERS = ['bank', 'inventory', 'equipment'];
 // Every section that holds items. Storage (seed vault, looting bag and the like) is one more
 // place an item can be; an account without it is not missing anything the pool needs.
-const ITEM_SECTIONS = [...CONTAINERS, 'storage'];
+// `exchange` is what was bought and is in no container yet: no section of the store, but of one that was settled (portfolio/stock.js).
+const ITEM_SECTIONS = [...CONTAINERS, 'storage', 'exchange'];
 const LOCATIONS = [...ITEM_SECTIONS, 'manual'];
 
 const isCount = (value) => Number.isInteger(value) && value > 0;

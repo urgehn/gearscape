@@ -8,6 +8,7 @@ import { sortRows } from '../../../src/renderer/views/bossSearch.js';
 import bosses, { BOSS_SETUP_ID, filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { noPricesOf } from './portfolioSamples.js';
 import {
   DAY, HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bossList, count, fakeContext, seenIn, setupView, setupViewFor, travelSample, wildernessBossList, wildernessSetupViewFor,
 } from './samples.js';
@@ -184,6 +185,8 @@ describe('bosses view', () => {
       'boss-more',
       'travel-place',
       'travel-have',
+      'market-answer',
+      'market-open',
     ]);
     expect(Object.keys(bosses.inputs)).toEqual(['boss-tier', 'boss-no-kills', 'boss-search']);
     expect(bosses.smoke).toBeTypeOf('function');
@@ -383,9 +386,9 @@ describe('bosses view', () => {
     // may never have been loaded, or last for another account.
     it('bosses view: opens the boss a navigation named', async () => {
       const merged = (state, accountId, key) => Object.assign(state, openBossPatch(accountId, key));
-      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath', onTask: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, asked: undefined });
+      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath' });
       // The fields it clears are written out, so that merging them takes the old values away.
-      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'asked', 'expanded', 'inventoryTab', 'onTask', 'open', 'travelOpen']);
+      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'asked', 'expanded', 'inventoryTab', 'marketOpen', 'marketPick', 'marketProblem', 'onTask', 'open', 'travelOpen']);
 
       // The first time the view is loaded: the boss is open, and its setup is asked for.
       const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
@@ -2016,13 +2019,14 @@ describe('bosses view', () => {
 
     // The boss list with the six bosses of the Wilderness fixtures, a setup for each of them as the
     // settings make it (the switch off for an activity of wildernessRiskOff), and K'ril
-    // Tsutsaroth's for any other boss. wild(view): what the Wilderness setup is answered as.
-    function wildernessRun(wild = (view) => view) {
-      const list = wildernessBossList();
+    // Tsutsaroth's for any other boss. wild(view): what the Wilderness setup is answered as. noPrices: why the character gets
+    // no prices, null for one that does.
+    function wildernessRun(wild = (view) => view, noPrices = null) {
+      const list = { ...wildernessBossList(), noPrices };
       const zoned = list.rows.find((row) => row.hasSetup && row.wilderness !== null);
       const other = list.rows.find((row) => row.hasSetup && row.wilderness === null);
       const api = fakeApi(list, (mode, settings, activityId) => (activityId === `boss:${zoned.key}`
-        ? wild(wildernessSetupViewFor(zoned.key, { mode, on: !(settings.wildernessRiskOff ?? []).includes(activityId) }))
+        ? wild(wildernessSetupViewFor(zoned.key, { mode, on: !(settings.wildernessRiskOff ?? []).includes(activityId), prices: noPrices === null }))
         : setupViewFor(other.key, { mode })));
       return { list, zoned, other, api, ...live(api) };
     }
@@ -2092,6 +2096,38 @@ describe('bosses view', () => {
         `The smoke steps of the Wilderness failed: ${where} shows no loss of an alternative in recommended mode`,
       ]);
       expect(run.api.settings.set.mock.calls.some(([patch]) => Object.hasOwn(patch, 'wildernessRiskOff'))).toBe(false);
+    });
+
+    describe('of a character without prices', () => {
+      const HARDCORE = noPricesOf('hardcore');
+      const elsewhere = (view) => ({
+        ...view, missing: [], noPrices: HARDCORE, result: { ...view.result, ...(view.result.withheld === undefined ? {} : { withheld: { ...view.result.withheld, why: 'hardcore' } }) },
+      });
+      const linesOf = async (wild) => {
+        const run = wildernessRun(wild, HARDCORE);
+        await run.reload();
+        await bosses.smoke(run.getContext);
+        return { ...run, lines: logged.mock.calls.map(([line]) => line).filter((line) => line.includes('the Wilderness failed')) };
+      };
+
+      it('bosses view: the smoke steps look for the reason and the setup that is held back, and for the setup with the switch off', async () => {
+        const { api, markups, zoned, seen, lines } = await linesOf(elsewhere);
+        expect(lines).toEqual([]);
+        const [, on, off, again, recommended] = markups.slice(9, 16);
+        for (const page of [on, again]) expect(page).toContain('aria-pressed="true">Wilderness risk mode');
+        expect(off).toContain('aria-pressed="false">Wilderness risk mode');
+        expect(recommended).not.toContain('class="rec-risk"');
+        expect(seen.mock.calls.filter(([selector]) => selector === '.setup-panel .note-box')).toHaveLength(2);
+        expect(api.settings.set.mock.calls.map(([patch]) => patch).filter((patch) => Object.hasOwn(patch, 'wildernessRiskOff'))).toEqual([{ wildernessRiskOff: [`boss:${zoned.key}`] }, { wildernessRiskOff: [] }]);
+      });
+
+      it('bosses view: the smoke steps say in one line each where such a page still has a figure, or no reason', async () => {
+        // As a character of the main game has it: nothing is held back, and every alternative says what it costs to lose.
+        const { zoned, lines } = await linesOf(({ activity }) => wildernessSetupViewFor(activity.id.slice('boss:'.length), { mode: 'recommended' }));
+        const where = `the page of the Wilderness boss "${zoned.name}"`;
+        expect(lines).toContain(`The smoke steps of the Wilderness failed: ${where} shows no setup that is held back in bank mode`);
+        expect(lines.at(-1)).toBe(`The smoke steps of the Wilderness failed: ${where} shows a loss without prices in recommended mode`);
+      });
     });
 
     it('bosses view: the smoke steps say in one line that the page of the boss shows no way, and go on', async () => {

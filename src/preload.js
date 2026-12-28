@@ -165,7 +165,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     get: call(CHANNELS.portfolioGet),
     // One item of it, or one that was sold. payload: { key }, as in the view. → portfolioItem() of the same file | null.
     item: callWith(CHANNELS.portfolioItem),
-    // What RuneLite shows now is the main save of that account. payload: { accountId } → { ok: true } | { error: 'not-now' } | null.
+    // What RuneLite shows now is the account's own save, or with isOwn: false not. payload: { accountId, isOwn? }
+    // → { ok: true } | { error: 'not-now' } | null.
     ownSave: callWith(CHANNELS.portfolioOwnSave),
     // Each change names the account it is for: { accountId, … }. → { ok: true } | { error: code } | { ironman: true } |
     // null when another account is in use. record: { side: 'buy' | 'sell', itemId, quantity, price, day }, day
@@ -175,6 +176,24 @@ contextBridge.exposeInMainWorld('gearscape', {
     remove: callWith(CHANNELS.portfolioRemove),
     count: callWith(CHANNELS.portfolioCount),
     mark: callWith(CHANNELS.portfolioMark),
+  },
+  // Where the active account plays: the main game or Hardcore Worlds, or that nobody knows.
+  market: {
+    // → { accountId, … the MarketView of shared/market/view.js } | null. 'market-changed' says when it is another one.
+    get: call(CHANNELS.marketGet),
+    // Each names the account it is about: { accountId, … }. → { ok: true } | { ok: false, error: code } | null when another
+    // account is in use. After 'not-saved' it counts until GearScape closes, after any other code nothing was changed.
+    // answer: { market: 'main' | 'hardcore' | 'unsure', when: 'always' | 'since' | 'now' | 'moved' }; undo: { eventId }, the
+    // `canUndo` of the view; record, of which market one record is: { recordId, market: 'main' | 'hardcore' | null }, null
+    // taking back what was said.
+    answer: callWith(CHANNELS.marketAnswer),
+    undo: callWith(CHANNELS.marketUndo),
+    record: callWith(CHANNELS.marketRecord),
+  },
+  // The file for a test against the game: { from, to } → { saved } | { error: 'nothing-seen' | 'not-read' | 'not-saved' }, saved
+  // false where the player picked no place for it.
+  checkFile: {
+    save: callWith(CHANNELS.checkFileSave),
   },
   settings: {
     get: call(CHANNELS.settingsGet),
@@ -199,7 +218,7 @@ contextBridge.exposeInMainWorld('gearscape', {
 
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |
   // 'progress-completed' | 'update-available' | 'update-status' | 'trading-checked' | 'trading-open' |
-  // 'portfolio-checked' | 'portfolio-open'. Returns a function that ends the subscription.
+  // 'portfolio-checked' | 'portfolio-open' | 'market-changed'. Returns a function that ends the subscription.
   on(event, callback) {
     const channel = eventChannel(event);
     // A misspelt event name would otherwise be a subscription that never fires.

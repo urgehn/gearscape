@@ -11,9 +11,9 @@
 //
 // Results are cached, because a view asks again on every account or data event:
 //  - what hangs on the datasets alone (item index, catalogue of bosses, Slayer catalogue, …) by
-//    their fetch times;
+//    their fetch times. It is one for all accounts, so nothing of a price is in it;
 //  - what hangs on the account as well (the rows of the list, the setups) by a digest of the
-//    account data that is read, for the last account asked about.
+//    account data that is read and by whether the account gets prices, for the last account asked about.
 // With the exporter read every few seconds an account changes with every kill: its experience,
 // what is left of its task, a stack of its inventory. The digest leaves out what no row and no
 // setup reads, and nothing is built before it is asked for: the rows of the list when the list
@@ -23,11 +23,15 @@
 // worked out behind the views (gearNeeds()).
 // A build of the list or of the datasets yields to the event loop between bosses, and calls
 // that need the same build while it runs wait for that one.
+//
+// The prices, and the gp rates that are worked out with them, are those of the main game. They come through the gate of an account
+// (market/gate.js): where it plays elsewhere, or nobody knows where, there are none, every view that would show one says so in
+// `noPrices` (a MarketView, else null), and nothing calls them missing.
 
 import { createHash } from 'node:crypto';
-import { sectionValue } from '../shared/account.js';
+import { IRON_MODES, sectionValue } from '../shared/account.js';
 import { parseBossPage } from '../shared/bosses/bossPage.js';
-import { buildCatalogue } from '../shared/bosses/catalogue.js';
+import { buildCatalogue, guidesOf } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
 import { bossOnTask, canSwitchTask, forTask, setupTaskOf } from '../shared/bosses/onTask.js';
 import { pouchNoteOf } from '../shared/bosses/pouchNote.js';
@@ -39,11 +43,14 @@ import { buildOwnedPool, liveIds, ownedCounts, poolComplete } from '../shared/it
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../shared/items/wikiIndex.js';
 import { isTasteBoss } from '../shared/licensing/freeTier.js';
+import { emptyMarket } from '../shared/market/file.js';
 import { effectiveFavourites } from '../shared/playstyle/favourites.js';
 import { emptyPlaystyle, foldDecisions } from '../shared/playstyle/model.js';
 import { buildRecommendations } from '../shared/playstyle/recommend.js';
+import { countedOffers } from '../shared/portfolio/aside.js';
 import { emptyBook } from '../shared/portfolio/book.js';
 import { neededAt } from '../shared/portfolio/needs.js';
+import { settledSections } from '../shared/portfolio/stock.js';
 import { emptyUse } from '../shared/portfolio/use.js';
 import { needsByFamily } from '../shared/portfolio/view.js';
 import { familiarAnchors } from '../shared/profile/familiarity.js';
@@ -65,7 +72,7 @@ import { buildClassIndex } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
 import { reason } from '../shared/setup/reasons.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
-import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
+import { buildDeathIndex, riskProfile, withheldFor } from '../shared/setup/risk.js';
 import { offeredTabOf, parseTabId, setTabsOf } from '../shared/setup/setTabs.js';
 import { createRoleBook } from '../shared/setup/switches.js';
 import { buildSkilling } from '../shared/skilling/catalogue.js';
@@ -77,6 +84,7 @@ import { emptyLedger } from '../shared/trading/ledger.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 import { buildUpgrades, earnInSteps, placesOf } from '../shared/upgrades/upgrades.js';
 import { inLog } from './inLog.js';
+import { GATED } from './market/gate.js';
 import { createPortfolioDesk } from './portfolio/desk.js';
 import { createTradingDesk } from './trading/desk.js';
 
@@ -90,12 +98,13 @@ export const SLOT_ORDER = Object.freeze([
 const ITEM_SECTIONS = ['bank', 'inventory', 'equipment', 'storage'];
 const DATASET_NAMES = ['equipment', 'aliases', 'mapping', 'prices'];
 
-// The datasets the boss list and the Slayer task are built from. Their fetch times are the key
-// of everything that hangs on the datasets alone.
+// The datasets the boss list and the Slayer task are built from.
 const LIST_DATASETS = [
   'equipment', 'aliases', 'mapping', 'item-index', 'gear-tables', 'monsters', 'boss-pages', 'money-making', 'combat-achievements',
   'slayer-tasks',
 ];
+// Those of them that hold nothing of a price. Their fetch times are the key of everything that hangs on the datasets alone.
+const SHARED_DATASETS = LIST_DATASETS.filter((name) => !GATED.includes(name));
 // A setup also shows prices. They change every few minutes and decide nothing in the list.
 const SETUP_DATASETS = [...LIST_DATASETS, 'prices'];
 // Getting there also reads the travel sections and LocLines of the place and monster pages. It is
@@ -106,16 +115,21 @@ const TRAVEL_PAGES = 'travel-pages';
 // them, and these three; a goal's page also the prices, which a milestone's items are shown with.
 const PROGRESS_DATASETS = ['quests', 'quest-list', 'progress-pages'];
 const PROGRESS_READ = [...LIST_DATASETS, ...PROGRESS_DATASETS];
+const QUEST_READ = [...SHARED_DATASETS, ...PROGRESS_DATASETS];
 const GOAL_READ = [...PROGRESS_READ, 'prices'];
 // The recorded trades of a build of the engines without a store for them, as the tests make.
 const NO_TRADES = Object.freeze({ get: async () => emptyLedger(), change: () => Promise.reject(new Error('no store for trades')) });
-// The same of a build without what the portfolio is kept in and without the past prices.
+// The same of a build without what is known of the markets: of no trade it is known where it was made, so none is counted.
+const NO_MARKET_FILE = () => emptyMarket();
+const NO_MARKET_CHANGE = () => Promise.reject(new Error('no store for the market'));
+// And of one without what the portfolio is kept in.
 const NO_PORTFOLIO_FILES = Object.freeze({
   book: Object.freeze({ get: async () => emptyBook(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
   use: Object.freeze({ get: async () => emptyUse(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
 });
-const NO_PAST_PRICES = Object.freeze({ ask: async () => false, held: () => null, state: () => 'failed' });
-const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null, isOther: () => false, claim: async () => false });
+const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null });
+// And without anybody who judges whose save RuneLite shows.
+const NO_SAVES = Object.freeze({ isOther: () => false, keptOut: () => [], claim: async () => false, unclaim: async () => false });
 // Without one of these there is no telling where the gear of a bank is needed.
 const NEEDS_DATASETS = ['equipment', 'aliases', 'mapping', 'item-index', 'gear-tables', 'monsters', 'boss-pages'];
 // A build of the needs that failed fails again, so the next one waits this long.
@@ -314,7 +328,8 @@ export function accountDataKey(account) {
 // than one, which bosses are open to it (levels, quests, diaries, tiers, unlocks, marks, and whether it ever killed one), its
 // Slayer task, its mode, the rule for the Wilderness, and the data. How many kills, how much experience and what food and stacks
 // lie in the bank decide nothing, and change all the time. Nor do the prices, but for what is risked on the way through the
-// Wilderness: they are new every few minutes, and are left out.
+// Wilderness: they are new every few minutes, and are left out. Whether there are any is not: without them the places in the
+// Wilderness are held back (placesFor()), and they are to be there as soon as the prices are.
 // isWearable(id): whether an item is gear, or a set of it. asked: [[item id]], what the setups ask for besides: a potion against dragonfire
 // decides which shield is worn. Of each of those it counts whether one of the items is there, so that a dose drunk changes nothing.
 function needsKeyOf(account, { isWearable, asked, current, data }) {
@@ -327,7 +342,7 @@ function needsKeyOf(account, { isWearable, asked, current, data }) {
     poolComplete(account), levelsOf(read('skills')), read('quests'), read('questPoints'), read('diaries'), read('ca'), taskOf(read('slayer')), read('slayer')?.unlocks ?? null,
     killed('activities'), killed('rlKillcount'), marks, account.mode ?? null,
     current.wildernessKept ?? null, current.wildernessLimit ?? null, listOf(current.wildernessRiskOff),
-    LIST_DATASETS.map((name) => fetchedAt(data[name])),
+    LIST_DATASETS.map((name) => fetchedAt(data[name])), Boolean(data.prices),
   ], sortedKeys);
 }
 
@@ -588,25 +603,29 @@ function taskOfSetup(task, { activity, entry }) {
   return activity.kind === 'slayerTask' ? forTask(own, { taskName: entry?.category ?? null, category: entry?.category ?? null }) : own;
 }
 
-// datasets: the dataset registry. store: the account store. settings: the settings store.
+// gate: createPriceGate(), the one way to the datasets and to every price. marketFile(accountId): the market file of an account as
+// it is now, for the desk of the GE Trading Assistant and the portfolio. changeMarket(accountId, fn): one change of that file, → a promise of
+// { file, isSaved }, for what the player leaves out of the portfolio. onTyped(accountId, at): told of each purchase, sale and trade the player
+// writes down, with the time it gets, before it is stored. store: the account store. settings: the settings store.
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop. isUnlocked: () → whether the account has the
 // paid tier (the licensing service); while it answers false the engines withhold paid-boss data
 // (isPaidBoss). It defaults to () → true, so engines built without it are fully unlocked, as the
-// existing tests and the packaged smoke run build them. timeseries: createTimeseriesCache(), the price
-// history of one item; trades: createTrades(), what the player recorded; emit: sends an event to the
-// page. Only the two desks use those three.
-// portfolioFiles: createPortfolioFiles(). pastPrices: createPastPrices(). gearWatch: { setupsOf, leftOut, isOther, claim } of
-// createGearWatch(), which asks these engines for isGear() in turn. now, waitImpl: the clock of the portfolio, and its (ms) → a
-// promise that resolves after that time.
+// existing tests and the packaged smoke run build them. trades: createTrades(), what the player recorded; emit: sends an
+// event to the page. Only the two desks use those two.
+// portfolioFiles: createPortfolioFiles(). gearWatch: { setupsOf, leftOut } of createGearWatch(), which asks these engines for
+// isGear() in turn. saves: { isOther, keptOut, claim, unclaim } of createJudge() (sync/judge.js), whose save RuneLite shows. now,
+// waitImpl: the clock of the portfolio, and its (ms) → a promise that resolves after that time.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
 //     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries, geTradingRefusal,
 //     trading: the whole desk, portfolio: the whole desk, isGear }
 export function createEngines({
-  datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, timeseries, trades = NO_TRADES, emit,
-  portfolioFiles = NO_PORTFOLIO_FILES, pastPrices = NO_PAST_PRICES, gearWatch = NO_WATCH, now = Date.now, waitImpl,
+  gate, marketFile = NO_MARKET_FILE, changeMarket = NO_MARKET_CHANGE, onTyped = () => {}, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, trades = NO_TRADES, emit,
+  portfolioFiles = NO_PORTFOLIO_FILES, gearWatch = NO_WATCH, saves = NO_SAVES, now = Date.now, waitImpl,
 }) {
+  if (typeof gate?.pricesOf !== 'function') throw new TypeError('createEngines: expected a price gate');
+  const { registry } = gate;
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
   let viewCache = null; // { key, view }: the last bank view, which is the active account's
@@ -622,8 +641,14 @@ export function createEngines({
     return indexCache.index;
   }
 
-  function bankView(account, { equipment, aliases, mapping, prices }) {
-    const base = { accountId: account.id, sources: containerSources(account), pricesAt: fetchedAt(prices) };
+  // account: with its sections as settledSections() has them. less: of the same.
+  function bankView(account, less, { data: { equipment, aliases, mapping, prices }, none }) {
+    // What is said of the ids of a family that were sold out of an older copy, as one.
+    const withLess = (family) => {
+      const own = family.ownedIds.flatMap((id) => less.get(id) ?? []);
+      return own.length === 0 ? family : { ...family, lessCopy: { units: own.reduce((sum, { units }) => sum + units, 0), at: Math.max(...own.map(({ at }) => at)), names: [...new Set(own.flatMap(({ names }) => names))] } };
+    };
+    const base = { accountId: account.id, noPrices: null, sources: containerSources(account), pricesAt: fetchedAt(prices) };
     if (!equipment) {
       const { gp, complete } = buildOwnedPool(account, NO_ITEMS, {});
       return {
@@ -649,8 +674,9 @@ export function createEngines({
       // null while the price data is missing: the pool does not pass GP alone off as the total.
       totalValue: pool.totalValue,
       notGearCount: pool.notGear.count,
-      unpricedCount: pool.unpriced.count,
-      slots: groupBySlot(pool.families),
+      // Where there are no prices for an account, that is said once, and not of each item.
+      unpricedCount: none === null ? pool.unpriced.count : null,
+      slots: groupBySlot(pool.families.map(withLess)),
       dataAt: equipment.fetchedAt,
     };
   }
@@ -659,25 +685,47 @@ export function createEngines({
   // decides when a dataset is stale and has to be fetched again. A stale
   // copy comes back at once while the registry fetches a new one; the
   // data-status event that follows makes the view ask again.
-  // → { [name]: { value, fetchedAt } | null }
+  // → { [name]: { value, fetchedAt } | null }, for datasets that hold nothing of a price.
   // options: those of datasets.get(), for every name.
   async function read(names, ...options) {
-    const entries = await Promise.all(names.map((name) => datasets.get(name, ...options)));
+    const entries = await Promise.all(names.map((name) => registry.get(name, ...options)));
     return Object.fromEntries(names.map((name, i) => [name, entries[i]]));
   }
+
+  // The same for an account, also of datasets with prices: → Found { data, none }, the latter that of pricesOf() of the
+  // gate. Of prices the account does not get there is no entry, as of those that did not arrive: missingOf() tells them apart.
+  async function readFor(accountId, names, ...options) {
+    const prices = gate.pricesOf(accountId);
+    const get = async (name) => (GATED.includes(name) ? ((await prices.read([name], ...options))?.[name] ?? null) : registry.get(name, ...options));
+    const entries = await Promise.all(names.map(get));
+    return { data: Object.fromEntries(names.map((name, i) => [name, entries[i]])), none: prices.none };
+  }
+
+  // Of these datasets, those that have no copy. Prices an account does not get are not missing: they are not to be waited for.
+  const missingOf = (names, { data, none }) => names.filter((name) => !data[name] && (none === null || !GATED.includes(name)));
+
+  // A view with what the page is told of the market where the account gets no prices. A view that is kept has `noPrices: null`; what
+  // is told of the market can change while nothing else does, so it is put on when asked for.
+  const withMarket = (view, none) => (none === null ? view : { ...view, noPrices: gate.viewOf(view.accountId) });
 
   async function bank(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
 
-    const data = await read(DATASET_NAMES);
+    // A book that cannot be read is told of by the portfolio.
+    const [found, book] = await Promise.all([
+      readFor(accountId, DATASET_NAMES), IRON_MODES.includes(account.mode) ? null : portfolioFiles.book.get(account).catch(() => null),
+    ]);
+    const { sections, less } = book === null ? { sections: account.sections, less: new Map() }
+      : settledSections(account.sections, { offers: countedOffers(marketFile(accountId), book), stock: book.stock });
 
-    // The view depends on nothing but the account and the four datasets, and
-    // each of those changes its revision or fetch time when its content does.
+    // The view depends on nothing but the account with what its offers say of it, its market and the four datasets, and
+    // each of those changes its revision, its answer or fetch time when its content does.
     // The fetch time in the key is what turns that second call into a new view.
-    const key = JSON.stringify([account.id, account.revision, ...DATASET_NAMES.map((name) => fetchedAt(data[name]))]);
-    if (viewCache?.key !== key) viewCache = { key, view: bankView(account, data) };
-    return viewCache.view;
+    const said = less.size === 0 && sections.exchange === undefined ? null : [[...less], sections.exchange?.value.items];
+    const key = JSON.stringify([account.id, account.revision, said, found.none, ...DATASET_NAMES.map((name) => fetchedAt(found.data[name]))]);
+    if (viewCache?.key !== key) viewCache = { key, view: bankView({ ...account, sections }, less, found) };
+    return withMarket(viewCache.view, found.none);
   }
 
   // A boss that could not be built: said once in the log, and kept for the list's count and
@@ -788,7 +836,7 @@ export function createEngines({
       monsters: monsters?.rows ?? null,
       bossPage: bossPages ? parseBossPage(bossPages.boss?.content) : null,
       ladder: bossPages ? parseLadder(bossPages.ladder?.content) : null,
-      moneyMaking: valueOf('money-making'),
+      moneyMaking: null, // the rates are put on the rows of an account (buildRows)
       combatAchievements: valueOf('combat-achievements')?.tasks ?? null,
       env: { index, groups, conditionIndex, variantRules: curated.variantRules ?? null, categories: listOf(monsters?.categories) },
     };
@@ -856,9 +904,10 @@ export function createEngines({
   // list (rowsOf), a setup (setup). The context holds no prices: nothing here reads them, and
   // a setup is given the prices of its own moment. It holds the death index, which no call of
   // the list reads: those calls have no risk profile.
-  // → { shared, ctx, slayer, task: TaskFacts, kcOf,
+  // found: Found, of LIST_DATASETS or more.
+  // → { shared, none, guides: guidesOf(), ctx, slayer, task: TaskFacts, kcOf,
   //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups, progress, upgrades }
-  async function buildAccount({ account, shared }) {
+  async function buildAccount({ account, shared, found }) {
     const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, skilling, weaponOrder, specialOrder, gearOrder, monsters } = shared;
     // With what the monsters of a category can be harmed, where that is not everything.
     const combatClasses = curated.slayerCombatClasses ?? null;
@@ -869,6 +918,8 @@ export function createEngines({
     await yieldImpl();
     return {
       shared,
+      none: found.none,
+      guides: guidesOf(curated.bossKeys, found.data['money-making']?.value ?? null),
       ctx,
       slayer: sectionValue(account, 'slayer'),
       // A task whose entry cannot be built costs the task its setups, and the boss list
@@ -946,7 +997,7 @@ export function createEngines({
       } else {
         try {
           rows.push({
-            ...buildReadiness(entry, built.ctx, stage.call, stage.summaries),
+            ...buildReadiness({ ...entry, guide: built.guides.get(entry.key) ?? null }, built.ctx, stage.call, stage.summaries),
             key: entry.key,
             name: entry.name,
             image: entry.image ?? null,
@@ -980,19 +1031,22 @@ export function createEngines({
   const sharedBuild = latestBuild(buildShared);
   const accountBuild = latestBuild(buildAccount);
 
-  // data: what read() gave for LIST_DATASETS, or for more. → the build of what hangs on those
+  // data: what read() gave for SHARED_DATASETS, or for more. → the build of what hangs on those
   // datasets, kept until one of them has a new copy.
-  const sharedKeyOf = (data) => JSON.stringify(LIST_DATASETS.map((name) => fetchedAt(data[name])));
+  const sharedKeyOf = (data) => JSON.stringify(SHARED_DATASETS.map((name) => fetchedAt(data[name])));
   const sharedFor = (data) => sharedBuild(sharedKeyOf(data), data);
 
-  // → the build of the account on top of it. One is kept: that of the last account asked about.
-  async function accountFor(account, data) {
+  // found: Found, of LIST_DATASETS or more. → the build of the account on top of it. One is kept: that of the last account asked
+  // about, with the gp rates and the market it was made with.
+  async function accountFor(account, found) {
+    const { data, none } = found;
     const shared = await sharedFor(data);
-    return accountBuild(`${accountDataKey(account)} ${sharedKeyOf(data)}`, { account, shared });
+    const key = JSON.stringify([accountDataKey(account), sharedKeyOf(data), fetchedAt(data['money-making']), none]);
+    return accountBuild(key, { account, shared, found });
   }
 
   // → BossListView | null (no such account)
-  //   { accountId, mode, bank: { known, at, source }, missing: [datasetName], dataAt: { [datasetName]: ms|null },
+  //   { accountId, noPrices, mode, bank: { known, at, source }, missing: [datasetName], dataAt: { [datasetName]: ms|null },
   //     rows: [BossRow], errors }
   // BossRow: the ReadinessResult of the boss with key, name, image (the wiki file of its picture,
   // the catalogue's `image`, null for none), wikiPage, strategyPage, activityId, hasSetup,
@@ -1006,8 +1060,8 @@ export function createEngines({
     const account = store.get(accountId);
     if (!account) return null;
 
-    const data = await read(LIST_DATASETS);
-    const built = await accountFor(account, data);
+    const found = await readFor(accountId, LIST_DATASETS);
+    const built = await accountFor(account, found);
     const { rows, failed } = await rowsOf(built);
     const mode = settings.get().setupMode;
     // Kept, so that a view that asks again while nothing changed gets the same object.
@@ -1017,16 +1071,17 @@ export function createEngines({
         mode,
         view: {
           accountId: account.id,
+          noPrices: null,
           mode,
           bank: { known: ownership.bankKnown, at: ownership.bankAt, source: ownership.bankSource },
-          missing: LIST_DATASETS.filter((name) => !data[name]),
-          dataAt: Object.fromEntries(LIST_DATASETS.map((name) => [name, fetchedAt(data[name])])),
+          missing: missingOf(LIST_DATASETS, found),
+          dataAt: Object.fromEntries(LIST_DATASETS.map((name) => [name, fetchedAt(found.data[name])])),
           rows,
           errors: failed.length,
         },
       };
     }
-    return built.list.view;
+    return withMarket(built.list.view, found.none);
   }
 
   // What an activity id of a Slayer task, of a special monster or of a skill names, over one build of
@@ -1121,10 +1176,11 @@ export function createEngines({
   // The setup context with the prices of one fetch, for the account of a build: one object for as
   // long as the setups of that fetch are kept (setupsOf()), so the bank walks of the tables that the
   // role book of switches.js keeps per context (the stand-ins, the set tabs) are walked once for all
-  // the setups of an activity, not again for each one asked for.
+  // the setups of an activity, not again for each one asked for. noPricesWhy: why it holds no prices though they were
+  // downloaded ('hardcore' or 'unknown'), else null.
   function contextOf(built, prices) {
     setupsOf(built, prices);
-    built.setups.ctx ??= { ...built.ctx, prices: prices?.value ?? null };
+    built.setups.ctx ??= { ...built.ctx, prices: prices?.value ?? null, noPricesWhy: built.none };
     return built.setups.ctx;
   }
 
@@ -1159,7 +1215,7 @@ export function createEngines({
   }
 
   // → SetupView | null (no such account, or no activity with that id)
-  //   { accountId, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
+  //   { accountId, noPrices, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
   //     variants: [VariantSummary | TabSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
   //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
   //     unusable: [itemId], missing: [datasetName], prayer: PrayerAnswer|null,
@@ -1195,7 +1251,8 @@ export function createEngines({
   // A Wilderness activity (the call has a zone) is built with the risk profile of the settings
   // (withProfile): the result, its extras and, with the switch on, its variants are those of the
   // profile, each kept under a key that holds it, so a change of a setting or of the switch gives
-  // a new setup and a change back the one kept.
+  // a new setup and a change back the one kept. With the switch on and no prices, the result in "From
+  // my bank" is held back: it says why (result.withheld) and holds no item, and extras is [].
   async function setup(accountId, { activityId, variantId = null, onTask = false, monster = null } = {}) {
     const account = store.get(accountId);
     if (!account) return null;
@@ -1206,16 +1263,17 @@ export function createEngines({
     const unlocked = isUnlocked();
     if (!unlocked && isPaidBoss(activityId)) return { locked: true };
 
-    const data = await read(SETUP_DATASETS);
-    const built = await accountFor(account, data);
+    const found = await readFor(accountId, SETUP_DATASETS);
+    const built = await accountFor(account, found);
     const stage = stageOf(built, activityId, { onTask, monster });
     if (!stage) return null;
 
     const { activity, switched } = stage;
     const current = settings.get();
     const mode = current.setupMode;
-    const view = {
+    const view = withMarket({
       accountId: account.id,
+      noPrices: null,
       activity: { id: stage.id, kind: stage.kind, title: stage.title, pages: [] },
       mode,
       variants: [],
@@ -1224,17 +1282,17 @@ export function createEngines({
       extras: [],
       taskSwitch: false,
       unusable: [...listOf(account.manual?.unusable)],
-      missing: SETUP_DATASETS.filter((name) => !data[name]),
+      missing: missingOf(SETUP_DATASETS, found),
       prayer: prayerOf(built, stage),
       pouchNote: pouchNoteOf(bossKeyOf(stage.id)),
       magicUsage: magicUsageOf(magicUsageKeyOf(stage.id)),
       // The live-gear glow is paid: a locked account gets no liveIds on any setup, taste boss or
       // skilling included. Only an unlocked account carries them (empty when the glow is off).
       ...(unlocked ? { liveIds: current.liveGear === false ? [] : [...liveIds(account, built.shared.sets)] } : {}),
-    };
+    }, found.none);
     if (!activity) return view;
 
-    const prices = data.prices;
+    const { prices } = found.data;
     const kept = setupsOf(built, prices);
     const once = (id, build) => {
       if (!kept.has(id)) kept.set(id, build());
@@ -1296,7 +1354,7 @@ export function createEngines({
   // else false.
   async function chooseVariant(accountId, activityId, variantId) {
     if (!store.get(accountId)) return false;
-    const shared = await sharedFor(await read(LIST_DATASETS));
+    const shared = await sharedFor(await read(SHARED_DATASETS));
     const key = bossKeyOf(activityId);
     const activity = key === null ? subjectOf(shared, activityId)?.activity : shared.bosses.get(key)?.activity;
     if (!activity || !choosable(activity, shared.conditionIndex, variantId)) return false;
@@ -1319,7 +1377,7 @@ export function createEngines({
     // A paid boss's setup is withheld while the account is locked, so choosing it is refused the
     // same way an invalid choice is: nothing is stored. A taste boss and the task's own setup pass.
     if (!isUnlocked() && isPaidBoss(choice)) return false;
-    const shared = await sharedFor(await read(LIST_DATASETS));
+    const shared = await sharedFor(await read(SHARED_DATASETS));
     // Read after the wait: the task is the one the account has now.
     const account = store.get(accountId);
     if (!account) return false;
@@ -1342,13 +1400,13 @@ export function createEngines({
   async function skills(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
-    const data = await read(LIST_DATASETS);
-    const { ctx, shared } = await accountFor(account, data);
+    const found = await readFor(accountId, LIST_DATASETS);
+    const { ctx, shared } = await accountFor(account, found);
     const { bankKnown, bankAt, bankSource } = ctx.ownership;
     return {
       accountId: account.id,
       bank: { known: bankKnown, at: bankAt, source: bankSource },
-      missing: LIST_DATASETS.filter((name) => !data[name]),
+      missing: missingOf(LIST_DATASETS, found),
       ...skillsView({ catalogue: shared.skillCatalogue, ctx }),
     };
   }
@@ -1359,8 +1417,9 @@ export function createEngines({
   async function skill(accountId, key) {
     const account = store.get(accountId);
     if (!account) return null;
-    const data = await read(SETUP_DATASETS);
-    const built = await accountFor(account, data);
+    const found = await readFor(accountId, SETUP_DATASETS);
+    const { data } = found;
+    const built = await accountFor(account, found);
     const view = skillView(key, {
       catalogue: built.shared.skillCatalogue,
       ctx: contextOf(built, data.prices),
@@ -1369,7 +1428,7 @@ export function createEngines({
       pagesHeld: Boolean(data['gear-tables'] && data.equipment),
     });
     if (view === null) return null;
-    return { accountId: account.id, ...view, goal: await skillGoalOf(account, data, key), missing: LIST_DATASETS.filter((name) => !data[name]) };
+    return { accountId: account.id, ...view, goal: await skillGoalOf(account, found, key), missing: missingOf(LIST_DATASETS, found) };
   }
 
   let saidSkillGoal = false; // a fault of the goals was said once
@@ -1377,11 +1436,11 @@ export function createEngines({
   // What the next level of a skill completes: the first of the steps Next steps says of it (GOAL_SKILL), and
   // how many more there are; null without such a goal. The page of a skill has its setups to show: it does
   // not wait for the first copy of the progress datasets, and progress failing costs it this one line.
-  async function skillGoalOf(account, data, key) {
+  async function skillGoalOf(account, found, key) {
     try {
-      const held = await Promise.all(PROGRESS_DATASETS.map(async (name) => [name, await datasets.get(name, { wait: false })]));
-      if (held.some(([, entry]) => !entry)) return null;
-      const { goals } = await progressOf(account, { ...data, ...Object.fromEntries(held) });
+      const held = await read(PROGRESS_DATASETS, { wait: false });
+      if (Object.values(held).some((entry) => !entry)) return null;
+      const { goals } = await progressOf(account, { ...found, data: { ...found.data, ...held } });
       const said = goals.find((each) => each.id === `skill:${key}`)?.extra.find((line) => line.code === 'GOAL_SKILL')?.params;
       if (said === undefined) return null;
       const more = said.items.length - 1 + (said.more ?? 0);
@@ -1411,20 +1470,23 @@ export function createEngines({
 
   // The places of the list, as the boss list and the setups work them out: every boss of the catalogue
   // in its order with the state of its row, and the wiki's general Slayer setup, each with the call and
-  // the summaries a setup of it opens with (withProfile). A boss whose row could not be built is none.
+  // the summaries a setup of it opens with (withProfile). A boss whose row could not be built is none, nor
+  // is a place whose setups are held back (withheldFor()): nobody could check what is worn there, so no
+  // item is an upgrade for it or needed at it.
   async function placesFor(built, ctx, kept, current) {
     const { rows } = await rowsOf(built);
     const states = new Map(rows.map((row) => [row.key, row.state]));
     const bosses = [];
     for (const entry of built.shared.bosses.values()) {
       if (!states.has(entry.key) || !entry.activity) continue;
-      const stage = stageOf(built, bossActivityId(entry.key));
-      bosses.push({ entry, state: states.get(entry.key), ...withProfile(stage, ctx, kept, current) });
+      const asked = withProfile(stageOf(built, bossActivityId(entry.key)), ctx, kept, current);
+      if (withheldFor(ctx, asked.call) === null) bosses.push({ entry, state: states.get(entry.key), ...asked });
     }
     let slayer = null;
     try {
       const stage = stageOf(built, GENERAL_SLAYER);
-      if (stage?.activity) slayer = withProfile(stage, ctx, kept, current);
+      const asked = stage?.activity ? withProfile(stage, ctx, kept, current) : null;
+      if (asked !== null && withheldFor(ctx, asked.call) === null) slayer = asked;
     } catch (error) {
       // The list goes on without it; the Slayer view says the same fault where it is opened.
       console.error("Could not read the wiki's general Slayer setup for Upgrades:", inLog(error));
@@ -1441,10 +1503,11 @@ export function createEngines({
   // carried or worn is held like what is in the bank, and is offered nothing. Next steps orders the items to
   // earn when the list is asked for (inSteps()). Calls that ask while it is built wait for that build; one
   // that fails is not kept. It yields to the event loop after every boss.
-  async function upgradesView(account, data, built, current) {
+  async function upgradesView(account, found, built, current) {
+    const { prices } = found.data;
     const { bankKnown, bankAt, bankSource } = built.ctx.ownership;
-    const kept = setupsOf(built, data.prices);
-    const ctx = contextOf(built, data.prices);
+    const kept = setupsOf(built, prices);
+    const ctx = contextOf(built, prices);
     const places = bankKnown === true ? await placesFor(built, ctx, kept, current) : [];
     const model = await buildUpgrades({
       // The mode is read from the account of now: it is no part of the key of the build.
@@ -1457,9 +1520,10 @@ export function createEngines({
     });
     return {
       accountId: account.id,
+      noPrices: null,
       bank: { known: bankKnown, at: bankAt, source: bankSource },
-      missing: SETUP_DATASETS.filter((name) => !data[name]),
-      pricesAt: fetchedAt(data.prices),
+      missing: missingOf(SETUP_DATASETS, found),
+      pricesAt: fetchedAt(prices),
       places: places.length,
       ...model,
     };
@@ -1472,7 +1536,7 @@ export function createEngines({
   async function inSteps(account, built, view) {
     let made = null;
     try {
-      made = await progressOf(account, await read(PROGRESS_READ));
+      made = await progressOf(account, await readFor(account.id, PROGRESS_READ));
     } catch (error) {
       console.error('Could not read Next steps for Upgrades:', inLog(error));
     }
@@ -1484,7 +1548,7 @@ export function createEngines({
   }
 
   // → UpgradesView | null (no such account)
-  //   { accountId, bank: { known, at, source }, missing: [datasetName], pricesAt: ms|null, places: number,
+  //   { accountId, noPrices, bank: { known, at, source }, missing: [datasetName], pricesAt: ms|null, places: number,
   //     ...UpgradesModel }: buildUpgrades() over the places of placesFor(), the items to earn in the order of
   //   Next steps (inSteps()). places: how many the list was made over (0 for a bank that is not known). The
   //   list is the same object until something it reads changes.
@@ -1494,18 +1558,18 @@ export function createEngines({
     // Upgrades is a paid view and its list is built from the gear of every boss, paid ones included:
     // a locked account is answered before any of that is built.
     if (!isUnlocked()) return { locked: true };
-    const data = await read(SETUP_DATASETS);
-    const built = await accountFor(account, data);
+    const found = await readFor(accountId, SETUP_DATASETS);
+    const built = await accountFor(account, found);
     const current = settings.get();
-    const key = JSON.stringify([fetchedAt(data.prices), account.mode ?? null, current.wildernessKept ?? null, current.wildernessLimit ?? null, listOf(current.wildernessRiskOff)]);
+    const key = JSON.stringify([fetchedAt(found.data.prices), account.mode ?? null, current.wildernessKept ?? null, current.wildernessLimit ?? null, listOf(current.wildernessRiskOff)]);
     if (built.upgrades?.key !== key) {
-      const promise = upgradesView(account, data, built, current).catch((error) => {
+      const promise = upgradesView(account, found, built, current).catch((error) => {
         if (built.upgrades?.promise === promise) built.upgrades = null;
         throw error;
       });
       built.upgrades = { key, promise };
     }
-    return inSteps(account, built, await built.upgrades.promise);
+    return withMarket(await inSteps(account, built, await built.upgrades.promise), found.none);
   }
 
   // --- Getting there (plan 5.7) ----------------------------------------------------------------
@@ -1514,9 +1578,9 @@ export function createEngines({
   // does, and travel-pages, which it does not wait for (TRAVEL_PAGES): until its first copy is
   // held the view names it as missing, and the data-status event of its arrival makes the view
   // ask again.
-  async function readTravel() {
-    const [data, pages] = await Promise.all([read(LIST_DATASETS), datasets.get(TRAVEL_PAGES, { wait: false })]);
-    return { ...data, [TRAVEL_PAGES]: pages };
+  async function readTravel(accountId) {
+    const [found, pages] = await Promise.all([readFor(accountId, LIST_DATASETS), registry.get(TRAVEL_PAGES, { wait: false })]);
+    return { ...found, data: { ...found.data, [TRAVEL_PAGES]: pages } };
   }
 
   // What the datasets say of places and routes (buildTravelShared), built on the first call that
@@ -1524,7 +1588,7 @@ export function createEngines({
   // on an account: a view is worked out from it on every call.
   let travelShared = null; // { key, shared, value }
 
-  // data: what readTravel() gave. shared: the build of those datasets (buildShared).
+  // data: that of what readTravel() gave. shared: the build of those datasets (buildShared).
   function travelSharedFor(data, shared) {
     const key = JSON.stringify([sharedKeyOf(data), fetchedAt(data[TRAVEL_PAGES])]);
     if (travelShared?.key !== key || travelShared.shared !== shared) {
@@ -1582,8 +1646,9 @@ export function createEngines({
     // the same { locked: true } signal setup uses. A taste boss and a Slayer category pass.
     if (!isUnlocked() && isPaidBoss(activityId)) return { locked: true };
 
-    const data = await readTravel();
-    const built = await accountFor(account, data);
+    const found = await readTravel(accountId);
+    const { data } = found;
+    const built = await accountFor(account, found);
     const subject = travelSubjectOf(built, activityId);
     if (subject === null) return null;
     const view = buildTravel(travelSharedFor(data, built.shared), {
@@ -1596,8 +1661,7 @@ export function createEngines({
     // Of the datasets the view names as missing, those whose download runs now (the first copy of
     // travel-pages after a start): the card says they are still downloading, not that they are
     // not there (D26).
-    const downloading = (name) => typeof datasets.loading === 'function' && datasets.loading(name) === true;
-    return { ...view, loading: view.missing.filter(downloading) };
+    return { ...view, loading: view.missing.filter(registry.loading) };
   }
 
   // The activities whose way could not be worked out for the hint, so that each is said once.
@@ -1703,9 +1767,9 @@ export function createEngines({
     const account = store.get(accountId);
     if (!account) return null;
 
-    const data = await read(LIST_DATASETS);
-    const shared = await sharedFor(data);
-    const missing = LIST_DATASETS.filter((name) => !data[name]);
+    const found = await readFor(accountId, LIST_DATASETS);
+    const shared = await sharedFor(found.data);
+    const missing = missingOf(LIST_DATASETS, found);
     const task = taskFacts(account, shared);
     const view = slayerViewOf(account, task);
     if (view.task === null) return { ...view, missing };
@@ -1721,7 +1785,7 @@ export function createEngines({
   // is the build of the list datasets'). Nothing of it hangs on an account.
   let progressShared = null; // { key, shared, catalogue }
 
-  // data: what read() gave for PROGRESS_READ. shared: the build of the list datasets.
+  // data: what read() gave for QUEST_READ, or for more. shared: the build of the list datasets.
   // → { key, catalogue }
   function catalogueFor(data, shared) {
     const key = JSON.stringify([sharedKeyOf(data), ...PROGRESS_DATASETS.map((name) => fetchedAt(data[name]))]);
@@ -1784,7 +1848,7 @@ export function createEngines({
   // for, and kept with it. The build yields between its steps.
   // → { account, catalogue, index, rows, task, reqCtx, goals, ranked, listed, missing, focusPlan, view,
   //     quests, diaries, combat, details }
-  async function buildProgress({ account, built, catalogue, data }) {
+  async function buildProgress({ account, built, catalogue, found }) {
     const { rows } = await rowsOf(built);
     const { questPoints, caTiers, questParts } = catalogue;
     // The account itself, not that of the build: it holds the experience and the Slayer section as
@@ -1799,7 +1863,8 @@ export function createEngines({
     const ranked = rankGoals(goals);
     await yieldImpl();
     const listed = new Map([ranked.pinned, ...GROUPS.flatMap((group) => ranked.groups[group])].filter(Boolean).map((goal) => [goal.id, goal]));
-    const missing = PROGRESS_READ.filter((name) => !data[name] || catalogue.missing.includes(name));
+    const notThere = missingOf(PROGRESS_READ, found);
+    const missing = PROGRESS_READ.filter((name) => notThere.includes(name) || catalogue.missing.includes(name));
     const freshness = Object.fromEntries(['bank', 'equipment', 'inventory'].map((name) => {
       const section = account.sections?.[name];
       return [name, section ? { source: section.source ?? null, at: section.at ?? null } : null];
@@ -1816,17 +1881,17 @@ export function createEngines({
     };
   }
 
-  // account: an account the store holds. data: what read() gave for PROGRESS_READ, or for more.
+  // account: an account the store holds. found: Found, of PROGRESS_READ or more.
   // → the progress build of the account (buildProgress), kept on its account build under
   // progressKey() and the catalogue's key: a sync that changes nothing a goal reads gives the same
   // one. Calls that need it while it is built wait for that build; one that fails is not kept.
-  async function progressOf(account, data) {
-    const built = await accountFor(account, data);
-    const { key: catalogueKey, catalogue } = catalogueFor(data, built.shared);
+  async function progressOf(account, found) {
+    const built = await accountFor(account, found);
+    const { key: catalogueKey, catalogue } = catalogueFor(found.data, built.shared);
     const key = `${progressKey(account)} ${catalogueKey}`;
     if (built.progress?.key !== key) {
       const slot = { key, promise: null };
-      slot.promise = buildProgress({ account, built, catalogue, data }).catch((error) => {
+      slot.promise = buildProgress({ account, built, catalogue, found }).catch((error) => {
         if (built.progress === slot) built.progress = null;
         throw error;
       });
@@ -1835,12 +1900,12 @@ export function createEngines({
     return built.progress.promise;
   }
 
-  // → { made: the progress build, data } of an account of the store, or null for one it does not hold.
+  // → { made: the progress build, found } of an account of the store, or null for one it does not hold.
   async function progressFor(accountId, names = PROGRESS_READ) {
     const account = store.get(accountId);
     if (!account) return null;
-    const data = await read(names);
-    return { made: await progressOf(account, data), data };
+    const found = await readFor(accountId, names);
+    return { made: await progressOf(account, found), found };
   }
 
   // → NextStepsView | null (no such account)
@@ -1849,15 +1914,15 @@ export function createEngines({
     return found === null ? null : found.made.view;
   }
 
-  // → GoalDetail { accountId, goal: GoalRow, panel: Panel } | null (no such account, or no such goal)
+  // → GoalDetail { accountId, noPrices, goal: GoalRow, panel: Panel } | null (no such account, or no such goal)
   // goal: the row as Next steps lists it (with its group and why it stands there), else, for a goal
   // the account has done, as it was built. panel: goalPanel() (5.7): a boss's and the Slayer task's
   // carry the activity whose setup and Getting there the view asks for itself. A page is kept until
   // the progress or the prices change.
   async function goal(accountId, goalId) {
-    const found = await progressFor(accountId, GOAL_READ);
-    if (found === null || typeof goalId !== 'string') return null;
-    const { made, data } = found;
+    const held = await progressFor(accountId, GOAL_READ);
+    if (held === null || typeof goalId !== 'string') return null;
+    const { made, found: { data, none } } = held;
     const row = made.listed.get(goalId) ?? made.goals.find((candidate) => candidate.id === goalId) ?? null;
     if (row === null) return null;
     const pricesAt = fetchedAt(data.prices);
@@ -1865,9 +1930,9 @@ export function createEngines({
     if (!made.details.byId.has(goalId)) {
       const { account, catalogue, index, reqCtx, rows, goals, task } = made;
       const panel = goalPanel(row, catalogue, { account, reqCtx, index, prices: data.prices?.value ?? null, rows, goals, task, transports: curated.transports ?? null });
-      made.details.byId.set(goalId, { accountId: account.id, goal: row, panel });
+      made.details.byId.set(goalId, { accountId: account.id, noPrices: null, goal: row, panel });
     }
-    return made.details.byId.get(goalId);
+    return withMarket(made.details.byId.get(goalId), none);
   }
 
   // → QuestsView | null (no such account): the Quests tab (5.7), kept with the progress build.
@@ -1908,7 +1973,7 @@ export function createEngines({
   async function questKnown(name) {
     const key = questKey(name);
     if (key === '') return false;
-    const data = await read(PROGRESS_READ);
+    const data = await read(QUEST_READ);
     const { catalogue } = catalogueFor(data, await sharedFor(data));
     const entry = catalogue.byKey.get(key);
     return entry !== undefined && !Object.hasOwn(catalogue.questParts, entry.key);
@@ -1957,7 +2022,7 @@ export function createEngines({
   // rejects: whatever goes wrong here goes wrong again, and is reported, when a view asks.
   async function warm() {
     try {
-      await sharedFor(await read(LIST_DATASETS));
+      await sharedFor(await read(SHARED_DATASETS));
     } catch (error) {
       console.error('Could not prepare the boss data:', inLog(error));
     }
@@ -1981,8 +2046,9 @@ export function createEngines({
     // Not an empty list: that would say the account's setups are sound.
     if (!account) return ['the account is not in the store'];
 
-    const data = await read(SETUP_DATASETS);
-    const built = await accountFor(account, data);
+    const found = await readFor(accountId, SETUP_DATASETS);
+    const { data } = found;
+    const built = await accountFor(account, found);
     const kept = setupsOf(built, data.prices);
     const ctx = contextOf(built, data.prices);
     const current = settings.get();
@@ -2091,7 +2157,7 @@ export function createEngines({
   // The Personal Playstyle Advisor's view for an account: the boss rows (as the Bosses view sees
   // them) turned into ready / almost / discovery lanes and a snoozed list by the pure recommendation
   // core, on top of the account's stored playstyle. → PlaystyleView | null (no such account).
-  //   { accountId, preferences, favourites, cold, lanes: { ready, almost, discovery, snoozed },
+  //   { accountId, noPrices, preferences, favourites, cold, lanes: { ready, almost, discovery, snoozed },
   //     doing, counts } — the favourites are the effective list (per-account, else the legacy global
   //   one). Reading manual.playstyle never busts the boss cache (accountDataKey excludes it).
   async function playstyle(accountId) {
@@ -2102,7 +2168,7 @@ export function createEngines({
     // down the Advisor view, so it degrades to null (today's Discovery). accountFor is memoised.
     let familiarity = null;
     try {
-      const acctBuild = await accountFor(account, await read(LIST_DATASETS));
+      const acctBuild = await accountFor(account, await readFor(accountId, LIST_DATASETS));
       const entries = [...acctBuild.shared.bosses.values()];
       familiarity = familiarAnchors({ entries, account, limit: entries.length });
     } catch {
@@ -2112,24 +2178,25 @@ export function createEngines({
     // Favourites fall back to the legacy global list until the account has written its own, so a star
     // made in the Bosses view (or before Layer 2a) shows here too (shared/playstyle/favourites.js).
     const favourites = effectiveFavourites(stored.favourites, settings.get()?.favoriteBosses, stored.favouritesSeeded === true);
-    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites }, now: Date.now(), familiarity });
+    const noPrices = view?.noPrices ?? null;
+    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites }, now: Date.now(), familiarity, hasRates: noPrices === null });
     return {
       accountId: account.id,
+      noPrices,
       preferences: stored.preferences ?? {},
       favourites,
       ...built,
     };
   }
 
-  // The GE Trading Assistant has a module of its own (trading/desk.js); it reads the datasets as the
-  // rest here does.
-  const desk = createTradingDesk({ read, status: () => datasets.status(), store, settings, timeseries, trades, isUnlocked, emit });
+  // The GE Trading Assistant has a module of its own (trading/desk.js).
+  const desk = createTradingDesk({ gate, marketFile, onTyped, store, settings, trades, isUnlocked, emit });
 
   // --- The portfolio (portfolio/desk.js) -------------------------------------------------------
 
-  // The gear and the prices as the Bank view reads them.
-  async function itemData() {
-    const { equipment, aliases, mapping, prices } = await read(DATASET_NAMES);
+  // The gear and the prices of an account as the Bank view reads them.
+  async function itemData(accountId) {
+    const { equipment, aliases, mapping, prices } = (await readFor(accountId, DATASET_NAMES)).data;
     return { index: equipment ? indexFor(equipment, aliases) : NO_ITEMS, mapping: mapping?.value ?? null, latest: prices?.value ?? null };
   }
 
@@ -2150,8 +2217,9 @@ export function createEngines({
   // What the setups ask of the bank is written down as they ask it, for the key: a list of it kept by hand would miss something. So
   // the tables of every place are summed up here anew: those of the boss list are, as a rule, there already, and ask nothing more.
   // The rows are those of the list. They ask for food too, which decides no place.
-  async function buildNeeds(account, data, current) {
-    const listed = await accountFor(account, data);
+  async function buildNeeds(account, found, current) {
+    const { data } = found;
+    const listed = await accountFor(account, found);
     await rowsOf(listed);
     const { shared } = listed;
     const { index, sets } = shared;
@@ -2217,17 +2285,18 @@ export function createEngines({
   // → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs: Map(family key → [{ activityId, name, slayer, how, wanted }])|null, unchecked: [name], done }
   // Never waits for a build or a download. While the needs are worked out again those from before are the answer, 'renewing': they are of
   // a bank that was another one. Where that fails they are none any more. done: the promise of the build the answer lacks, true once that
-  // is over, else null. 'off': the bank is not known.
+  // is over, else null. 'off': the bank is not known, or the account gets no prices.
   // wanted: why the player wants to do a boss of the place, null for none. unchecked: the bosses the player wants to do that no place
   // covers: locked ones, those in the Wilderness and those without a setup.
   async function gearNeeds(accountId) {
-    const data = await read(SETUP_DATASETS, { wait: false });
+    const found = await readFor(accountId, SETUP_DATASETS, { wait: false });
+    const { data } = found;
     const account = store.get(accountId);
     const nothing = { needs: null, unchecked: [], done: null };
-    if (!Array.isArray(sectionValue(account, 'bank')?.items)) return { state: 'off', ...nothing };
+    if (found.none !== null || !Array.isArray(sectionValue(account, 'bank')?.items)) return { state: 'off', ...nothing };
     const missing = NEEDS_DATASETS.filter((name) => !data[name]);
     // The page asks again by itself when a download is over.
-    if (missing.length > 0) return { state: datasets.status().some(({ name, error }) => missing.includes(name) && error) ? 'failed' : 'waiting', ...nothing };
+    if (missing.length > 0) return { state: registry.status().some(({ name, error }) => missing.includes(name) && error) ? 'failed' : 'waiting', ...nothing };
 
     if (!needsKept.has(accountId)) needsKept.set(accountId, { made: null, trying: null, failed: null });
     const kept = needsKept.get(accountId);
@@ -2238,7 +2307,7 @@ export function createEngines({
     const key = keyWith(kept.made);
     const since = now() - (kept.failed?.at ?? 0);
     const failedNow = kept.failed?.key === key && since >= 0 && since < NEEDS_RETRY_MS;
-    if (kept.made?.key !== key && kept.trying === null && !failedNow) tryNeeds(kept, key, keyWith, () => buildNeeds(account, data, current));
+    if (kept.made?.key !== key && kept.trying === null && !failedNow) tryNeeds(kept, key, keyWith, () => buildNeeds(account, found, current));
     const isNow = kept.made?.key === key;
     if (!isNow && kept.trying === null) return { ...nothing, state: 'failed' };
     if (kept.made === null) return { ...nothing, state: 'waiting', done: kept.trying };
@@ -2256,9 +2325,16 @@ export function createEngines({
   }
 
   const portfolio = createPortfolioDesk({
-    store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades, past: pastPrices,
-    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, isOther: gearWatch.isOther, claimSave: gearWatch.claim, emit, now, wait: waitImpl,
+    gate, marketFile, changeMarket, onTyped, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
+    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, saves, emit, now, wait: waitImpl,
   });
 
-  return { portfolio, isGear, geTrading: desk.view, geTradingSeries: desk.series, geTradingRefusal: desk.refusal, trading: desk, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
+  // What rests on prices is worked out anew where the market of the account changed during the work. These are wrapped here and
+  // nowhere before, so that none is forgotten and none is wrapped twice: they ask each other as they are.
+  const pages = { bank, bosses, setup, selfCheck, slayer, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, focus, focusTargetKnown, playstyle };
+  const settled = Object.fromEntries(Object.entries(pages).map(([name, page]) => [
+    name, (accountId, ...asked) => gate.settled(accountId, () => page(accountId, ...asked)),
+  ]));
+
+  return { portfolio, isGear, geTrading: desk.view, geTradingSeries: desk.series, geTradingRefusal: desk.refusal, trading: desk, chooseVariant, warm, chooseSlayerSetup, questKnown, ...settled };
 }

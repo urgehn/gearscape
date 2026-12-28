@@ -178,9 +178,11 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
 .gear-look-row:first-child,
 .gear-past-row:first-child { border-top: none; }
 .gear-look-row:last-child { padding-bottom: 0; }
-.gear-look-body { flex: 1; min-width: 0; }
+.gear-look-body,
+.gear-deal-body { flex: 1; min-width: 0; }
 
-.gear-look-head {
+.gear-look-head,
+.gear-deal-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -188,7 +190,8 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
   font-size: 13px;
 }
 
-.gear-look-why { margin-top: 1px; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+.gear-look-why,
+.gear-deal-what { margin-top: 1px; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
 
 .gear-look-value {
   font-weight: 600;
@@ -199,6 +202,16 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
 .gear-past { margin: 0; }
 .gear-fold > .fold-body { align-items: stretch; width: 100%; }
 .gear-past-sold { margin-left: auto; font-size: 12.5px; color: var(--text-secondary); }
+
+/* What was bought and sold, of every item. */
+.gear-dealings > .card-title { margin-bottom: 4px; outline: none; }
+.gear-dealings > .gear-hint { margin: 8px 0 0; }
+.gear-deal-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.gear-deal-when { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.gear-deal-earned { margin-left: auto; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.gear-deal-none { font-size: 12px; color: var(--text-muted); }
+.gear-deal.is-aside .gear-deal-name,
+.gear-deal.is-aside .gear-deal-what { color: var(--text-muted); }
 
 /* A name that opens the page of its item. */
 .gear-name {

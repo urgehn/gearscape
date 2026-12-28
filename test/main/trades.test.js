@@ -27,7 +27,7 @@ let trades;
 let lastId;
 const consoles = ['log', 'info', 'warn', 'error', 'debug'];
 
-const newStore = () => createTrades({ dir, now: () => clock, newId: () => `id${(lastId += 1)}` });
+const newStore = (options = {}) => createTrades({ dir, now: () => clock, newId: () => `id${(lastId += 1)}`, ...options });
 const at = (name) => path.join(dir, name);
 const files = async () => (await fs.readdir(dir)).sort();
 const readText = (name) => fs.readFile(at(name), 'utf8');
@@ -429,5 +429,66 @@ describe('the trades of an account that was known by name only', () => {
     await put(NAMED_FILE, doc(NAMED.id, named, namedVersion));
     expect(await trades.get(MAIN)).toEqual(own);
     expect(await files()).toEqual([HASH_FILE, NAMED_FILE]);
+  });
+
+  // Two characters can have had one name. The same courses as above, where the one under the name is another player.
+  describe('and is another character than the numbered one', () => {
+    let may;
+    let mayJoin;
+    const namedFiles = async () => {
+      const names = (await files()).filter((name) => name.startsWith('rsn_'));
+      return Object.fromEntries(await Promise.all(names.map(async (name) => [name, await readText(name)])));
+    };
+
+    beforeEach(() => {
+      may = false;
+      mayJoin = vi.fn(() => may);
+      trades = newStore({ mayJoin });
+    });
+
+    it.each([
+      ['whole', { [NAMED_FILE]: doc(NAMED.id, named), [`${NAMED_FILE}.bak`]: doc(NAMED.id, ledgerOf(['n', 1])) }],
+      ['damaged, with a backup', { [NAMED_FILE]: 'garbage', [`${NAMED_FILE}.bak`]: doc(NAMED.id, named) }],
+      ['partly understood', { [NAMED_FILE]: { ...doc(NAMED.id, named), trades: [...named.trades, { id: 'half' }] } }],
+      ['of a newer version', { [NAMED_FILE]: doc(NAMED.id, named, 2) }],
+    ])('stay where they are, byte for byte, in a file that is %s', async (_label, held) => {
+      await put(HASH_FILE, doc(HASH, own));
+      for (const [name, value] of Object.entries(held)) await put(name, value);
+      const before = await namedFiles();
+      expect(Object.keys(before)).toEqual(Object.keys(held));
+
+      expect(await trades.get(MAIN)).toEqual(own);
+      expect(idsOf((await trades.change(MAIN, start())).ledger)).toEqual(['a', 'both', 'id1']);
+
+      expect(await namedFiles()).toEqual(before);
+      expect(mayJoin.mock.calls).toEqual([[HASH, NAMED.id], [HASH, NAMED.id]]);
+      // Nor after a new start.
+      expect(idsOf(await newStore({ mayJoin }).get(MAIN))).toEqual(['a', 'both', 'id1']);
+      expect(await namedFiles()).toEqual(before);
+    });
+
+    it('are recorded each in its own file, also while the other is being written', async () => {
+      const pending = trades.change(NAMED, start());
+      expect((await trades.change(MAIN, start({ itemId: 2, name: 'Cannonball' }))).ledger.trades.map(({ itemId }) => itemId)).toEqual([2]);
+      await pending;
+      await trades.change(NAMED, start());
+      expect((await readDoc(HASH_FILE)).trades.map(({ itemId }) => itemId)).toEqual([2]);
+      expect((await readDoc(NAMED_FILE)).trades.map(({ itemId }) => itemId)).toEqual([561, 561]);
+    });
+
+    it('are folded in at the first use after the answer became yes', async () => {
+      await bothFiles();
+      for (let time = 0; time < 3; time += 1) expect(await trades.get(MAIN)).toEqual(own);
+      expect(mayJoin).toHaveBeenCalledTimes(3);
+
+      may = true;
+      expect(idsOf(await trades.get(MAIN))).toEqual(['a', 'both', 'n']);
+      expect(await files()).toEqual([HASH_FILE, `${HASH_FILE}.bak`]);
+      // The answer is not kept: what comes under the name from here on is asked about anew.
+      may = false;
+      await trades.change(NAMED, start());
+      expect(idsOf(await trades.get(MAIN))).toEqual(['a', 'both', 'n']);
+      expect(idsOf(await trades.get(NAMED))).toEqual(['id1']);
+    });
   });
 });

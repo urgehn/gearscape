@@ -6,6 +6,8 @@ import { createPastPrices } from '../../../src/main/portfolio/past.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { emptyLedger } from '../../../src/shared/trading/ledger.js';
+import { playsIn as playsAt } from '../../shared/market/playsIn.js';
+import { openGate } from '../market/open.js';
 import { NOW, SKILLING, accountOf, bankOf, index, mapping, past as pastPrices, prices, usedOf } from '../../shared/portfolio/data.js';
 
 export const ID = 'hash:1';
@@ -23,30 +25,40 @@ const hourOf = (url) => ({
 
 const fileError = (code) => Object.assign(new Error(`The file could not be used: ${code}`), { code });
 
-// A file of an account in memory. state.broken: what cannot be read, state.full: what cannot be written, each with a code.
+// A file of an account in memory. state.broken: what cannot be read, state.full: what cannot be written, each with a code. One
+// change goes after the other, as those of an account do (main/accountFiles.js), however long one of them takes.
 function memoryFile(name, content, state) {
   let ids = 0;
+  let last = Promise.resolve();
   const file = { content };
+  const inTurn = (work) => {
+    const run = last.then(work);
+    last = run.catch(() => {});
+    return run;
+  };
   return Object.assign(file, {
     get: vi.fn(async () => {
       if (state.broken[name]) throw fileError(state.broken[name]);
       return file.content;
     }),
-    change: vi.fn(async (_account, fn) => {
+    change: vi.fn((_account, fn) => inTurn(async () => {
       const { [name]: next, ...rest } = await fn(file.content, { now: state.now, newId: () => `n${(ids += 1)}` });
       const code = state.broken[name] ?? state.full[name];
       if (code) throw fileError(code);
       file.content = next;
       return { ...rest, [name]: next };
-    }),
+    })),
   });
 }
 
 // What the engines answer of the needs of an account while nothing is wanted of them.
 export const NO_NEED = { state: 'ready', needs: new Map(), unchecked: [], done: null };
 
-export function world({ held = { bank: [], inventory: [], equipment: [] }, mode = 'main', unlocked = true, book = emptyBook(), use = usedOf({}), trades = [], settings = {} } = {}) {
-  const state = { now: NOW, unlocked, broken: {}, full: {}, offline: false, needs: NO_NEED, setups: [], leftOut: [], isOther: false, canClaim: true, latest: prices, settings: { ...PORTFOLIO_DEFAULTS, ...settings } };
+export const playsIn = (...markets) => playsAt(NOW, ...markets);
+
+// file: the market file of the account, that of one that always played in the main game unless told otherwise.
+export function world({ held = { bank: [], inventory: [], equipment: [] }, mode = 'main', unlocked = true, book = emptyBook(), use = usedOf({}), trades = [], settings = {}, file = playsIn(['main']) } = {}) {
+  const state = { now: NOW, unlocked, broken: {}, full: {}, offline: false, needs: NO_NEED, setups: [], leftOut: [], isOther: false, keptOut: [], canClaim: true, file, latest: prices, settings: { ...PORTFOLIO_DEFAULTS, ...settings } };
   const accounts = new Map([[ID, accountOf(held, { mode })]]);
   const files = { book: memoryFile('book', book, state), use: memoryFile('use', use, state) };
   const ledger = memoryFile('ledger', { ...emptyLedger(), trades }, state);
@@ -60,23 +72,37 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
   };
   const past = createPastPrices({ http, now: () => state.now });
   const needs = vi.fn(async () => state.needs);
+  const gate = openGate({ datasets: { get: async () => null }, pastPrices: past });
+  // The prices of now, as the gate lets them through.
+  const latestNow = () => (gate.pricesOf(ID).none === null ? state.latest : null);
   // What runs while the item data is read, once.
   const itemData = vi.fn(async () => {
     const meanwhile = state.meanwhile;
     state.meanwhile = undefined;
     await settle();
     meanwhile?.();
-    return { index: state.index ?? index, mapping: state.mapping === undefined ? mapping : state.mapping, latest: state.latest };
+    return { index: state.index ?? index, mapping: state.mapping === undefined ? mapping : state.mapping, latest: latestNow() };
   });
   const setupsOf = vi.fn(() => state.setups);
-  const claimSave = vi.fn(async () => state.canClaim);
+  // Whose save RuneLite shows, as the judge says it.
+  const saves = {
+    isOther: () => state.isOther, keptOut: () => state.keptOut, claim: vi.fn(async () => state.canClaim), unclaim: vi.fn(async () => state.canClaim),
+  };
   const wait = vi.fn(() => new Promise((resolve) => patient.push(resolve)));
   const emit = vi.fn();
   const store = { get: (id) => accounts.get(id) ?? null };
+  // As the market store has it (main/market/store.js): what is held changes at once, also where the disk says no.
+  const changeMarket = vi.fn(async (_id, fn) => {
+    if (state.broken.market) throw fileError(state.broken.market);
+    state.file = fn(state.file);
+    const isSaved = !state.full.market;
+    await settle();
+    return { file: state.file, isSaved };
+  });
   const desk = createPortfolioDesk({
-    store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger, past,
-    bank: async (id) => (accounts.has(id) ? bankOf(accounts.get(id), { latest: state.latest }) : null),
-    setupsOf, leftOut: () => state.leftOut, isOther: () => state.isOther, claimSave, emit, now: () => state.now, wait,
+    gate, marketFile: () => state.file, changeMarket, store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger,
+    bank: async (id) => (accounts.has(id) ? bankOf(accounts.get(id), { latest: latestNow() }) : null),
+    setupsOf, leftOut: () => state.leftOut, saves, emit, now: () => state.now, wait,
   });
   const change = (fields) => accounts.set(ID, { ...accounts.get(ID), ...fields });
   // Lets the hours that were asked for arrive, one after the other as they are asked for.
@@ -87,5 +113,11 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
   };
   // Lets the time pass that a page waits at most.
   const runOut = () => patient.splice(0).forEach((go) => go());
-  return { desk, state, accounts, change, files, ledger, http, needs, setupsOf, claimSave, itemData, emit, release, wait, runOut };
+  // Where the account plays from now on, as playsIn() takes it: the file, and the gate by the last of its markets.
+  const play = (...markets) => {
+    state.file = playsIn(...markets);
+    gate.set(markets.at(-1)[0] ?? 'unknown');
+    gate.touch();
+  };
+  return { desk, gate, play, state, accounts, change, changeMarket, files, ledger, http, needs, setupsOf, saves, itemData, emit, release, wait, runOut };
 }

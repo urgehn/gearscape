@@ -99,7 +99,7 @@ export function bookOf(...records) {
 // A purchase in the Grand Exchange that GearScape saw begin on `day`.
 export const offerOf = (itemId, quantity, price, day) => seeOffers(emptyBook(), {
   at: at(day), offers: [{ slot: 0, side: 'buy', itemId, listed: price, total: quantity, done: quantity, spent: price * quantity, state: 'finished' }],
-}, { before: [], isGear: () => true, newId: () => 'o1' }).offers[0];
+}, { before: [], newId: () => 'o1' }).offers[0];
 
 // One trade of My Trades: `quantity` bought on `day`. closed: finished, with all of it kept.
 export function tradeOf(itemId, quantity, price, day, { closed = true, id = `t${itemId}` } = {}) {
@@ -112,11 +112,11 @@ export function tradeOf(itemId, quantity, price, day, { closed = true, id = `t${
 // --- everything the page is made of -------------------------------------------------------------
 
 // What the desk hands to portfolioView(), for an account that holds `held`. Without more all of it was read, nothing was
-// bought or noted, and no boss needs any of it.
+// bought or noted, and no boss needs any of it. It plays in the main game and always did.
 export function givenFor(held, { access = 'premium', latest = prices, account = accountOf(held), ...over } = {}) {
   return {
     accountId: account.id, access, today: TODAY, now: NOW, settings: { ...PORTFOLIO_DEFAULTS }, bank: bankOf(account, { latest }),
-    index, mapping, latest, skilling: SKILLING, use: usedOf({}), leftOut: [], otherSave: false, book: emptyBook(), trades: [], setups: [], past,
+    index, mapping, latest, skilling: SKILLING, use: usedOf({}), leftOut: [], otherSave: false, keptOut: [], book: emptyBook(), trades: [], aside: [], noPrices: null, marketView: null, setups: [], past,
     needs: new Map(), unchecked: [], states: { month: 'ready', needs: 'ready' }, unread: [], ...over,
   };
 }

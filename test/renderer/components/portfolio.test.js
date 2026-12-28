@@ -247,31 +247,6 @@ describe('the line on the recording', () => {
     expect(line(undefined, { settings: off, leftOut: ['inventory'] })).toBe('Noting which gear you use is turned off.');
   });
 
-  it('says in place of all else that RuneLite shows another save of this name', () => {
-    const OTHER = 'What RuneLite shows now looks like another save of this name, such as a League. Nothing you buy or use there is noted, and the bank shown here may be from it.';
-    const elsewhere = (over, otherSave = 'told') => {
-      const view = gearView(over);
-      return watchLine({ ...view, watch: { ...view.watch, otherSave } });
-    };
-    expect(elsewhere()).toMatchObject({ text: OTHER, isQuiet: false, canTurnOn: false, needsPlugin: false });
-    // Where the hiscores said so there is nothing to put right. Where GearScape only takes it to be another one the player knows better.
-    expect(elsewhere().canClaim).toBe(false);
-    expect(elsewhere({}, 'guessed')).toMatchObject({ text: OTHER, canClaim: true });
-    // Purchases are noted there no more than use is, so it stands where the noting of use is off, or has stopped.
-    expect(elsewhere({ settings: off }).text).toBe(OTHER);
-    expect(elsewhere({ use: usedOn({}, { days: [ago(40), ago(12)], fights: [ago(12)] }) }).text).toBe(OTHER);
-    const view = gearView();
-    expect(watchLine({ ...view, watch: { ...view.watch, otherSave: false } })).toBeNull();
-  });
-
-  it('says to an ironman nothing of buying there', () => {
-    const view = gearView();
-    for (const otherSave of ['told', 'guessed']) {
-      expect(watchLine({ ...view, ironman: true, watch: { ...view.watch, otherSave } }).text)
-        .toBe('What RuneLite shows now looks like another save of this name, such as a League. Nothing you use there is noted, and the bank shown here may be from it.');
-    }
-  });
-
   it('is silent where the file cannot be read: a notice says that', () => {
     expect(watchLine(gearView({ use: null, unread: ['use'] }))).toBeNull();
   });

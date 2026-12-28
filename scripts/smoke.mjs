@@ -1,15 +1,17 @@
-// Runs the app in smoke mode and turns its verdicts into an exit code. Two passes:
+// Runs the app in smoke mode and turns its verdicts into an exit code. Three passes:
 //
-//   [fresh]   on an empty profile: the first start of the app, without a connection;
-//   [seeded]  on a profile made from the test fixtures (scripts/smoke-profile.mjs): a bank, the
-//             boss list and setups on screen.
+//   [fresh]     on an empty profile: the first start of the app, without a connection;
+//   [seeded]    on a profile made from the test fixtures (scripts/smoke-profile.mjs): a bank, the
+//               boss list and setups on screen;
+//   [hardcore]  on the same profile for a character of Hardcore Worlds, who gets no prices: every
+//               page gives the reason in their place.
 //
-// Both always run. In neither does a request leave the machine: the app answers wiki images
+// All of them always run. In none does a request leave the machine: the app answers wiki images
 // itself and counts anything else that tries (src/main/smoke.js), and each verdict says how
-// many of both it saw. The last line is SMOKE OK when both passes are, else SMOKE FAIL: ….
+// many of both it saw. The last line is SMOKE OK when every pass is, else SMOKE FAIL: ….
 //
 // The app is started straight from the electron binary on the webpack build in dist/, which
-// is built once before both passes. The exit code of a run is not the verdict, so this script
+// is built once before the passes. The exit code of a run is not the verdict, so this script
 // reads the verdict line the app prints (SMOKE OK … or SMOKE FAIL: …), then makes sure the
 // whole process tree is gone.
 import { spawn, spawnSync } from 'node:child_process';
@@ -126,13 +128,13 @@ function runPass(env) {
   });
 }
 
-// The seeded pass: a profile from the fixtures in a temp folder of its own, handed to the app
-// by its path. The folder is removed again whatever the pass came to.
-async function runSeededPass() {
+// A seeded pass: a profile from the fixtures in a temp folder of its own, handed to the app
+// by its path. The folder is removed again whatever the pass came to. market: where its account plays.
+async function runSeededPass(market) {
   const seed = mkdtempSync(path.join(os.tmpdir(), 'gearscape-smoke-seed-'));
   try {
-    await buildSmokeProfile(seed);
-    return await runPass({ GEARSCAPE_SMOKE_SEED: seed });
+    await buildSmokeProfile(seed, { market });
+    return await runPass({ GEARSCAPE_SMOKE_SEED: seed, GEARSCAPE_SMOKE_MARKET: market });
   } catch (error) {
     return `${FAIL} the seeded profile could not be built: ${error.message}`;
   } finally {
@@ -155,7 +157,12 @@ async function main() {
     return;
   }
   const passes = [];
-  for (const [name, run] of [['fresh', () => runPass({ GEARSCAPE_SMOKE_SEED: '' })], ['seeded', runSeededPass]]) {
+  const runs = [
+    ['fresh', () => runPass({ GEARSCAPE_SMOKE_SEED: '' })],
+    ['seeded', () => runSeededPass('main')],
+    ['hardcore', () => runSeededPass('hardcore')],
+  ];
+  for (const [name, run] of runs) {
     const verdict = await run();
     passes.push({ name, verdict });
     console.log(`[${name}] ${verdict}`);

@@ -286,12 +286,20 @@ export function settingsData(overrides = {}) {
   };
 }
 
-// What the Account view loads: the active account (or null), the sync state, the settings and the
+// What the page is told of where the active account plays (MarketView, shared/market/view.js, with the id of the account): a
+// main that was seen in the game.
+export const playsOnMain = (overrides = {}) => ({
+  accountId: '-1234567890123456789', name: 'Test Main', market: 'main', basis: 'seen', ask: null, doubt: null, listed: false, isFirstSight: false,
+  canUndo: null, periods: [{ id: 'p1', market: 'main', from: { after: null, by: NOW - DAY }, to: null, basis: 'seen' }], canSay: [], wasLost: false, ...overrides,
+});
+
+// What the Account view loads: the active account (or null), where it plays, the sync state, the settings and the
 // known accounts, which its account menu shows, and the datasets, which the card of a first start
 // speaks of.
 export function accountData(overrides = {}) {
   return {
     active: accountAnswer(),
+    market: playsOnMain(),
     sync: syncState(),
     settings: appSettings(),
     accounts: KNOWN_ACCOUNTS(),
@@ -327,7 +335,7 @@ const nothingFound = () =>
 // connection. This is also what a smoke run shows.
 export const FRESH_INSTALL = () => ({
   dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false, next: null, nextFailed: false, sync: nothingFound(), datasets: offlineDatasets(), settings: appSettings({ lastActiveAccountId: null }) },
-  account: { active: null, sync: nothingFound(), settings: appSettings({ lastActiveAccountId: null }), accounts: [], datasets: offlineDatasets() },
+  account: { active: null, market: null, sync: nothingFound(), settings: appSettings({ lastActiveAccountId: null }), accounts: [], datasets: offlineDatasets() },
   bank: null,
   bosses: { list: null, setup: null },
   slayer: { slayer: null, setup: null, setupFailed: false },
@@ -364,7 +372,8 @@ export function fakeContext(vi, { api = {}, state = {}, data = null } = {}) {
 // tests have no DOM to ask: the selectors the smoke steps of a view ask about, read off the markup.
 // The look for a way in Getting there (SMOKE_WAY_SELECTOR of components/gettingThere.js), those
 // of a Wilderness setup (SMOKE_RISK_SIGHTS of components/setupPanel.js): the switch, a line beside
-// it, the loss of an alternative; and those of the progress views (SMOKE_PAGE_SIGHTS of views/next.js,
+// it, the loss of an alternative, and for a character without prices the reason and the box of a
+// setup that is held back; and those of the progress views (SMOKE_PAGE_SIGHTS of views/next.js,
 // SMOKE_TAB_SIGHTS of views/quests.js): the setup panel, the card of Getting there, the item lines of
 // a quest's page, the tiers of an open area, the open tasks. Throws for any other selector.
 const SMOKE_WAY = '.travel-card .travel-place .travel-suggested, .travel-card .travel-place .travel-others .travel-way';
@@ -372,6 +381,8 @@ const SMOKE_RISK = {
   '#setup-risk-switch': (markup) => markup.includes('id="setup-risk-switch"'),
   '.setup-risk .reason': (markup) => /<span class="setup-risk"><button [^>]*>[^<]*<\/button><div class="reason /.test(markup),
   '.rec-risk': (markup) => markup.includes('<span class="rec-risk">'),
+  '.market-line': (markup) => markup.includes('<p class="market-line">'),
+  '.setup-panel .note-box': (markup) => /<div class="setup-panel[ "][\s\S]*<div class="note-box">/.test(markup),
   '.setup-panel': (markup) => /<div class="setup-panel[ "]/.test(markup),
   '.travel-card': (markup) => markup.includes('<section class="card travel-card">'),
   '.goal-items .goal-item': (markup) => /<div class="goal-items"><div class="goal-item[ "]/.test(markup),
@@ -721,6 +732,13 @@ export function wildernessSetupViewFor(bossKey, { bank = 'mid', mode = 'bank', v
     const ctx = fx.contextFor(account, prices ? {} : { prices: null });
     return viewOf({ activity, ctx, account, call: fx.callFor(activity, null), variant, mode, boss: null, settings, missing: prices ? [] : ['prices'] });
   });
+}
+
+// setup: a SetupView. → the same as it comes for a character that gets no prices (noPrices, a MarketView): held back, by the
+// check of what would be lost there.
+export function heldBackSetup(setup, noPrices) {
+  const { result } = wildernessSetupViewFor('vetion', { prices: false });
+  return { ...setup, missing: [], noPrices, result: { ...result, withheld: { ...result.withheld, why: noPrices.market } } };
 }
 
 // → SetupView of a Wilderness setup that carries a special-attack weapon, with what it risks:

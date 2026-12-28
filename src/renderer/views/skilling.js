@@ -18,6 +18,7 @@ import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
 import { quietReasonLine } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -25,7 +26,7 @@ import { html } from '../html.js';
 
 // What load() ties to the account the skills came back for: the skill open, which of its setups, and
 // what was opened on it.
-const ACCOUNT_FIELDS = ['skill', 'place', 'expanded', 'inventoryTab'];
+const ACCOUNT_FIELDS = ['skill', 'place', 'expanded', 'inventoryTab', ...MARKET_FIELDS];
 const MAX_LEVEL = 99;
 // Without one of these two the main process builds no setup of a place, whatever the wiki has.
 const SETUP_SOURCES = ['gear-tables', 'equipment'];
@@ -187,7 +188,7 @@ function skillCard(skill, setup, state) {
 
 // state: the view state. → the state of the setup panel, as the Slayer view hands it; the place is named in
 // the row above.
-const panelState = (state) => ({ now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state), named: true });
+const panelState = (state) => ({ now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state), named: true, market: state });
 
 // The setup that is picked; that its page has no gear table, with the way to the general setup; or that
 // it could not be built. Nothing while another one is held.
@@ -242,8 +243,7 @@ async function setupFor(api, activityId) {
 }
 
 function forgetSetupState(state) {
-  delete state.expanded;
-  delete state.inventoryTab;
+  for (const field of ['expanded', 'inventoryTab', ...MARKET_FIELDS]) delete state[field];
 }
 
 // The skills a smoke run opens, and how many of their places.
@@ -260,7 +260,7 @@ const view = {
 
   // What its entry of the navigation merges into its state: the grid, with no skill open.
   home() {
-    return { skill: undefined, place: undefined, expanded: undefined, inventoryTab: undefined };
+    return { skill: undefined, place: undefined, expanded: undefined, inventoryTab: undefined, ...closedMarket() };
   },
 
   // What the top bar says after the title while a skill is open: its name, with the way back.
@@ -398,6 +398,8 @@ const view = {
     'setup-risk'(ctx) {
       return toggleRiskMode(ctx, shownSetup(ctx.data, ctx.state));
     },
+
+    ...QUESTION_ACTIONS,
   },
 
   inputs: {},

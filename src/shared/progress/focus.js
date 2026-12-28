@@ -21,6 +21,7 @@ import { reason } from '../setup/reasons.js';
 import { GROUPS } from './rank.js';
 
 const MAX_DO_NEXT = 3;
+const FARM_ID = 'farm:'; // how the id of a farm goal begins (goals.js); the key of its boss follows
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isText = (value) => typeof value === 'string' && value !== '';
@@ -39,9 +40,12 @@ export function buildFocusPlan(focus, ctx) {
   const target = focus?.target ?? null;
   if (target === null) return null;
   const { goals = [], rows = [], ranked = null, freshness = null, bossActivityId, skillingBoss } = ctx ?? {};
-  if (target.kind === 'goal') return goalPlan(target, goals, ranked, freshness);
-  if (target.kind === 'boss') return bossPlan(target, goals, rows, freshness, bossActivityId, skillingBoss);
-  return null;
+  const planOfBoss = (key) => bossPlan(target, key, goals, rows, freshness, bossActivityId, skillingBoss);
+  if (target.kind === 'boss') return planOfBoss(target.key);
+  if (target.kind !== 'goal') return null;
+  // A farm goal is there by its gp rate, which an account outside the main game is not given. The boss is there all the same.
+  const farmed = !listOf(goals).some((goal) => goal.id === target.goalId) && isText(target.goalId) && target.goalId.startsWith(FARM_ID);
+  return farmed ? planOfBoss(target.goalId.slice(FARM_ID.length)) : goalPlan(target, goals, ranked, freshness);
 }
 
 // --- Goal focus (a quest, a diary tier or a milestone) -------------------------------------------
@@ -110,12 +114,11 @@ function goalNeedsInput(goal, unknownMarks, control) {
 
 // --- Boss focus ----------------------------------------------------------------------------------
 
-function bossPlan(target, goals, rows, freshness, bossActivityId, skillingBoss) {
-  const key = target.key;
+function bossPlan(target, key, goals, rows, freshness, bossActivityId, skillingBoss) {
   const row = listOf(rows).find((candidate) => candidate.bossKey === key);
   if (!row) return gone(target, freshness);
 
-  const bossGoal = listOf(goals).find((goal) => goal.id === `learn:${key}` || goal.id === `farm:${key}`);
+  const bossGoal = listOf(goals).find((goal) => goal.id === `learn:${key}` || goal.id === `${FARM_ID}${key}`);
   const title = bossGoal?.title ?? (isText(row.name) ? row.name : key);
 
   const skilling = typeof skillingBoss === 'function' && skillingBoss(key) === true;

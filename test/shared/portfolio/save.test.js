@@ -305,6 +305,17 @@ describe('sameSave, by the skills the account had', () => {
   });
 });
 
+// What is little for an account of 200M can be half of one that has just begun.
+describe('sameSave, on what an account of little experience can lack', () => {
+  const lacking = (by, total) => isOwn(null, reading(total - by, { hiscores: said(total) }), null);
+
+  it('leaves it open up to a fifth of what the hiscores have, and never above 100,000', () => {
+    expect([lacking(40_000, 200_000), lacking(40_001, 200_000)]).toEqual([null, false]);
+    expect([lacking(100_000, 500_000), lacking(100_001, 500_000)]).toEqual([null, false]);
+    expect([lacking(100_000, 200 * M), lacking(100_001, 200 * M)]).toEqual([null, false]);
+  });
+});
+
 describe('sameSave, on who decided', () => {
   const FIGHTER = { attack: 40 * M };
   const isTold = (...given) => sameSave(...given).isTold;

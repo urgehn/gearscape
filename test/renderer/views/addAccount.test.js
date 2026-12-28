@@ -11,11 +11,12 @@ const lastPatch = (ctx) => {
 };
 
 describe('ADD_ERRORS', () => {
-  it('words the three answers accounts.add() can give', () => {
+  it('words the four answers accounts.add() can give', () => {
     expect(ADD_ERRORS).toEqual({
       'not-found': 'No player with that name on the hiscores',
       invalid: 'That is not a valid player name',
       network: 'Could not reach the hiscores',
+      busy: 'The hiscores are busy. Try again in a few minutes.',
     });
     expect(Object.isFrozen(ADD_ERRORS)).toBe(true);
   });
@@ -31,6 +32,7 @@ describe('addMessage', () => {
     ['not-found', 'No player with that name on the hiscores'],
     ['invalid', 'That is not a valid player name'],
     ['network', 'Could not reach the hiscores'],
+    ['busy', 'The hiscores are busy. Try again in a few minutes.'],
     ['something new', 'The account could not be added'],
     ['constructor', 'The account could not be added'],
   ])('shows the error %s as "%s"', (addError, text) => {

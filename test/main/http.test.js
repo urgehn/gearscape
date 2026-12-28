@@ -8,11 +8,13 @@ const HISCORES = 'https://secure.runescape.com/m=hiscore_oldschool/index_lite.js
 const HTML_PAGE = '<!DOCTYPE html><html><head><title>Just a moment...</title></head><body></body></html>';
 
 // The parts of a fetch Response that the client reads.
-function fakeResponse({ status = 200, contentType = 'application/json', body = '{}' } = {}) {
+// headers: more of them, by their names in small letters.
+function fakeResponse({ status = 200, contentType = 'application/json', body = '{}', headers = {} } = {}) {
+  const all = { 'content-type': contentType, ...headers };
   return {
     ok: status >= 200 && status < 300,
     status,
-    headers: { get: (name) => (name.toLowerCase() === 'content-type' ? contentType : null) },
+    headers: { get: (name) => all[name.toLowerCase()] ?? null },
     text: vi.fn(async () => body),
   };
 }
@@ -60,6 +62,19 @@ afterEach(() => {
 describe('userAgent', () => {
   it('names the app, its version and its purpose', () => {
     expect(userAgent('2.0.0')).toBe('GearScape/2.0.0 (OSRS account helper)');
+    expect(userAgent('2.0.0', {})).toBe('GearScape/2.0.0 (OSRS account helper)');
+  });
+
+  it('names where to reach the makers when given an address', () => {
+    expect(userAgent('2.0.0', { contact: 'https://github.com/example/gearscape' }))
+      .toBe('GearScape/2.0.0 (OSRS account helper; +https://github.com/example/gearscape)');
+  });
+
+  // It goes out in a header: nothing but a plain address of the web may stand there.
+  it('refuses a contact that is not a plain https address', () => {
+    for (const contact of ['', 'github.com/example', 'http://example.com/x', 'https://example.com/a b', 'https://example.com/a)\r\nX-Evil: 1', 'mailto:someone@example.com', 7, null]) {
+      expect(() => userAgent('2.0.0', { contact }), String(contact)).toThrow(TypeError);
+    }
   });
 });
 
@@ -74,6 +89,66 @@ describe('HttpError', () => {
 
   it('has a null status unless one is given', () => {
     expect(new HttpError('boom', { url: LATEST, kind: 'network' }).status).toBeNull();
+  });
+
+  it('knows how long the server asked to be left alone, or null', () => {
+    expect(new HttpError('boom', { url: LATEST, status: 429, kind: 'status' }).retryAfterMs).toBeNull();
+    expect(new HttpError('boom', { url: LATEST, status: 429, kind: 'status', retryAfterMs: 5000 }).retryAfterMs).toBe(5000);
+  });
+});
+
+describe('Retry-After', () => {
+  const NOW = Date.UTC(2026, 11, 27, 12);
+  const httpDate = (ms) => new Date(ms).toUTCString();
+  // What a 429 with those headers is said to ask for, our clock standing at NOW.
+  const asked = async (headers, status = 429) => {
+    vi.setSystemTime(NOW);
+    const http = createHttp({ fetchImpl: answering({ status, contentType: 'text/html', body: '', headers }).fetchImpl, userAgent: UA });
+    return (await failure(http.getJson(HISCORES))).retryAfterMs;
+  };
+
+  it('is read as a number of seconds', async () => {
+    expect(await asked({ 'retry-after': '120' })).toBe(120_000);
+    expect(await asked({ 'retry-after': '5' })).toBe(5000);
+    expect(await asked({ 'retry-after': ' 30 ' })).toBe(30_000);
+    expect(await asked({ 'retry-after': '0' })).toBe(0);
+    expect(await asked({ 'retry-after': '3600' }, 503)).toBe(3_600_000);
+  });
+
+  it('is read as a date, held against the time the answer itself gives', async () => {
+    // Our clock is an hour off: what counts is how long after its own Date the server said.
+    const sent = NOW - 60 * 60_000;
+    expect(await asked({ 'retry-after': httpDate(sent + 10 * 60_000), date: httpDate(sent) })).toBe(600_000);
+    expect(await asked({ 'retry-after': httpDate(sent + 10 * 60_000), date: httpDate(sent + 60 * 60_000 * 3) })).toBe(0);
+  });
+
+  it('is held against our clock where the answer gives no time, or one that cannot be read', async () => {
+    expect(await asked({ 'retry-after': httpDate(NOW + 10 * 60_000) })).toBe(600_000);
+    expect(await asked({ 'retry-after': httpDate(NOW + 10 * 60_000), date: 'yesterday' })).toBe(600_000);
+    // A date that is past already asks for nothing, and never for less than that.
+    expect(await asked({ 'retry-after': httpDate(NOW - 10 * 60_000) })).toBe(0);
+  });
+
+  it('is null where the header is missing or says nothing that can be read', async () => {
+    expect(await asked({})).toBeNull();
+    for (const value of ['', '-3', 'soon', '1.5', '12 minutes', '3e2', '0x10', '2026-12-27T12:10:00Z', '27 Dec 2026', '9'.repeat(400)]) {
+      expect(await asked({ 'retry-after': value }), value).toBeNull();
+    }
+  });
+
+  it('is null for a failure that is no status', async () => {
+    vi.setSystemTime(NOW);
+    const page = createHttp({ fetchImpl: answering({ contentType: 'text/html', body: HTML_PAGE, headers: { 'retry-after': '120' } }).fetchImpl, userAgent: UA });
+    expect(await failure(page.getJson(HISCORES))).toMatchObject({ kind: 'content-type', retryAfterMs: null });
+    const offline = createHttp({ fetchImpl: vi.fn(async () => { throw new TypeError('fetch failed'); }), userAgent: UA });
+    expect(await failure(offline.getJson(HISCORES))).toMatchObject({ kind: 'network', retryAfterMs: null });
+  });
+
+  it('is read by every kind of request', async () => {
+    vi.setSystemTime(NOW);
+    const http = createHttp({ fetchImpl: answering({ status: 429, contentType: 'text/html', body: '', headers: { 'retry-after': '7' } }).fetchImpl, userAgent: UA });
+    expect((await failure(http.getText(HISCORES))).retryAfterMs).toBe(7000);
+    expect((await failure(http.ask(HISCORES, {}, async () => 'read'))).retryAfterMs).toBe(7000);
   });
 });
 
@@ -133,6 +208,61 @@ describe('getJson', () => {
     await ask(null);
     await ask('soon');
     expect(seen).toEqual([Date.UTC(2026, 11, 25, 16, 11, 15)]);
+  });
+
+  // main/clock.js learns the time from this. An answer may come out of a cache, which can be months old and still say when it
+  // was sent. So only an answer that was asked for past every cache on the computer tells the time.
+  describe('onServerTime', () => {
+    const DATE = 'Fri, 25 Dec 2026 16:11:15 GMT';
+    const SENT = Date.UTC(2026, 11, 25, 16, 11, 15);
+    // What is told of one answer with these headers, asked for with `ask`.
+    async function told(headers, ask = (http) => http.getJson(LATEST, { noStore: true }), options = {}) {
+      const onServerTime = vi.fn();
+      const { fetchImpl } = answering({ headers, ...options });
+      const http = createHttp({ fetchImpl, userAgent: UA, onServerTime });
+      await ask(http).catch(() => {});
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      return onServerTime.mock.calls;
+    }
+
+    it('is told when the server sent an answer that no cache on the computer can have given', async () => {
+      expect(await told({ date: DATE })).toEqual([[SENT]]);
+      expect(await told({ date: DATE }, (http) => http.ask(LATEST, { noStore: true }, async () => 1))).toEqual([[SENT]]);
+    });
+
+    it('is told nothing of an answer that may be an old one', async () => {
+      expect(await told({ date: DATE }, (http) => http.getJson(LATEST))).toEqual([]);
+      expect(await told({ date: DATE }, (http) => http.getText(LATEST))).toEqual([]);
+      expect(await told({ date: DATE }, (http) => http.ask(LATEST, {}, async () => 1))).toEqual([]);
+    });
+
+    it('is told nothing where a cache on the way kept the answer for more than a minute', async () => {
+      for (const age of ['0', '59', '60']) expect(await told({ date: DATE, age }), age).toEqual([[SENT]]);
+      for (const age of ['61', '86400', '-1', 'old', '']) expect(await told({ date: DATE, age }), age).toEqual([]);
+    });
+
+    it('is told nothing over a connection that anybody can answer', async () => {
+      expect(await told({ date: DATE }, (http) => http.getJson(LATEST.replace('https:', 'http:'), { noStore: true }))).toEqual([]);
+      expect(await told({ date: DATE }, (http) => http.getJson('no address', { noStore: true }))).toEqual([]);
+    });
+
+    it('is told of an answer that refuses too, since its time is as good', async () => {
+      expect(await told({ date: DATE }, undefined, { status: 429 })).toEqual([[SENT]]);
+      expect(await told({ date: DATE }, undefined, { status: 503 })).toEqual([[SENT]]);
+      expect(await told({ date: DATE }, undefined, { contentType: 'text/html', body: HTML_PAGE })).toEqual([[SENT]]);
+    });
+
+    it('is told nothing where the answer says no time that can be read', async () => {
+      for (const headers of [{}, { date: 'soon' }, { date: '2026-12-25T16:11:15Z' }, { date: '1' }]) expect(await told(headers), JSON.stringify(headers)).toEqual([]);
+    });
+
+    it('fails no request, whatever it does and whatever the answer looks like', async () => {
+      const { fetchImpl } = answering({ headers: { date: DATE }, body: '[1]' });
+      const onServerTime = () => { throw new Error('no clock'); };
+      await expect(createHttp({ fetchImpl, userAgent: UA, onServerTime }).getJson(LATEST, { noStore: true })).resolves.toEqual([1]);
+      const bare = createHttp({ fetchImpl: async () => ({ ok: true, status: 200 }), userAgent: UA, onServerTime: vi.fn() });
+      await expect(bare.ask(LATEST, { noStore: true }, async () => 'read')).resolves.toBe('read');
+    });
   });
 
   it('keeps an answer out of the browser cache on disk when asked to', async () => {

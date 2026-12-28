@@ -1,5 +1,18 @@
 [
   {
+    "version": "2.4.2-beta.16",
+    "date": "2026-12-28",
+    "changes": [
+      "Bank now follows the Grand Exchange. What you sell comes off and what you buy is added by itself, also when an order is only partly done.",
+      "Fixed gear you had sold still being counted, for example when it came out of your tackle box.",
+      "Bank lists what you buy and sell on the Grand Exchange, gear or not, with price, tax, time and what each sale earned. It also shows what you earned in all.",
+      "When GearScape doesn't know what you paid for something you sold, it says so and leaves that sale out of the total.",
+      "GearScape now tells the main game from Hardcore Worlds. Where it isn't sure, it shows no prices or trade advice, and you can choose yourself.",
+      "When GearScape isn't sure that a save is your own, as in a League, it waits and asks you.",
+      "An account is no longer removed because a hidden one has the same name."
+    ]
+  },
+  {
     "version": "2.4.2-beta.15",
     "date": "2026-12-27",
     "changes": [

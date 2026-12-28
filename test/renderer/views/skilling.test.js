@@ -70,6 +70,7 @@ describe('skilling view', () => {
     expect(Object.keys(skilling.actions)).toEqual([
       'open-skill', 'close-skill', 'skilling-choose',
       'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-risk',
+      'market-answer', 'market-open',
     ]);
     expect(skilling.inputs).toEqual({});
     expect(skilling.smoke).toBeTypeOf('function');

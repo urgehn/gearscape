@@ -3,8 +3,11 @@
 import { vi } from 'vitest';
 import { createTradingDesk } from '../../../src/main/trading/desk.js';
 import { addFill, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
+import { marketView } from '../../../src/shared/market/view.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
+import { playsIn as playsAt } from '../../shared/market/playsIn.js';
 import { MINUTE, NOW, avg, inputs, series } from '../../shared/trading/data.js';
+import { openGate } from '../market/open.js';
 
 export const ID = 'hash:1';
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -15,7 +18,11 @@ export const specs = (count) => Array.from({ length: count }, (_, i) => {
   return { id: i + 1, name: `Item ${i + 1}`, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, units, units), avg1h: avg(1200, 1000, units * 12, units * 12) };
 });
 
-export function world({ items = specs(3), mode = 'main', unlocked = true, prefs = {}, ledger = emptyLedger(), hold = false, source } = {}) {
+export const playsIn = (...markets) => playsAt(NOW, ...markets);
+
+// file: the market file of the account, that of one that always played in the main game unless told otherwise. The gate goes by
+// `market`, which is that of the last period.
+export function world({ items = specs(3), mode = 'main', unlocked = true, prefs = {}, ledger = emptyLedger(), hold = false, source, file = playsIn(['main']) } = {}) {
   const clock = { now: NOW };
   const given = inputs(items);
   const data = {
@@ -26,7 +33,7 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   };
   const account = { id: ID, rsn: 'Test Main', mode, manual: { trading: { watchlist: [] } } };
   const accounts = new Map([[ID, account]]);
-  const state = { unlocked, broken: new Set(), stale: new Set(), ledger, prefs: { ...TRADING_DEFAULTS, budget: 100_000_000, ...prefs } };
+  const state = { unlocked, file, broken: new Set(), stale: new Set(), ledger, prefs: { ...TRADING_DEFAULTS, budget: 100_000_000, ...prefs } };
   const waiting = [];
   const held = new Map();
   const fetchSeries = async (id) => {
@@ -52,12 +59,22 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   // source: a data registry to read from instead, { read, status }.
   const read = vi.fn(source?.read ?? (async (names) => Object.fromEntries(names.map((name) => [name, data[name] ?? null]))));
   const status = source?.status ?? (() => Object.keys(data).map((name) => ({ name, ttlMs: name === 'prices-1h' ? 3_600_000 : 300_000, stale: state.stale.has(name), error: null })));
+  const datasets = { get: async (name, options) => (await read([name], options))[name], refresh: async () => {}, status };
+  // Of which markets a record can be said to be is a matter of the file.
+  const viewOver = () => ({ canSay: marketView(state.file, { name: null, listed: null, isFirstSight: false, isClockWrong: false }).canSay });
+  const gate = openGate({ datasets, timeseries, market: file.periods.at(-1)?.market ?? 'unknown', viewOver });
+  // What the player or a look at the game says of where the character plays: the file and the gate go together.
+  const play = (...markets) => {
+    state.file = playsIn(...markets);
+    gate.set(markets.at(-1)?.[0] ?? 'unknown');
+    gate.touch();
+  };
   const desk = createTradingDesk({
-    read, status, store: { get: (id) => accounts.get(id) ?? null }, settings: { get: () => ({ tradingPrefs: state.prefs, ...state.other }) },
-    timeseries, trades, isUnlocked: () => state.unlocked, emit, now: () => clock.now, waitMs: 20,
+    gate, marketFile: () => state.file, store: { get: (id) => accounts.get(id) ?? null },
+    settings: { get: () => ({ tradingPrefs: state.prefs, ...state.other }) }, trades, isUnlocked: () => state.unlocked, emit, now: () => clock.now, waitMs: 20,
   });
   const asked = () => timeseries.get.mock.calls.map(([id]) => id);
-  return { desk, clock, data, accounts, account, state, timeseries, trades, emit, read, asked, release: () => waiting.splice(0).forEach((go) => go()) };
+  return { desk, gate, play, clock, data, accounts, account, state, timeseries, trades, emit, read, asked, release: () => waiting.splice(0).forEach((go) => go()) };
 }
 
 // A ledger with one open trade in an item: `quantity` bought at 1,000 an hour ago.

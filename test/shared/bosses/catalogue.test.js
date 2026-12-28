@@ -4,7 +4,7 @@
 // pages and the monster slice, so most rows have no setup and no monster row there; the Boss
 // page, the ladder, the guides and the Combat Achievements are whole.
 import { describe, expect, it } from 'vitest';
-import { buildCatalogue, pageHard } from '../../../src/shared/bosses/catalogue.js';
+import { buildCatalogue, guidesOf, pageHard } from '../../../src/shared/bosses/catalogue.js';
 import { LADDER_TIERS } from '../../../src/shared/bosses/ladder.js';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
 import {
@@ -504,6 +504,27 @@ describe('catalogue', () => {
     expect(problems).toContain(`row "zulrah": the money making guides have no page "${GUIDE}Killing Zulrah (max efficiency)"`);
     // A page name that every object has is no guide.
     expect(one('zulrah', { moneyMaking: ['constructor', 'toString'] }, { moneyMaking: {} }).guide).toBeNull();
+  });
+
+  // The rates belong to an account and the catalogue does not, so the engines put them on afterwards.
+  it('the guides by themselves are those of the catalogue, for every boss that has one', () => {
+    const { moneyMaking, bossKeys } = catalogueInput();
+    const guides = guidesOf(bossKeys, moneyMaking);
+
+    const inCatalogue = catalogue().bosses.filter((boss) => boss.guide !== null);
+    expect(inCatalogue.length).toBeGreaterThan(30);
+    expect([...guides]).toEqual(inCatalogue.map((boss) => [boss.key, boss.guide]));
+  });
+
+  it('there is no guide without rates, and a page without a rate is reported with its boss', () => {
+    const table = tableOf([rowOf('zulrah'), rowOf('obor'), null, { moneyMaking: ['x'] }]);
+    for (const rates of [null, undefined, [], 'rates']) expect(guidesOf(table, rates).size).toBe(0);
+    expect(guidesOf(null, {}).size).toBe(0);
+
+    const said = [];
+    expect([...guidesOf(table, { [`${GUIDE}Killing Zulrah`]: 5 }, (key, what) => said.push([key, what]))])
+      .toEqual([['zulrah', { gpPerHour: 5, page: `${GUIDE}Killing Zulrah` }]]);
+    expect(said).toEqual([['zulrah', `the money making guides have no page "${GUIDE}Killing Zulrah (max efficiency)"`]]);
   });
 
   it('problems name the references the data at hand does not hold', () => {

@@ -6,7 +6,7 @@ import { dayOf, daysBetween } from '../../../shared/portfolio/days.js';
 import { PROOF_DAYS, judgedFrom, proofSpread, watchedFrom } from '../../../shared/portfolio/use.js';
 import { ICONS } from './icons.js';
 
-export const LOCATION_LABELS = Object.freeze({ bank: 'Bank', inventory: 'Inventory', equipment: 'Worn', storage: 'Storage', manual: 'Added by hand' });
+export const LOCATION_LABELS = Object.freeze({ bank: 'Bank', inventory: 'Inventory', equipment: 'Worn', storage: 'Storage', exchange: 'Just bought', manual: 'Added by hand' });
 export const labelOf = (labels, key) => (Object.hasOwn(labels, key) ? labels[key] : String(key));
 
 const daysText = (count) => (count === 1 ? '1 day' : `${count} days`);
@@ -63,13 +63,14 @@ const PLACES = Object.freeze({
   inventory: Object.freeze({ icon: ICONS.carried, said: 'In your inventory' }),
   equipment: Object.freeze({ icon: ICONS.worn, said: 'Worn' }),
   storage: Object.freeze({ icon: ICONS.bank, said: 'In storage' }),
+  exchange: Object.freeze({ icon: ICONS.bank, said: 'Just bought' }),
   manual: Object.freeze({ icon: ICONS.bank, said: 'Added by hand' }),
 });
 const WORN = PLACES.equipment;
 const IN_FIGHT = Object.freeze({ icon: ICONS.fight, said: 'Seen in a fight' });
 
 // Where it is, for gear that was not seen in use: worn before all, then the bank.
-const placeOf = (locations) => PLACES[['equipment', 'bank', 'inventory', 'storage', 'manual'].find((place) => locations.includes(place))] ?? PLACES.bank;
+const placeOf = (locations) => PLACES[['equipment', 'bank', 'inventory', 'storage', 'exchange', 'manual'].find((place) => locations.includes(place))] ?? PLACES.bank;
 
 // use: of an item of the PortfolioView. locations: where the item is. wornOn: the day the worn gear was last read, or null.
 // → { icon, said: what the icon stands for, text }
@@ -120,18 +121,12 @@ export const SCOPE_TEXT = 'Only bosses and Slayer are looked at, not the Wildern
 const BLOCKS = Object.freeze({ inventory: 'Inventory', equipment: 'Worn equipment', combat: 'Combat' });
 const PROMISE = 'It stays on this computer.';
 
-// What RuneLite shows is written down neither as use nor as a purchase then, whatever the noting is set to.
-const otherSaveText = (ironman) =>
-  `What RuneLite shows now looks like another save of this name, such as a League. Nothing you ${ironman ? 'use' : 'buy or use'} there is noted, and the bank shown here may be from it.`;
-
 // How far the noting has come: null when all is well, and where the file could not be read, which a notice says.
-// → { text, isQuiet: whether there is nothing to do about it, canTurnOn, needsPlugin, canClaim: whether the player can say that the
-//     save is the main one, where only GearScape took it for another and not the hiscores }
-export function watchLine({ watch, today, hasWorn, ironman }) {
+// → { text, isQuiet: whether there is nothing to do about it, canTurnOn, needsPlugin }
+export function watchLine({ watch, today, hasWorn }) {
   if (watch === null) return null;
   const { state, since, last, readyOn, leftOut } = watch;
-  const line = (text, { isQuiet = false, canTurnOn = false, needsPlugin = false, canClaim = false } = {}) => ({ text, isQuiet, canTurnOn, needsPlugin, canClaim });
-  if (watch.otherSave !== false) return line(otherSaveText(ironman), { canClaim: watch.otherSave === 'guessed' });
+  const line = (text, { isQuiet = false, canTurnOn = false, needsPlugin = false } = {}) => ({ text, isQuiet, canTurnOn, needsPlugin });
   if (state === 'off') return line('Noting which gear you use is turned off.', { isQuiet: true, canTurnOn: true });
   const blocks = (leftOut ?? []).map((block) => labelOf(BLOCKS, block));
   if (blocks.length > 0) {

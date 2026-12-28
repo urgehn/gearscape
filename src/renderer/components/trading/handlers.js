@@ -14,10 +14,12 @@ export const tabOf = (state) => (TAB_IDS.includes(state?.tradingTab) ? state.tra
 // What is open over a tab, and what was said about it.
 const PAGE_FIELDS = ['picked', 'openTrade', 'tradeProblem', 'askDelete'];
 // What load() ties to the account.
-export const TRADE_FIELDS = Object.freeze([...PAGE_FIELDS, 'tradesItem', 'tradesAll', 'tradesFrom', 'fillDrafts']);
+export const TRADE_FIELDS = Object.freeze([...PAGE_FIELDS, 'tradesItem', 'tradesAll', 'tradesFrom', 'elsewhereFrom', 'fillDrafts']);
 export const closedPages = () => Object.fromEntries(PAGE_FIELDS.map((field) => [field, undefined]));
 
 const PAGE_HEAD = '[id="getrade-page"]';
+// The recorded trades of a character without prices, whose page has no tabs.
+const TRADES_HEAD = '[id="getrade-mine"]';
 const SEARCH_FROM = 2;
 // A key that is held down is repeated after a second at the latest.
 const HELD_MS = 1200;
@@ -34,9 +36,9 @@ const closePages = (state) => {
 
 // The recorded trade that is open, out of what the page holds; undefined where there is none.
 export function openTradeOf(data, state) {
-  const { open, finished } = data?.trades ?? {};
+  const { open, finished, elsewhere } = data?.trades ?? {};
   if (state?.openTrade === undefined || !Array.isArray(open)) return undefined;
-  return [...open, ...finished].find((trade) => trade.id === state.openTrade);
+  return [...open, ...finished, ...elsewhere].find((trade) => trade.id === state.openTrade);
 }
 
 // Whether a button is pressed again by a key that is held down: such a click counts none (detail 0), like
@@ -60,9 +62,9 @@ function isIgnored({ state, data }, event) {
 export const changesSeen = (state) => (state.tradeChanges === undefined ? {} : { tradeChanges: state.tradeChanges });
 
 // One change of the recorded trades, and the page as it is after it. done(state, trade) puts what follows from
-// the change into the state; `focus` is where the keyboard goes on. Where nothing was changed the page says why,
+// the change into the state; `focus` puts the keyboard where it goes on. Where nothing was changed the page says why,
 // or shows what the account may see now.
-async function change(ctx, event, method, asked, done = () => {}, focus = PAGE_HEAD) {
+async function change(ctx, event, method, asked, done = () => {}, focus = () => ctx.focus(PAGE_HEAD)) {
   if (isIgnored(ctx, event)) return;
   const { state } = ctx;
   let answer;
@@ -81,8 +83,10 @@ async function change(ctx, event, method, asked, done = () => {}, focus = PAGE_H
   } else if (typeof answer?.error === 'string') state.tradeProblem = answer.error;
   await ctx.reload();
   // Another change may have begun on the new page meanwhile, which then says where the keyboard goes on.
-  if (answer?.trade && state.changing !== true && state.tradeChanges === count) ctx.focus(focus);
+  if (answer?.trade && state.changing !== true && state.tradeChanges === count) focus();
 }
+
+const focusTab = (ctx, tab) => ctx.focus(`[id="trading-tab-${tab}"]`) || ctx.focus(TRADES_HEAD);
 
 async function showPage(ctx) {
   await ctx.reload();
@@ -101,13 +105,13 @@ export const TRADE_ACTIONS = Object.freeze({
     closePages(ctx.state);
     ctx.state.tradingTab = tab;
     await ctx.reload();
-    ctx.focus(`[id="trading-tab-${tab}"]`);
+    focusTab(ctx, tab);
   },
 
   async 'trading-back'(ctx) {
     closePages(ctx.state);
     await ctx.reload();
-    ctx.focus(`[id="trading-tab-${tabOf(ctx.state)}"]`);
+    focusTab(ctx, tabOf(ctx.state));
   },
 
   // The page of one item.
@@ -180,12 +184,14 @@ export const TRADE_ACTIONS = Object.freeze({
   async 'trade-delete'(ctx, dataset, event) {
     const trade = openTradeOf(ctx.data, ctx.state);
     if (trade === undefined || ctx.state.askDelete !== trade.id) return;
-    await change(ctx, event, 'remove', { tradeId: trade.id }, closePages, '[id="trading-tab-mine"]');
+    await change(ctx, event, 'remove', { tradeId: trade.id }, closePages, () => focusTab(ctx, 'mine'));
   },
 
-  // The rest of the history, from where it had stopped.
-  async 'trades-all'(ctx) {
-    Object.assign(ctx.state, { tradesAll: true, tradesFrom: ctx.data?.trades?.finished?.length });
+  // The rest of the history, or of the trades outside the main game, from where that list had stopped.
+  async 'trades-all'(ctx, { list } = {}) {
+    const { finished, elsewhere } = ctx.data?.trades ?? {};
+    const from = list === 'elsewhere' ? { elsewhereFrom: elsewhere?.length } : { tradesFrom: finished?.length };
+    Object.assign(ctx.state, { tradesAll: true, ...from });
     await ctx.reload();
     ctx.focus('[id="trades-rest"]');
   },

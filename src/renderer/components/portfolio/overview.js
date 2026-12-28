@@ -4,11 +4,10 @@ import { formatAge, formatGp, formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
 import { ageText, isStale } from '../freshnessChip.js';
 import { itemIcon } from '../itemIcon.js';
-import { button } from '../trading/parts.js';
+import { leftOutText, otherSaveLine, otherSaveText } from '../otherSave.js';
 import { adviceBadge, gearName, quantityOf } from './card.js';
 import { changeValue } from './change.js';
-import { problemAt } from './history.js';
-import { filterCounts, whyNoIdle, whyNoMissing } from './list.js';
+import { filterCounts, isWithoutPrices, whyNoIdle, whyNoMissing } from './list.js';
 import { watchLine } from './words.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,7 +15,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const OLD_BANK_DAYS = 3;
 
 export const BANK_UNKNOWN_TITLE = 'Bank unknown';
-export const BANK_UNKNOWN_TEXT = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
+const BANK_UNKNOWN_TEXT = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
+// What brings the bank in. That is another thing where a look at it was kept out: the next one would be too.
+export const bankUnknownText = ({ watch }) => leftOutText(watch?.keptOut) || BANK_UNKNOWN_TEXT;
 const WORN_UNKNOWN_TEXT = 'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
 const PLUGIN_USE_TEXT = ' It also shows GearScape which gear you use.';
 const NO_ITEM_DATA_TEXT = 'Item data from the OSRS Wiki is not available yet, so gear cannot be listed. Check the connection, then use Update wiki data under Settings.';
@@ -74,14 +75,16 @@ function bankAge(bank, now) {
 // How old the market prices are, wherever a figure comes from them. Without a connection those of days ago are still used.
 export const pricesAge = ({ pricesAt }, now, word = 'Prices') => (pricesAt === null ? '' : age(`${word} from ${formatAge(pricesAt, now)}`, isStale(pricesAt, now)));
 
-function worthOf({ bank }, now) {
+function worthOf(view, now) {
+  const { bank } = view;
+  const hasPrices = !isWithoutPrices(view);
   // Without item data nothing can be told apart as gear, so there is no count.
   const gearCount = bank.dataAt === null ? null : bank.slots.reduce((sum, slot) => sum + slot.items.length, 0);
   return html`<div class="bank-summary"><div class="bank-facts">${
-    fact(totalValueLabel(bank), formatGp(bank.totalValue), bank.totalValue === null ? '' : `${formatNumber(bank.totalValue)} gp`)
+    hasPrices ? fact(totalValueLabel(bank), formatGp(bank.totalValue), bank.totalValue === null ? '' : `${formatNumber(bank.totalValue)} gp`) : ''
   }${fact('GP', formatGp(bank.gp), bank.gp === null ? '' : `${formatNumber(bank.gp)} gp in coins and platinum tokens`)}${
     fact('Gear items', formatNumber(gearCount))
-  }<span class="gear-ages">${bankAge(sourceOf(bank, 'bank'), now)} ${pricesAge(bank, now)}</span></div><div class="bank-summary-note">${totalValueText(bank)} \u00b7 ${notGearText(bank.notGearCount)}</div></div>`;
+  }<span class="gear-ages">${bankAge(sourceOf(bank, 'bank'), now)} ${pricesAge(bank, now)}</span></div><div class="bank-summary-note">${hasPrices ? `${totalValueText(bank)} \u00b7 ` : ''}${notGearText(bank.notGearCount)}</div></div>`;
 }
 
 // --- what was paid --------------------------------------------------------------------------------
@@ -90,12 +93,13 @@ const amount = (value) => html`<strong title="${formatNumber(value)} gp">${forma
 
 // Paid, worth and the change are of the same items, so they stand in one sentence with how many those are: beside the total
 // value of everything the eye would subtract the wrong two.
-function paidText({ totals, ironman }) {
+function paidText(view) {
+  const { totals, ironman } = view;
   const { paid, paidItems, worth, change } = totals;
-  if (ironman || paidItems === null) return '';
+  if (ironman || paidItems === null || isWithoutPrices(view)) return '';
   if (paidItems === 0) {
     const add = totals.missing > 0 ? html` <button type="button" class="btn btn-sm" id="gear-add-prices" data-action="gear-filter" data-filter="missing">Add purchase prices</button>` : '';
-    return html`<p class="gear-paid">No purchase prices yet. Add what you paid to see what your gear gained or lost.</p>${add}`;
+    return html`<p class="gear-paid">No purchase prices yet. GearScape writes down what you buy from now on. You can add what you paid before.</p>${add}`;
   }
   const begin = html`You paid ${amount(paid)} for ${itemsText(paidItems)}.`;
   if (worth === null) return html`<p class="gear-paid">${begin} What ${paidItems === 1 ? 'it is' : 'they are'} worth now isn't known without prices.</p>`;
@@ -119,13 +123,16 @@ function figures(view, now) {
   const { totals, bank, ironman, settings } = view;
   const limit = `Worth ${formatGp(settings.minValue)} or more`;
   const worn = sourceOf(bank, 'equipment');
+  const unknown = totals.unknownSold > 0 ? formatNumber(totals.unknownSold) : null;
   const earned = totals.realized === null
-    ? ''
-    : figure('Earned by selling', html`<span title="${formatNumber(totals.realized)} gp">${totals.realized > 0 ? '+' : ''}${formatGp(totals.realized)}</span>`, 'After tax', { tone: toneOf(totals.realized) });
+    ? (unknown === null ? '' : figure('Earned by selling', 'Unknown', `${unknown} sold, cost unknown`))
+    : figure('Earned by selling', html`<span title="${formatNumber(totals.realized)} gp">${totals.realized > 0 ? '+' : ''}${formatGp(totals.realized)}</span>`, unknown === null ? 'After tax' : `After tax. ${unknown} more sold, cost unknown`, { tone: toneOf(totals.realized) });
+  const lastWorn = figure('Worn at last sync', counted(totals.worn), worn === null ? 'Worn gear was never read' : `Read ${formatAge(worn.at, now)}`);
+  if (isWithoutPrices(view)) return html`<div class="gear-figures">${lastWorn}</div>`;
   return html`<div class="gear-figures">${[
     earned,
     ironman ? figure('High value', counted(totals.high), limit, { filter: 'high' }) : '',
-    figure('Worn at last sync', counted(totals.worn), worn === null ? 'Worn gear was never read' : `Read ${formatAge(worn.at, now)}`),
+    lastWorn,
     figure('Not seen in use', counted(totals.idle), whyNoIdle(view) ?? limit, { filter: 'idle' }),
     ironman ? '' : figure('No purchase price', counted(totals.missing), whyNoMissing(view) ?? limit, { filter: 'missing' }),
   ]}</div>`;
@@ -150,16 +157,18 @@ export function oldBank({ bank }, now) {
 
 // Worn and carried gear is unknown, and so is how it is used: the same plugin is missing for both, so one box asks for it.
 const wornUnknown = ({ bank }) => !bank.complete && sourceOf(bank, 'bank') !== null;
-const asksOnce = (view) => wornUnknown(view) && watchLine(view)?.needsPlugin === true;
+// While another save is shown nothing of it is counted, whatever the noting is set to, so that is said in place of how far it is.
+const isElsewhere = ({ watch }) => otherSaveText(watch?.otherSave) !== '';
+const asksOnce = (view) => wornUnknown(view) && !isElsewhere(view) && watchLine(view)?.needsPlugin === true;
 
 export function notices(view, now) {
   const { bank, unread } = view;
   return [
-    sourceOf(bank, 'bank') !== null ? '' : box(html`<strong>${BANK_UNKNOWN_TITLE}.</strong> ${BANK_UNKNOWN_TEXT}`),
+    sourceOf(bank, 'bank') !== null ? '' : box(html`<strong>${BANK_UNKNOWN_TITLE}.</strong> ${bankUnknownText(view)}`),
     wornUnknown(view) ? box(`${WORN_UNKNOWN_TEXT}${asksOnce(view) ? PLUGIN_USE_TEXT : ''}`) : '',
     bank.dataAt === null ? box(NO_ITEM_DATA_TEXT) : '',
-    // Without item data there is nothing to price, and the notice above covers it.
-    bank.dataAt !== null && bank.pricesAt === null ? box(NO_PRICE_DATA_TEXT) : '',
+    // Without item data there is nothing to price, and the notice above covers it. An account that gets no prices is told why.
+    bank.dataAt !== null && bank.pricesAt === null && !isWithoutPrices(view) ? box(NO_PRICE_DATA_TEXT) : '',
     oldBank(view, now),
     ...unread.map((name) => box(UNREAD_TEXTS[name])),
   ];
@@ -177,20 +186,20 @@ export function statusLine({ month, needs }) {
   return texts.length === 0 ? '' : html`<p class="gear-status" role="status">${texts.join(' ')}</p>`;
 }
 
+// That RuneLite shows another save than the own one, or that the word of the player on it could not be taken. The page of an item
+// says it too: what stands there of its use, and where it is, is from before that. A character that is seen for the first time is
+// asked about once: where it plays, and that answer says whose save it is as well.
+export const otherSave = ({ watch, noPrices }, state) =>
+  otherSaveLine(watch?.otherSave, state, { isAsked: noPrices?.isFirstSight === true && noPrices.ask === 'now' });
+
 // How far the noting of use has come. Something the player can do about it stands in a box, the rest is said quietly.
 export function recording(view, state) {
   const line = watchLine(view);
-  // That the save could not be made the main one. RuneLite may show another by now, or none, and the box be gone.
-  const refused = problemAt(state, null, 'save');
-  if (line === null || asksOnce(view)) return refused;
+  const refused = otherSave(view, state);
+  if (line === null || isElsewhere(view) || asksOnce(view)) return refused;
   const turnOn = line.canTurnOn ? html` <button type="button" class="link" id="gear-watch-on" data-action="gear-watch-on">Turn it on</button>` : '';
-  const claim = line.canClaim ? button('gear-own-save', 'This is my main save', { small: true }) : '';
-  return html`<div class="gear-watch-line${line.isQuiet ? '' : ' note-box'}"><span>${line.text}${turnOn}</span>${claim}${refused}</div>`;
+  return html`<div class="gear-watch-line${line.isQuiet ? '' : ' note-box'}"><span>${line.text}${turnOn}</span>${refused}</div>`;
 }
-
-// The same on the page of an item, where only another save is worth a word: what is said there of its use, and where it is, may
-// be of that one.
-export const otherSave = (view, state) => (view.watch?.otherSave ? recording(view, state) : problemAt(state, null, 'save'));
 
 // --- worth a look ---------------------------------------------------------------------------------
 

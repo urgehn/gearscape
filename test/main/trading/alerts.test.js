@@ -10,18 +10,20 @@ const trade = (id, over = {}) => ({
   risks: ['Prices can move before your offers fill.'], ...over,
 });
 
-function world({ settings = {}, trades = [trade(1)], activeId = 'hash:1' } = {}) {
+function world({ settings = {}, trades = [trade(1)], activeId = 'hash:1', market = 'main', without = [] } = {}) {
   const clock = { now: START };
-  const state = { tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minutes: 15, ...settings }, trades, activeId };
+  const state = { tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minutes: 15, ...settings }, trades, activeId, market: { 'hash:1': market, 'hash:2': market }, stamp: 'p1' };
   let tick = null;
   const setIntervalImpl = vi.fn((run, ms) => { tick = { run, ms }; return 7; });
   const clearIntervalImpl = vi.fn();
   const look = vi.fn(async () => state.trades);
   const notify = vi.fn(async () => true);
-  const alerts = createTradeAlerts({
+  const parts = {
     settings: { get: () => ({ tradingAlerts: state.tradingAlerts }) }, activeId: () => state.activeId, look, notify,
+    marketOf: (id) => state.market[id], stampOf: () => state.stamp,
     now: () => clock.now, setIntervalImpl, clearIntervalImpl,
-  });
+  };
+  const alerts = createTradeAlerts(Object.fromEntries(Object.entries(parts).filter(([name]) => !without.includes(name))));
   // Lets the minutes go by, one turn of the timer for each.
   const pass = async (minutes) => {
     for (let i = 0; i < minutes; i += 1) {
@@ -87,6 +89,48 @@ describe('trade alerts', () => {
     alerts.start();
     await pass(1);
     expect(notify).not.toHaveBeenCalled();
+  });
+
+  // The prices are those of the main game. A trade that is good there can be a loss anywhere else.
+  it.each(['unknown', 'hardcore', null])('look for nothing while the market is %s, and at once when it is the main game', async (market) => {
+    const { alerts, look, notify, pass, state } = world({ market });
+    alerts.start();
+    await pass(40);
+    expect(look).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+
+    state.market['hash:1'] = 'main';
+    await pass(1);
+    expect(look).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['another market', (state) => { state.market['hash:1'] = 'hardcore'; state.stamp = 'p2'; }],
+    ['the same market from another time on', (state) => { state.stamp = 'p2'; }],
+    ['no known market', (state) => { state.market['hash:1'] = 'unknown'; }],
+  ])('say nothing where the account turns out to play in %s during the look', async (_what, change) => {
+    const { alerts, look, notify, pass, state } = world();
+    look.mockImplementationOnce(async () => { change(state); return state.trades; });
+    alerts.start();
+    await pass(1);
+    expect(notify).not.toHaveBeenCalled();
+    // What was not told is not noted as told, and the turn is not used up.
+    Object.assign(state, { market: { 'hash:1': 'main' }, stamp: 'p3' });
+    await pass(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('say nothing where they were turned off during the look', async () => {
+    const { alerts, look, notify, pass, state } = world();
+    look.mockImplementationOnce(async () => { state.tradingAlerts = { ...state.tradingAlerts, enabled: false }; return state.trades; });
+    alerts.start();
+    await pass(1);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it.each(['marketOf', 'stampOf'])('cannot be made without %s', (name) => {
+    expect(() => world({ without: [name] })).toThrow(TypeError);
   });
 
   it('do not look twice at once, and go on after a look that failed', async () => {

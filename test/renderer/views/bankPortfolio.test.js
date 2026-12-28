@@ -6,8 +6,10 @@ import { toString } from '../../../src/renderer/html.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
+import { emptyUse } from '../../../src/shared/portfolio/use.js';
+import { bookOf } from '../../shared/portfolio/data.js';
 import { DAY, NOW, count } from './samples.js';
-import { CLAWS, OLD_BANK, RING, SCIMITAR, TODAY, WHIP, ago, gearView, useOf } from './portfolioSamples.js';
+import { CLAWS, FISH, LEAGUE, M, OLD_BANK, RAPIER, RING, SCIMITAR, TODAY, TWO_NAMES, WHIP, ago, gearView, useOf, withAside, withoutPrices } from './portfolioSamples.js';
 
 const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
 const plain = (markup) => markup.replace(/<span class="item-initials"[^>]*>[^<]*<\/span>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&gt;', '>').replace(/\s+/g, ' ').replace(/ ([,.])/g, '$1').trim();
@@ -127,7 +129,7 @@ describe('the top of the page', () => {
   it('says so where there are no prices, or nothing was written down yet', () => {
     expect(paidLine(render(gearView({ latest: null, past: null })))).toBe("You paid 605M for 6 items. What they are worth now isn't known without prices.");
     const none = render(gearView(nothingWritten));
-    expect(paidLine(none)).toBe('No purchase prices yet. Add what you paid to see what your gear gained or lost.');
+    expect(paidLine(none)).toBe('No purchase prices yet. GearScape writes down what you buy from now on. You can add what you paid before.');
     expect(none).toContain('id="gear-add-prices" data-action="gear-filter" data-filter="missing"');
     expect(paidLine(render(gearView({ book: null, unread: ['book'] })))).toBe('');
   });
@@ -215,25 +217,44 @@ describe('the top of the page', () => {
     return render({ ...view, watch: { ...view.watch, otherSave } }, state);
   };
 
-  it('says once, and in a box, that RuneLite shows another save of this name', () => {
-    const markup = elsewhere('told');
-    expect(markup).toMatch(/<div class="gear-watch-line note-box"><span>What RuneLite shows now looks like another save of this name, such as a League\./);
+  it('says once, in a box and in place of how far the noting has come, that RuneLite shows another save of this character', () => {
+    const markup = elsewhere(LEAGUE);
+    expect(count(markup, 'RuneLite shows another save of Test Main, so nothing of it is counted here.</span></div>')).toBe(1);
     expect(plain(markup)).not.toContain('GearScape started noting');
-    expect(elsewhere(false)).not.toContain('League');
+    expect(plain(elsewhere(false))).toContain('GearScape started noting');
+    expect(elsewhere(false)).not.toContain('another save');
   });
 
-  it('lets the player say that it is the main save, but not where the hiscores said that it is not', () => {
-    const button = '<button type="button" class="btn btn-sm" id="gear-own-save" data-action="gear-own-save">This is my main save</button>';
-    expect(elsewhere('guessed')).toContain(button);
-    for (const otherSave of ['told', false]) expect(elsewhere(otherSave)).not.toContain('gear-own-save');
+  // Purchases are written down there no more than use is.
+  it('says it also where the noting of use is off', () => {
+    const view = gearView({ settings: { ...PORTFOLIO_DEFAULTS, watch: false } });
+    const markup = render({ ...view, watch: { ...view.watch, otherSave: LEAGUE } });
+    expect(markup).toContain('RuneLite shows another save of Test Main');
+    expect(markup).not.toContain('id="gear-watch-on"');
+    expect(render(view)).toContain('id="gear-watch-on"');
+  });
+
+  // It is not known by then whether anything of that save is worn or carried.
+  it('asks for no plugin meanwhile', () => {
+    const view = gearView({ use: emptyUse(), leftOut: null, held: { bank: [[WHIP]] } });
+    const shown = (otherSave) => render({ ...view, watch: { ...view.watch, otherSave } });
+    expect(shown(false)).toContain('It also shows GearScape which gear you use.');
+    expect(shown(LEAGUE)).not.toContain('It also shows GearScape');
+    expect(shown(LEAGUE)).toContain('RuneLite shows another save of Test Main');
+  });
+
+  it('lets the player say that it is their own save where only they can tell', () => {
+    const button = '<button type="button" class="btn btn-sm" id="gear-own-save" data-action="gear-own-save">This is my own save</button>';
+    expect(elsewhere(TWO_NAMES)).toContain(button);
+    for (const otherSave of [LEAGUE, false]) expect(elsewhere(otherSave)).not.toContain('gear-own-save');
   });
 
   it('says beside that button that it could not be done, and still says it when the notice is gone', () => {
     const state = { gearProblem: { key: null, field: 'save', code: 'not-now' } };
     const REFUSED = '<span class="form-error" role="alert">That can&#39;t be changed right now. Log in with RuneLite open, then try again.</span>';
-    expect(elsewhere('guessed', state)).toContain(`This is my main save</button>${REFUSED}</div>`);
+    expect(elsewhere(TWO_NAMES, state)).toContain(`This is my own save</button>${REFUSED}</div>`);
     expect(elsewhere(false, state)).toContain(REFUSED);
-    expect(count(elsewhere('guessed', state), 'role="alert"')).toBe(1);
+    expect(count(elsewhere(TWO_NAMES, state), 'role="alert"')).toBe(1);
   });
 
   it('has the line on the recording, with the way to turn it on', () => {
@@ -356,12 +377,75 @@ describe('what each account sees', () => {
   });
 });
 
+describe('what was bought and sold', () => {
+  const rowsOf = (markup) => [...markup.matchAll(/<li class="gear-past-row gear-deal[^"]*">([\s\S]*?)<\/li>/g)].map((match) => plain(match[1]));
+  const open = { shared: { folds: { gearDealings: true } } };
+  const deals = (rows, count = rows.length) => ({ ...gearView(), dealings: { rows, count } });
+  const sold = { ...gearView().dealings.rows.find(({ side }) => side === 'sell'), at: null, day: ago(1), quantity: 4, price: 2 * M, total: 8 * M, tax: 160_000 };
+
+  it('stands there with the newest first, how many, for how much, the tax, when, and what each sale earned', () => {
+    const rows = rowsOf(render(gearView({ book: FISH }), open));
+    expect(rows[0]).toMatch(/^Shark 11 Oct 2026, \d\d:\d\d Selling 400 of 1,000 so far for 900 each, 360K in all\. Tax 7\.2K \+32\.8K Leave out$/);
+    expect(rows[1]).toMatch(/^Shark 9 Oct 2026, \d\d:\d\d Bought 1,000 for 800 each, 800K in all Leave out$/);
+    expect(rows.find((row) => row.startsWith('Armadyl crossbow') && row.includes('Sold'))).toMatch(/Sold 1 for 34M\s?\. Tax 680K \+3\.32M$/);
+    expect(rows.find((row) => row.includes('700'))).toMatch(/Left out Undo$/);
+  });
+
+  it('shows five of them, and the older ones in a fold', () => {
+    const closed = render(gearView({ book: FISH }));
+    expect(rowsOf(closed)).toHaveLength(5);
+    const { count } = gearView({ book: FISH }).dealings;
+    expect(closed).toContain(`Older (${count - 5})`);
+    expect(rowsOf(render(gearView({ book: FISH }), open))).toHaveLength(count);
+  });
+
+  it('opens the page of a piece of gear, and offers to leave out here what has none', () => {
+    const markup = render(gearView({ book: FISH }), open);
+    expect(markup).toMatch(/data-action="gear-open" data-key="dragon arrow" data-from="deal\d+"/);
+    expect(markup).toMatch(/id="gear-deal-f1"[^>]*data-action="gear-deal-count"[^>]*data-id="f1" data-counted="no"/);
+    expect(markup).toMatch(/id="gear-deal-f3"[^>]*data-counted="auto"/);
+    expect(markup).not.toContain('id="gear-deal-o2"'); // the arrows, which have a page
+  });
+
+  it('says of a sale what it earned or lost, and where that is not known', () => {
+    const said = (over) => rowsOf(render(deals([{ ...sold, ...over }])))[0].replace(/^.*Tax 160K /, '');
+    expect(said({ earned: -900_000, earnedOn: 4 })).toBe('-900K');
+    expect(said({ earned: 900_000, earnedOn: 3 })).toBe('+900K on 3, the cost of the rest is unknown');
+    expect(said({ earned: null, earnedOn: 0 })).toBe('Cost unknown');
+    expect(said({ kind: 'trade', earned: null, earnedOn: 0 })).toBe('See My Trades');
+    expect(said({ market: 'hardcore', earned: null })).toBe('Not counted, Hardcore Worlds');
+    expect(said({ market: null, earned: null })).toBe('Not counted, market not known');
+  });
+
+  it('says what GearScape is not sure of', () => {
+    expect(rowsOf(render(deals([{ ...sold, state: 'twice' }])))[0]).toContain('May be there twice.');
+    expect(rowsOf(render(deals([{ ...sold, state: 'missing' }])))[0]).toContain('More may have gone through after GearScape last looked.');
+  });
+
+  it('says when there are none yet, and how many there are when not all are listed', () => {
+    expect(plain(render(deals([])))).toContain('None yet. GearScape writes down what you buy and sell on the Grand Exchange while RuneLite and GearScape are both open.');
+    expect(plain(render(deals(Array(6).fill(sold), 900), open))).toContain('These are the newest 6 of 900.');
+  });
+
+  it('is not there for an ironman, nor where the records could not be read', () => {
+    expect(render(gearView({ access: 'ironman' }))).not.toContain('Purchases and sales');
+    expect(render(gearView({ book: null }))).not.toContain('Purchases and sales');
+  });
+
+  it('has its sum with the figures, with how many were sold whose cost is unknown', () => {
+    const total = (over) => figure(render({ ...gearView(), totals: { ...gearView().totals, ...over } }), 'Earned by selling');
+    expect(total({ realized: 1_250_000, unknownSold: 0 })).toEqual(['+1.25M', 'After tax']);
+    expect(total({ realized: -1_250_000, unknownSold: 500 })).toEqual(['-1.25M', 'After tax. 500 more sold, cost unknown']);
+    expect(total({ realized: null, unknownSold: 500 })).toEqual(['Unknown', '500 sold, cost unknown']);
+  });
+});
+
 describe('gear that is no longer there', () => {
   const open = { shared: { folds: { gearPast: true } } };
 
   it('stands in a closed fold, each with its page and what selling it earned', () => {
     expect(render(gearView())).toContain('No longer in your bank (1)');
-    expect(render(gearView())).not.toContain('Armadyl crossbow');
+    expect(render(gearView())).not.toContain('id="gear-past-armadyl-crossbow"');
     const markup = render(gearView(), open);
     expect(markup).toContain('id="gear-past-armadyl-crossbow" data-action="gear-open" data-key="armadyl crossbow" data-from="past"');
     expect(plain(markup)).toContain('Armadyl crossbow Earned +3.32M after tax');
@@ -429,4 +513,78 @@ it('a bank of a few items and one of 800 both have every part', () => {
   const items = Object.fromEntries(many.map(({ key }) => [key, view.items['abyssal whip']]));
   const markup = render({ ...view, bank: { ...view.bank, slots: [{ slot: 'weapon', items: many }] }, items, look: [] });
   expect(count(markup, 'class="gear-slot item-card"')).toBe(800);
+});
+
+describe('an account that gets no prices', () => {
+  const view = (market, over) => gearView(withoutPrices(market, over));
+  const NOT_THERE = ['Total value', 'Value of known items', 'Prices from', 'You paid', 'Earned by selling', 'No purchase price', 'High value', 'Worth', 'Prices not available', 'Check the connection', 'Paid', 'Since bought', '30 days', 'No price is known', 'could not be'];
+
+  it.each([['hardcore', 'premium'], ['hardcore', 'free'], ['unknown', 'premium'], ['unknown', 'ironman']])('says why (%s, %s), and draws no figure in its place', (market, access) => {
+    const markup = render(view(market, { access }));
+    const text = plain(markup.split('<section class="gear-fold')[0]).replace('so it shows no prices until you choose', '');
+    expect(text).toContain(market === 'hardcore' ? 'GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.' : 'Where does Test Main play?');
+    expect(NOT_THERE.filter((word) => text.includes(word))).toEqual([]);
+    expect(figure(markup, 'Not seen in use')).toBeNull();
+    expect(markup).not.toMatch(/value-bar|gs-price|gear-paid|class="gear-lines"|gear-look/);
+    expect(count(markup, 'id="market-box"') + count(markup, 'id="market-to-account"')).toBe(1);
+  });
+
+  it('still lists the gear with where it is and how it is used, in its sections and by name', () => {
+    const markup = render(view());
+    const cards = [...markup.matchAll(/<div class="gear-slot item-card" data-action="gear-open" data-key="([^"]*)"/g)].map((match) => match[1]);
+    const inOrder = [...render(gearView(), { sort: 'name' }).matchAll(/<div class="gear-slot item-card" data-action="gear-open" data-key="([^"]*)"/g)].map((match) => match[1]);
+    expect(cards.toSorted()).toEqual(inOrder.toSorted());
+    const weapons = markup.split('<section class="bank-slot">').find((section) => section.includes('Weapons'));
+    const names = [...weapons.matchAll(/class="gear-name"[^>]*>([^<]*)</g)].map((match) => match[1]);
+    expect(names.length).toBeGreaterThan(2);
+    expect(names).toEqual(names.toSorted());
+    expect(useOn(cardOf(markup, 'abyssal whip'))).toBe('Worn now');
+    expect(figure(markup, 'Worn at last sync')).toEqual(['1', 'Read 2 min ago']);
+  });
+
+  it('offers no filter and no order that go by a price, also where one was chosen before', () => {
+    const markup = render(view(), { gearFilter: 'missing', sort: 'fall' });
+    expect([...markup.matchAll(/data-action="gear-filter" data-filter="([^"]*)"/g)].map((match) => match[1])).toEqual(['all']);
+    expect(markup).not.toContain('data-action="bank-sort"');
+    expect(markup).not.toContain('Add purchase prices');
+    expect(count(markup, '<div class="gear-slot item-card"')).toBeGreaterThan(5);
+  });
+
+  it('sells nothing there: what premium adds goes by prices', () => {
+    expect(plain(render(view('hardcore', { access: 'free' })))).not.toContain('It adds how prices moved');
+  });
+
+  it('lists the gear that is gone, and says of no sale what it earned', () => {
+    const markup = render(view(), { shared: { folds: { gearPast: true } } });
+    expect(plain(markup)).toContain('No longer in your bank (1)');
+    expect(plain(markup.match(/<li class="gear-past-row">([\s\S]*?)<\/li>/)[1])).toBe('Armadyl crossbow');
+  });
+
+  it('says what could not be read all the same', () => {
+    expect(plain(render(view('hardcore', { book: null, unread: ['book'] })))).toContain('GearScape could not read your purchases and marks');
+  });
+
+  it('keeps the question open, says what came of an answer, and says nothing to an account that has prices', () => {
+    expect(render(view('unknown', { view: { ask: 'waiting' } }))).not.toContain('id="market-box"');
+    expect(render(view('unknown', { view: { ask: 'waiting' } }), { marketOpen: true })).toContain('id="market-box"');
+    expect(plain(render(gearView(), { marketProblem: 'saved' }))).toContain('Saved. You can change it on the Account page.');
+    expect(render(gearView())).not.toContain('market-');
+  });
+
+  it('can be answered on the page itself, and nothing of it goes on to the next account', async () => {
+    for (const name of ['market-answer', 'market-open', 'gear-open']) expect(bank.actions[name], name).toBeTypeOf('function');
+    const state = { accountId: 'hash:0', marketOpen: true, marketPick: 'main', marketProblem: 'saved' };
+    await bank.load({ portfolio: { get: async () => view() } }, state);
+    expect(state).toEqual({ accountId: 'hash:1' });
+    expect(bank.home()).toMatchObject({ gear: undefined, marketOpen: undefined, marketProblem: undefined });
+  });
+});
+
+describe('gear whose records are all of another market', () => {
+  it('is listed when it is gone, with a word that they do not count', () => {
+    const sold = { book: bookOf(['buy', RAPIER, 1, 90 * M, ago(90)], ['sell', RAPIER, 1, 100 * M, ago(20)]) };
+    const held = { bank: [[WHIP]], inventory: [], equipment: [] };
+    const markup = render(gearView({ held, ...nothingWritten, ...withAside(sold) }), { shared: { folds: { gearPast: true } } });
+    expect(plain(markup.match(/<li class="gear-past-row">([\s\S]*?)<\/li>/)[1])).toBe('Ghrazi rapier Not counted');
+  });
 });

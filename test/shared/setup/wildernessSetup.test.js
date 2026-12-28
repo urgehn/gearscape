@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { midPrice } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, checkOtherInventories, checkSetup, defaultVariantId, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { namedId } from '../../../src/shared/setup/context.js';
 import { coverageOf } from '../../../src/shared/setup/coverage.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
@@ -18,6 +18,8 @@ import { lossReason, riskOf, riskProfile } from '../../../src/shared/setup/risk.
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import {
+  SKILLING_GOLDEN,
+  WILDERNESS_GOLDEN,
   accountWith,
   activity,
   activityEnv,
@@ -25,6 +27,7 @@ import {
   callFor,
   contextFor,
   prices,
+  skillingActivity,
   slayerEntry,
   syntheticActivity,
   syntheticPage,
@@ -308,28 +311,29 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
     expect(buildSetup(ofBank('mid'), { ...call, risk: riskProfile(call, settings) }, 'bank').risk.active).toBe(true);
   });
 
-  it('wildernessSetup: without prices RISK_NO_PRICES and no figure, and the Fighter torso worn is named lost for good by the death table alone (review, finding 10)', () => {
-    const { result, problems } = setupOf(VETION, 'Melee', ofBank('mid', { prices: null }));
+  it('wildernessSetup: the switch off without prices has no figure, and the Fighter torso worn is named lost for good by the death table alone (review, finding 10)', () => {
+    const { result, problems } = setupOf(VETION, 'Melee', ofBank('mid', { prices: null }), { on: false });
 
     expect(problems).toEqual([]);
     expect(result.risk).toEqual({
-      zone: 'in', kept: 3, limit: LIMIT, on: true, active: false, why: 'noPrices', total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [],
+      zone: 'in', kept: 3, limit: LIMIT, on: false, active: false, why: 'noPrices', total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [],
     });
     // The setup is the one of anywhere else, with the torso in the body slot.
     expect(result.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO, risk: null });
     expect(riskNotes(result)).toEqual([
       reason('WILDERNESS_BOSS', { zone: 'in', minLevel: 35, maxLevel: 40 }, WILDERNESS_SOURCE),
+      reason('RISK_MODE_OFF'),
       reason('RISK_NO_PRICES'),
       reason('RISK_KEPT_RULE', { setting: 3 }),
       reason('RISK_GONE_WORN', { items: ['Fighter torso'], figure: false }),
       reason('RISK_CHECK_GAME'),
       reason('RISK_PVM_DEATH', { zone: 'in' }),
     ]);
-    expect(reasonSentence(riskNotes(result)[3])).toBe(
+    expect(reasonSentence(riskNotes(result)[4])).toBe(
       'Fighter torso: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment.',
     );
     // checkSetup holds it: left out, or with the figure's form, it is a fault.
-    const call = bossCall(VETION, 'Melee');
+    const call = bossCall(VETION, 'Melee', { on: false });
     const ctx = ofBank('mid', { prices: null });
     const without = { ...result, notes: result.notes.filter((entry) => entry.code !== 'RISK_GONE_WORN') };
     expect(checkSetup(without, ctx, call)).toEqual([expect.stringMatching(/^risk 6: RISK_GONE_WORN names nothing/)]);
@@ -716,6 +720,408 @@ describe('wildernessSetup: Recommended mode (ruling 9, D29)', () => {
     for (const more of [{ prices: null }, { deathIndex: null }]) {
       const bare = buildSetup(holding(held([ABYSSAL_WHIP]), more), call, 'recommended');
       for (const alt of Object.values(bare.slots).flatMap((slot) => altsOf(slot.rows))) expect(alt.risk, JSON.stringify(more)).toBeNull();
+    }
+  });
+});
+
+// --- Held back without prices (the plan of the right market, B7) ----------------------------------
+
+// The integers a value holds anywhere: among them would be the id of whatever was picked.
+const numbersIn = (value) => {
+  if (Number.isInteger(value)) return [value];
+  return value !== null && typeof value === 'object' ? Object.values(value).flatMap(numbersIn) : [];
+};
+const heldIn = (value, bankName) => {
+  const ids = new Set(bank(bankName).map((item) => item.id));
+  return numbersIn(value).filter((number) => ids.has(number));
+};
+// The Wilderness places of the fixtures: the six bosses, and the skilling places that lie in the
+// Wilderness or are reached through it.
+const PLACES = [
+  ...WILDERNESS_GOLDEN.map((title) => [title, wildernessActivity(title)]),
+  ...SKILLING_GOLDEN.map((title) => [title, skillingActivity(title)]).filter(([, act]) => act.wilderness),
+];
+const REASONS = ['not-downloaded', 'hardcore', 'unknown'];
+// A context without prices, for the reason given.
+const unpriced = (bankName, noPricesWhy) => ({ ...ofBank(bankName, { prices: null }), noPricesWhy });
+
+// The setup of a small table written by hand, as the code before the price gate built it (01d5bc3, copied from
+// its answer): a Dragon mace, a Fighter torso and a Dragon dagger(p) are found. Outside the Wilderness it is KEPT;
+// in it with the switch off and without prices it is KEPT_OFF; with the switch on and prices KEPT_ON.
+const TABLE = { weapon: ['Dragon mace'], body: ['Fighter torso'], special: ['Dragon dagger(p)'] };
+const BANK_TIME = 1791882000000;
+const TORSO = { wikiName: 'Fighter torso', kind: 'item', id: 10551, image: 'Fighter torso.png' };
+const DAGGER = { wikiName: 'Dragon dagger', kind: 'item', id: 1231, image: 'Dragon dagger(p).png' };
+const SPECIAL = { ref: { wikiName: 'Dragon dagger(p)', kind: 'item', id: 1215, image: 'Dragon dagger.png' }, owned: true, ownedId: 1231 };
+const emptySlot = (params, more = {}) => ({ pick: null, reason: reason('KEEP_EMPTY', params), details: [], warnings: [], skipped: [], switches: [], alternative: null, ...more });
+const wornSlot = (name, id, risk, details = []) => ({
+  pick: { itemId: id, name, image: `${name}.png`, ownedId: id, ownedVariant: 'usable', wikiRow: 1, wikiTier: 1, rows: 1, ...risk },
+  reason: reason('WIKI_TOP'), details, warnings: [], skipped: [], switches: [], alternative: null,
+});
+const useless = emptySlot({ why: 'nothingUseful' });
+const slotsWith = (weapon, body) => ({
+  weapon, shield: useless, head: useless, cape: useless, neck: useless, ammo: emptySlot({ why: 'notNeeded', weapon: 'Dragon mace' }), body, legs: useless, hands: useless, feet: useless, ring: useless,
+});
+const PACKED = {
+  label: 'Packed by GearScape', source: 'gearscape', orient: 'v', annotated: true, why: null,
+  cells: [
+    {
+      raw: null, ref: null, cls: null, clsText: null, qty: null, noted: false, need: null, have: null, status: 'trip', chosen: DAGGER,
+      reason: reason('TRIP_SLOT', { what: 'special', why: 'packed' }), warning: null, held: 1, heldAs: null, standIn: null, coveredBy: null, switchOf: null,
+    },
+    ...Array(27).fill(null),
+  ],
+  overflow: [],
+  lines: [{ ref: DAGGER, clsText: null, need: null, have: null, status: 'trip', reason: reason('TRIP_SLOT', { what: 'special', why: 'packed' }), heldAs: null, fills: true, n: 1 }],
+  runePouch: null, notFound: [], risk: null,
+  trip: {
+    lines: [reason('TRIP_NO_WIKI'), reason('TRIP_FILLED', { n: 1, items: ['1 Dragon dagger'] }), reason('TRIP_EMPTY', { n: 27, none: true })],
+    added: [{ ref: DAGGER, n: 1, what: 'special' }],
+  },
+};
+const LAST_NOTES = [reason('WEAR_NOT_CHECKED'), reason('BANK_AGE', { source: 'exporter', at: BANK_TIME })];
+const KEPT = {
+  activityId: 'boss:synthetic', variantId: 'Synthetic#g0', mode: 'bank',
+  context: { onTask: false, taskName: null, bankKnown: true, bankAt: BANK_TIME, bankSource: 'exporter' },
+  variantReason: reason('VARIANT_DEFAULT', { filled: 2, listed: 2 }),
+  slots: slotsWith(wornSlot('Dragon mace', DRAGON_MACE, {}), wornSlot('Fighter torso', FIGHTER_TORSO, {})),
+  special: [SPECIAL], loadouts: [], inventories: [PACKED], required: [], checklist: null, blockers: [], notes: LAST_NOTES, risk: null,
+};
+const NO_FIGURE = { zone: 'in', kept: 3, limit: LIMIT, on: false, active: false, why: 'noPrices', total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [] };
+const KEPT_OFF = {
+  ...KEPT,
+  slots: slotsWith(wornSlot('Dragon mace', DRAGON_MACE, { risk: null }), wornSlot('Fighter torso', FIGHTER_TORSO, { risk: null })),
+  special: [{ ...SPECIAL, risk: null, reasons: [] }],
+  notes: [
+    reason('RISK_MODE_OFF'), reason('RISK_NO_PRICES'), reason('RISK_KEPT_RULE', { setting: 3 }), reason('RISK_GONE_WORN', { items: ['Fighter torso'], figure: false }), reason('RISK_CHECK_GAME'),
+    reason('RISK_PVM_DEATH', { zone: 'in' }), ...LAST_NOTES,
+  ],
+  risk: NO_FIGURE,
+};
+const riskOfOne = (gp, designated) => ({ loss: gp, basis: 'price', to: null, plus: null, keepValue: gp, limitValue: gp, kept: true, designated, assumed: false, traded: true, alwaysLost: false });
+const keptEntry = (place, ownedId, name, gp, designated) => ({ place, ownedId, name, loss: gp, basis: 'price', to: null, keepValue: gp, designated });
+const KEPT_ON = {
+  ...KEPT,
+  variantReason: reason('VARIANT_DEFAULT', { filled: 1, listed: 2 }),
+  slots: slotsWith(
+    wornSlot('Dragon mace', DRAGON_MACE, { risk: riskOfOne(29350, true) }, [reason('RISK_KEPT', { kept: 3 }), reason('RISK_LOSS_PRICE', { gp: 29350 })]),
+    emptySlot({ why: 'riskLimit', limit: LIMIT }, { skipped: [{ ref: TORSO, reason: reason('SKIP_RISK_GONE', { item: 'Fighter torso' }) }] }),
+  ),
+  special: [{ ...SPECIAL, risk: riskOfOne(17776, false), reasons: [reason('RISK_KEPT_FREE', { kept: 3, also: true }), reason('RISK_LOSS_PRICE', { gp: 17776 })] }],
+  inventories: [{ ...PACKED, risk: { total: 0, notes: [] } }],
+  notes: [
+    reason('RISK_MODE', { kept: 3, limit: LIMIT }), reason('RISK_KEPT_RULE', { setting: 3 }), reason('RISK_TOTAL', { gp: 0, kept: 3 }), reason('RISK_EXCLUDES'), reason('RISK_CHECK_GAME'), reason('RISK_SKULL'),
+    reason('RISK_PVM_DEATH', { zone: 'in' }), ...LAST_NOTES,
+  ],
+  risk: {
+    ...NO_FIGURE, on: true, active: true, why: null, total: 0,
+    keptItems: [keptEntry('weapon', DRAGON_MACE, 'Dragon mace', 29350, true), keptEntry('special', DRAGON_DAGGER_P, 'Dragon dagger(p)', 17776, false)],
+  },
+};
+
+describe('wildernessSetup: held back while GearScape cannot check what would be lost', () => {
+  const small = (options, more) => {
+    const act = syntheticActivity(TABLE);
+    const ctx = { ...holding(held([DRAGON_MACE, FIGHTER_TORSO, DRAGON_DAGGER_P])), ...more };
+    const call = options === null ? callFor(act, act.variants[0]) : withRisk(callFor(act, act.variants[0], { zone: 'in', wilderness: true }), options);
+    const result = buildSetup(ctx, call, 'bank');
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    return result;
+  };
+
+  it('rule on, no prices: no slot is filled, and the reason is the true one', () => {
+    for (const why of REASONS) {
+      const ctx = unpriced('mid', why);
+      const { call, result, problems } = setupOf(VETION, 'Melee', ctx);
+
+      expect(problems, why).toEqual([]);
+      expect(result, why).toEqual({
+        activityId: 'boss:vetion', variantId: call.variant.id, mode: 'bank',
+        context: { onTask: false, taskName: null, bankKnown: true, bankAt: BANK_TIME, bankSource: 'exporter' },
+        variantReason: null, slots: {}, special: [], loadouts: [], inventories: [], required: [], checklist: null, blockers: [],
+        // Where it is and what a death there does are true whatever is worn. What is kept, what is lost for
+        // good and what wearing an item asks for speak of a setup, and there is none.
+        notes: [
+          reason('WILDERNESS_BOSS', { zone: 'in', minLevel: 35, maxLevel: 40 }, WILDERNESS_SOURCE),
+          reason('RISK_CHECK_GAME'),
+          reason('RISK_PVM_DEATH', { zone: 'in' }),
+          reason('BANK_AGE', { source: 'exporter', at: BANK_TIME }),
+        ],
+        // The switch is drawn from this.
+        risk: { ...NO_FIGURE, on: true },
+        withheld: { code: 'no-price-check', why },
+      });
+    }
+  });
+
+  it('an empty price set counts as none, and a missing death table changes nothing of it', () => {
+    const expected = setupOf(VETION, 'Melee', unpriced('mid', 'not-downloaded')).result;
+    for (const given of [{}, undefined]) {
+      const { result, problems } = setupOf(VETION, 'Melee', { ...ofBank('mid'), prices: given });
+      expect(problems, JSON.stringify(given)).toEqual([]);
+      expect(result, JSON.stringify(given)).toEqual(expected);
+    }
+    // The app ships the table: its absence is a fault, never a sentence, and the setup is held back all the same.
+    const { result, problems } = setupOf(VETION, 'Melee', ofBank('mid', { prices: null, deathIndex: null }));
+    expect(result).toEqual(expected);
+    expect(problems).toEqual([expect.stringMatching(/^risk table: /)]);
+  });
+
+  it('rule off: as before', () => {
+    for (const why of [undefined, 'not-downloaded']) expect(small({ on: false }, { prices: null, ...(why === undefined ? {} : { noPricesWhy: why }) }), String(why)).toEqual(KEPT_OFF);
+    // Where the prices are withheld only the words about them differ.
+    const notes = KEPT_OFF.notes.map((entry) => (entry.code === 'RISK_NO_PRICES' ? reason('RISK_NO_PRICES', { withheld: true }) : entry));
+    for (const why of ['hardcore', 'unknown']) expect(small({ on: false }, { prices: null, noPricesWhy: why }), why).toEqual({ ...KEPT_OFF, notes });
+  });
+
+  it('outside the Wilderness: as before', () => {
+    expect(small(null, { prices: null })).toEqual(KEPT);
+    expect(small(null, {})).toEqual(KEPT);
+  });
+
+  it('with prices: as before, and the field that says a setup is held back is not there', () => {
+    const result = small({}, {});
+    expect(result).toEqual(KEPT_ON);
+    expect(Object.keys(result)).toEqual(['activityId', 'variantId', 'mode', 'context', 'variantReason', 'slots', 'special', 'loadouts', 'inventories', 'required', 'checklist', 'blockers', 'notes', 'risk']);
+  });
+
+  it('rule off: that there are no prices is said as a download that is missing only where it is one', () => {
+    const saidFor = (why) => {
+      const { result, problems } = setupOf(VETION, 'Melee', unpriced('mid', why), { on: false });
+      expect(problems, why).toEqual([]);
+      const [entry, ...more] = noted(result, 'RISK_NO_PRICES');
+      expect(more, why).toEqual([]);
+      return reasonSentence(entry);
+    };
+    expect(saidFor('not-downloaded')).toBe('Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.');
+    for (const why of ['hardcore', 'unknown']) {
+      expect(saidFor(why), why).toBe('There are no prices for this character, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.');
+      expect(saidFor(why), why).not.toMatch(/connection|download|main save|market/i);
+    }
+  });
+
+  it('the switch stays, and turned off it gives the setup', () => {
+    const ctx = unpriced('mid', 'hardcore');
+    const on = setupOf(VETION, 'Melee', ctx).result;
+    const off = setupOf(VETION, 'Melee', ctx, { on: false }).result;
+
+    expect(on.risk).toMatchObject({ on: true, active: false, why: 'noPrices' });
+    expect(off.risk).toMatchObject({ on: false, active: false, why: 'noPrices' });
+    expect(off).not.toHaveProperty('withheld');
+    expect(off.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO });
+    // It is the setup of a call without the rule: the same picks as anywhere else.
+    const act = wildernessActivity(VETION);
+    const plain = buildSetup(ctx, callFor(act, variantNamed(act, 'Melee')), 'bank');
+    for (const slot of WORN_SLOTS) expect(off.slots[slot].pick?.ownedId, slot).toBe(plain.slots[slot].pick?.ownedId);
+  });
+
+  it('a bank that is not known is said first, and the list of the wiki stays', () => {
+    const noBank = { ...contextFor(accountWith({})), prices: null, noPricesWhy: 'unknown' };
+    const first = setupOf(VETION, 'Melee', noBank);
+    expect(first.problems).toEqual([]);
+    expect(first.result).not.toHaveProperty('withheld');
+    expect(codes(first.result.blockers)).toEqual(['BANK_UNKNOWN']);
+    expect(first.result.risk.why).toBe('bankUnknown');
+    expect(first.result.loadouts.length).toBeGreaterThan(0);
+
+    // GearScape picks nothing there: the list is the wiki's, with its loadout and its inventories.
+    const wiki = setupOf(VETION, 'Melee', unpriced('mid', 'unknown'), {}, 'recommended');
+    expect(wiki.problems).toEqual([]);
+    expect(wiki.result).not.toHaveProperty('withheld');
+    expect(Object.keys(wiki.result.slots)).toEqual(Object.keys(wiki.call.variant.gear.slots));
+    expect(wiki.result.inventories).toHaveLength(2);
+    expect(wiki.result.loadouts).toHaveLength(1);
+
+    // So are the other inventories of the page below it, in both cases: as many as with prices.
+    let below = 0;
+    for (const [title, act] of PLACES) {
+      const call = withRisk(callFor(act, act.variants[0]));
+      for (const [ctx, mode] of [[unpriced('mid', 'unknown'), 'recommended'], [noBank, 'bank']]) {
+        const shown = otherInventories(ctx, call, mode);
+        expect(shown.length, title).toBe(otherInventories({ ...ctx, prices: prices() }, call, mode).length);
+        expect(checkOtherInventories(shown, ctx, call, mode), title).toEqual([]);
+        below += shown.length;
+      }
+    }
+    expect(below).toBeGreaterThan(0);
+  });
+
+  it('Recommended has the same lists without prices, but opens as with a bank that is not known: on the table the wiki has first, with no word of a fit', () => {
+    const act = wildernessActivity(KING_BLACK_DRAGON);
+    const ctx = unpriced('mid', 'unknown');
+    const [on, off] = [true, false].map((state) => withRisk(callFor(act, null), { on: state }));
+    const opensOn = (given, call) => {
+      const { variantId, by } = defaultVariantId(act, summariseVariants(given, call), given.account, { mode: 'recommended' });
+      expect(by).toBe('default');
+      return act.variants.find((variant) => variant.id === variantId).label;
+    };
+    // The counts of the bank order the tables. Where the setups are held back there are none, for this mode as well.
+    expect(opensOn(ofBank('mid'), on)).toBe('Crossbow & shield');
+    expect(opensOn(ctx, off)).toBe('Crossbow & shield');
+    expect(opensOn(ctx, on)).toBe('Melee');
+    expect(opensOn(contextFor(accountWith({})), on)).toBe('Melee');
+
+    const said = [];
+    for (const variant of act.variants) {
+      const [held, usual] = [on, off].map((call) => buildSetup(ctx, { ...call, variant }, 'recommended'));
+      expect(checkSetup(held, ctx, { ...on, variant }), variant.label).toEqual([]);
+      expect(held.variantReason, variant.label).toBeNull();
+      if (usual.variantReason !== null) said.push([variant.label, usual.variantReason.code]);
+      expect({ ...held, risk: { ...held.risk, on: false } }, variant.label).toEqual({ ...usual, variantReason: null });
+    }
+    expect(said).toEqual([['Crossbow & shield', 'VARIANT_DEFAULT']]);
+  });
+
+  it('nothing of it is anywhere else: no item of the bank in any setup, its strip or the inventories below it, at every Wilderness place of the fixtures', () => {
+    let built = 0;
+    for (const [title, act] of PLACES) {
+      for (const bankName of ['early', 'mid', 'late', 'edge', 'skiller']) {
+        const ctx = unpriced(bankName, 'unknown');
+        const strip = summariseVariants(ctx, withRisk(callFor(act, null)));
+        expect(strip.map((summary) => summary.id), title).toEqual(act.variants.map((variant) => variant.id));
+        for (const summary of strip) expect(summary, title).toMatchObject({ coverage: null, filled: null, higher: null, listed: null, weapon: null });
+        expect(heldIn(strip, bankName), title).toEqual([]);
+        for (const variant of act.variants) {
+          const call = withRisk(callFor(act, variant));
+          const result = buildSetup(ctx, call, 'bank');
+          const below = otherInventories(ctx, call, 'bank');
+          const where = `${title} ${variant.label} ${bankName}`;
+          expect(checkSetup(result, ctx, call), where).toEqual([]);
+          expect(result.withheld, where).toEqual({ code: 'no-price-check', why: 'unknown' });
+          expect(result.risk, where).toMatchObject({ on: true, why: 'noPrices' });
+          expect(heldIn(result, bankName), where).toEqual([]);
+          expect(below, where).toEqual([]);
+          expect(checkOtherInventories(below, ctx, call, 'bank'), where).toEqual([]);
+          built += 1;
+        }
+      }
+    }
+    // Five bosses and the King Black Dragon, and four skilling places, each with every setup of its page.
+    expect(PLACES.map(([title]) => title)).toEqual([...WILDERNESS_GOLDEN, 'Hunter training', 'Pay-to-play Prayer training', 'Abyss/Strategies', "Chest (Rogues' Castle)/Strategies"]);
+    expect(built).toBe(5 * PLACES.reduce((sum, [, act]) => sum + act.variants.length, 0));
+    // The search finds what there is to find: the same setups with the switch off.
+    for (const [title, act] of PLACES) {
+      const call = withRisk(callFor(act, act.variants[0]), { on: false });
+      expect(heldIn(buildSetup(unpriced('late', 'unknown'), call, 'bank'), 'late').length, title).toBeGreaterThan(0);
+    }
+  });
+
+  it('a skilling place in the Wilderness is held back too, with the tool it would bring', () => {
+    const act = skillingActivity('Hunter training');
+    const [variant] = act.variants;
+    const ctx = unpriced('skiller', 'hardcore');
+    const on = withRisk(callFor(act, variant));
+    const off = withRisk(callFor(act, variant), { on: false });
+
+    expect(on.zone).toBe('in');
+    // Without prices the rule of a skill lets every tool of the bank through (skillRulesOf()).
+    expect(heldIn(buildSetup(ctx, off, 'bank'), 'skiller').length).toBeGreaterThan(0);
+    const result = buildSetup(ctx, on, 'bank');
+    expect(result).toMatchObject({ slots: {}, special: [], inventories: [], loadouts: [], checklist: null, withheld: { code: 'no-price-check', why: 'hardcore' } });
+    expect(heldIn(result, 'skiller')).toEqual([]);
+    // No note speaks of the items of a setup that is not there.
+    expect(codes(result.notes)).toEqual(['WILDERNESS_BOSS', 'RISK_CHECK_GAME', 'RISK_PVM_DEATH', 'BANK_AGE']);
+    expect(checkSetup(result, ctx, on)).toEqual([]);
+  });
+
+  it('a task Krystilia gave is held back at a boss outside the Wilderness as well, and the notes say nothing of picks', () => {
+    const vorkath = activity('Vorkath/Strategies');
+    const task = { name: 'Blue dragons', tier: 'boss', master: 'Krystilia', location: null, unknownName: null };
+    // Its list names a Slayer helmet, which works on a task alone: the note on the task stands.
+    const variant = variantNamed(vorkath, 'Melee');
+    const ctx = unpriced('mid', 'unknown');
+    const hers = withRisk(callFor(vorkath, variant, { onTask: true, taskName: 'Blue dragons', category: 'Blue dragons', task, wildernessTask: true }));
+    expect(hers).toMatchObject({ zone: 'task', risk: { on: true } });
+    const result = buildSetup(ctx, hers, 'bank');
+    expect(result).toMatchObject({ slots: {}, special: [], inventories: [], loadouts: [], checklist: null, withheld: { code: 'no-price-check', why: 'unknown' } });
+    expect(result.notes).toContainEqual(reason('WILDERNESS_TASK', { master: 'Krystilia' }));
+    // "Task-only items are included" is said of picks; of a setup without any, only that it is a task.
+    expect(noted(result, 'ON_TASK')).toEqual([reason('ON_TASK', { task: 'Blue dragons', mode: 'recommended' })]);
+    expect(checkSetup(result, ctx, hers)).toEqual([]);
+
+    // The same task from another master is done outside the Wilderness, and the setup is there.
+    const his = withRisk(callFor(vorkath, variant, { onTask: true, taskName: 'Blue dragons', category: 'Blue dragons', task: { ...task, master: 'Duradel' } }));
+    expect(his.risk).toBeNull();
+    const usual = buildSetup(ctx, his, 'bank');
+    expect(usual).not.toHaveProperty('withheld');
+    expect(usual.slots.weapon.pick).not.toBeNull();
+  });
+
+  it('a Slayer task that is not known is said as that alone: nothing is left out of a setup that is not there', () => {
+    // The list of the King Black Dragon names a Slayer helmet, which works on a task alone.
+    const act = wildernessActivity(KING_BLACK_DRAGON);
+    const ctx = unpriced('mid', 'hardcore');
+    const [on, off] = [true, false].map((state) => withRisk(callFor(act, variantNamed(act, 'Melee'), { onTask: 'unknown' }), { on: state }));
+    const result = buildSetup(ctx, on, 'bank');
+    expect(result.withheld).toEqual({ code: 'no-price-check', why: 'hardcore' });
+    expect(noted(result, 'ON_TASK_UNKNOWN')).toEqual([reason('ON_TASK_UNKNOWN', { mode: 'recommended' })]);
+    expect(reasonSentence(noted(result, 'ON_TASK_UNKNOWN')[0])).toBe('Your Slayer task is not known.');
+    expect(checkSetup(result, ctx, on)).toEqual([]);
+    // With the switch off items are picked, and what is left out of them is said.
+    expect(reasonSentence(noted(buildSetup(ctx, off, 'bank'), 'ON_TASK_UNKNOWN')[0])).toBe('Your Slayer task is not known, so task-only items are left out.');
+  });
+
+  it('a task of hers with items it asks for: what is missing, what to wear and what to carry is still said', () => {
+    const of = (bankName, category) => {
+      const [ctx, call] = [unpriced(bankName, 'unknown'), krystiliaCall(category)];
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call), category).toEqual([]);
+      expect(result, category).toMatchObject({ slots: {}, special: [], inventories: [], withheld: { why: 'unknown' } });
+      return { result, withPrices: buildSetup(ofBank(bankName), call, 'bank') };
+    };
+    // The early bank holds nothing against the dust, and the setup is blocked for that as it is with prices.
+    const missing = of('early', 'Dust Devils');
+    expect(codes(missing.result.blockers)).toEqual(['MISSING_REQUIRED']);
+    expect(missing.result.blockers).toEqual(missing.withPrices.blockers);
+    // The mid bank does. No slot is worn that says it, so the note does, as where the bank is not known.
+    expect(noted(of('mid', 'Dust Devils').result, 'REQUIRED_NOTE')).toHaveLength(1);
+    // What the task asks the player to carry stands above the setup, and is no part of it.
+    const carried = of('mid', 'Black Dragons');
+    expect(carried.result.required).toHaveLength(1);
+    expect(carried.result.required).toEqual(carried.withPrices.required);
+  });
+
+  it('no set tab is built for it, as for any call with a risk profile', () => {
+    const act = wildernessActivity(VETION);
+    const variant = variantNamed(act, 'Melee');
+    const tab = { id: `${variant.id}+set:void`, kind: 'set', setId: 'void', baseId: variant.id, label: 'Melee: Void' };
+    const call = { ...bossCall(VETION, 'Melee'), tab, tabs: [tab] };
+    expect(() => buildSetup(ofBank('mid'), call, 'bank')).toThrow(RangeError);
+    expect(() => buildSetup(unpriced('mid', 'unknown'), call, 'bank')).toThrow(RangeError);
+  });
+
+  it('checkSetup holds it: a setup held back shows nothing, says why, and stands nowhere else', () => {
+    const ctx = unpriced('mid', 'unknown');
+    const { call, result } = setupOf(VETION, 'Melee', ctx);
+    const off = setupOf(VETION, 'Melee', ctx, { on: false });
+    const faults = (more) => checkSetup({ ...result, ...more }, ctx, call);
+
+    // Not said, or said with another reason.
+    const { withheld, ...silent } = result;
+    expect(checkSetup(silent, ctx, call)).toContainEqual(expect.stringMatching(/^withheld: /));
+    expect(faults({ withheld: { code: 'no-price-check', why: 'not-downloaded' } })).toEqual([expect.stringMatching(/^withheld: /)]);
+    // Said of a setup that is there, and of one whose bank is not known.
+    expect(checkSetup({ ...off.result, withheld }, ctx, off.call)).toEqual([expect.stringMatching(/^withheld: /)]);
+    expect(checkSetup({ ...off.result, withheld: null }, ctx, off.call)).toEqual([expect.stringMatching(/^withheld: /)]);
+    // Something shown beside it: the parts of a setup that has them all.
+    const whole = setupOf(KING_BLACK_DRAGON, 'Melee', unpriced('late', 'unknown'), { on: false }).result;
+    const dragon = setupOf(KING_BLACK_DRAGON, 'Melee', unpriced('late', 'unknown'));
+    for (const key of ['slots', 'special', 'inventories', 'loadouts']) {
+      expect(Object.keys(whole[key]).length, key).toBeGreaterThan(0);
+      expect(checkSetup({ ...dragon.result, [key]: whole[key] }, unpriced('late', 'unknown'), dragon.call), key).toContainEqual(expect.stringMatching(new RegExp(`^withheld: the setup is held back, and it shows ${key}$`)));
+    }
+    // And GearScape's default list, which stands where a page packs no inventory.
+    const chest = skillingActivity("Chest (Rogues' Castle)/Strategies");
+    const lootless = callFor(chest, variantNamed(chest, 'Best never lost'));
+    const { checklist } = buildSetup(ctx, withRisk(lootless, { on: false }), 'bank');
+    expect(checklist).not.toBeNull();
+    const heldChest = buildSetup(ctx, withRisk(lootless), 'bank');
+    expect(heldChest.checklist).toBeNull();
+    expect(checkSetup({ ...heldChest, checklist }, ctx, withRisk(lootless))).toEqual([expect.stringMatching(/^withheld: .* it shows checklist$/)]);
+    // The notes of a setup without prices that is shown.
+    for (const code of ['RISK_NO_PRICES', 'RISK_KEPT_RULE', 'RISK_GONE_WORN']) {
+      const [entry] = noted(off.result, code);
+      expect(faults({ notes: [...result.notes, entry] }), code).toEqual([expect.stringMatching(new RegExp(`^risk 6: ${code}`))]);
     }
   });
 });

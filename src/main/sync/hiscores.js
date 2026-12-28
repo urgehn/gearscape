@@ -11,7 +11,14 @@ export const HISCORE_TABLES = Object.freeze({
   ironman: 'hiscore_oldschool_ironman',
   hardcore: 'hiscore_oldschool_hardcore_ironman',
   ultimate: 'hiscore_oldschool_ultimate',
+  // The table of the Hardcore Worlds, by the name Jagex' documentation of the hiscores gives that instance. Its key here is
+  // not "hardcore": that is the mode of ironman, and the two have nothing to do with each other.
+  hardcoreWorlds: 'hiscore_oldschool_hardcore_mains',
 });
+
+// The table that lists a character of that market (shared/market/markets.js). One whose market is not known is asked for in
+// the main table, as every account was before there were two.
+export const tableOfMarket = (market) => (market === 'hardcore' ? 'hardcoreWorlds' : 'main');
 
 // Most restrictive first: an ultimate or hardcore ironman is also listed on the plain ironman table.
 const PROBE_ORDER = ['ultimate', 'hardcore', 'ironman'];
@@ -64,11 +71,11 @@ function isNotFound(error) {
 }
 
 // Returns null when the hiscores do not know the player (HTTP 404). Every other failure is thrown,
-// so the caller can tell "not found" from "could not ask".
-export async function fetchHiscores(http, rsn, now) {
+// so the caller can tell "not found" from "could not ask". table: a key of HISCORE_TABLES.
+export async function fetchHiscores(http, rsn, now, table = 'main') {
   let json;
   try {
-    json = await http.getJson(hiscoresUrl(rsn));
+    json = await http.getJson(hiscoresUrl(rsn, table));
   } catch (error) {
     if (isNotFound(error)) return null;
     throw error;
@@ -93,6 +100,29 @@ export function experienceOf({ sections }) {
   const ranked = Object.entries(rows).filter(([, { xp }]) => xp !== null).map(([name, { xp }]) => [name, xp]);
   const xp = overall?.xp ?? (ranked.length > 0 ? ranked.reduce((sum, [, each]) => sum + each, 0) : null);
   return xp === null ? null : { xp, skills: Object.fromEntries(ranked) };
+}
+
+const NEAR_XP = 100_000;
+// What a new character has: level 10 in Hitpoints and nothing else.
+const NEW_CHARACTER_XP = 1154;
+
+const isXp = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const isNear = (a, b) => Math.abs(a - b) <= NEAR_XP;
+
+// Whether the table of the Hardcore Worlds lists the character a snapshot shows. It is support for a question to the
+// player, never proof of a market: an entry stays in that table when the character is gone from those worlds.
+// there, main: what that table and the main one said, as experienceOf() gives it, null where a table does not know the name.
+// live: { xp, skills } of the snapshot, skills null where it names none.
+// True only where all of this holds. The total there is within 100,000 of the snapshot's, up or down, and so is every skill
+// both of them name: an entry that was left behind does not grow while the character that is played does, so 100,000 parts
+// the two within minutes of play. And the main table does not know the name, or with no more than a new character has: a
+// name is one character on each table, and where the main one has grown as well, the hiscores cannot say which of the two
+// is played. What an entry shows after a death is not known, so there is no rule for it here.
+export function isListedThere(there, main, live) {
+  if (!isXp(there?.xp) || !isXp(live?.xp) || !isNear(there.xp, live.xp)) return false;
+  if (main !== null && !(isXp(main?.xp) && main.xp <= NEW_CHARACTER_XP)) return false;
+  const [listed, seen] = [there.skills ?? {}, live.skills ?? {}];
+  return Object.keys(listed).every((skill) => !isXp(listed[skill]) || !isXp(seen[skill]) || isNear(listed[skill], seen[skill]));
 }
 
 // The mode tables answer 404 for an account that is not of that mode, so the first table that

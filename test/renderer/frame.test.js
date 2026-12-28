@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accountChip,
   accountMenuPanel,
+  afterAccountEvent,
   afterUpdateStatus,
   askForUpdate,
   bannerAfter,
@@ -118,6 +119,50 @@ describe('reloadsOn', () => {
 
   it('reloads nothing while no view is shown', () => {
     expect(reloadsOn(null, 'account-changed')).toBe(false);
+  });
+});
+
+// Between the event and the new page the old one must not stand there: its figures are of somebody else, or of another market.
+describe('afterAccountEvent', () => {
+  const bank = { accountId: 'a1', viewId: 'bank' };
+
+  it.each([
+    ['another account is active', 'account-changed', { activeId: 'a2' }, 'open'],
+    ['none is active any more', 'account-changed', { activeId: null }, 'open'],
+    ['the same account has new data', 'account-changed', { activeId: 'a1' }, 'reload'],
+    ['the account turns out to play in another market', 'market-changed', { accountId: 'a1', isNewMarket: true }, 'open'],
+    ['only the question about its market changed', 'market-changed', { accountId: 'a1', isNewMarket: false }, 'reload'],
+    ['the market of another account changed', 'market-changed', { accountId: 'a2', isNewMarket: true }, 'nothing'],
+    ['something else happened', 'portfolio-checked', { activeId: 'a2', accountId: 'a1', isNewMarket: true }, 'nothing'],
+  ])('%s', (_when, event, payload, does) => {
+    expect(afterAccountEvent(bank, event, payload)).toBe(does);
+  });
+
+  // The player said something of the market on this very page, which loads itself again once that is written down. Taken away, it
+  // would lose the place of the reader for every record they put right.
+  it('leaves the page where it stands while the player changes something on it', () => {
+    const changing = { ...bank, isChanging: true };
+    expect(afterAccountEvent(changing, 'market-changed', { accountId: 'a1', isNewMarket: true })).toBe('reload');
+    expect(afterAccountEvent(changing, 'market-changed', { accountId: 'a2', isNewMarket: true })).toBe('nothing');
+    // The figures of somebody else go all the same.
+    expect(afterAccountEvent(changing, 'account-changed', { activeId: 'a2' })).toBe('open');
+  });
+
+  it('opens the page for the first account there is', () => {
+    expect(afterAccountEvent({ accountId: null, viewId: 'bank' }, 'account-changed', { activeId: 'a1' })).toBe('open');
+    expect(afterAccountEvent({ accountId: null, viewId: 'bank' }, 'account-changed', { activeId: null })).toBe('reload');
+  });
+
+  it('opens it as well where an event says no account', () => {
+    expect(afterAccountEvent(bank, 'account-changed', undefined)).toBe('open');
+    expect(afterAccountEvent(bank, 'market-changed', undefined)).toBe('nothing');
+  });
+
+  // They show no figure of an account. In Settings the accounts are hidden and shown, and the place of the reader would be lost.
+  it.each(['settings', 'help'])('leaves %s where it stands', (viewId) => {
+    expect(afterAccountEvent({ accountId: 'a1', viewId }, 'account-changed', { activeId: 'a2' })).toBe('reload');
+    expect(afterAccountEvent({ accountId: 'a1', viewId }, 'market-changed', { accountId: 'a1', isNewMarket: true })).toBe('reload');
+    expect(afterAccountEvent({ accountId: 'a1', viewId }, 'market-changed', { accountId: 'a2', isNewMarket: true })).toBe('nothing');
   });
 });
 

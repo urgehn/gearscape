@@ -3,7 +3,8 @@
 // names, and quest, diary and combat achievement progress. The head holds the account menu, the
 // one place where the account shown is chosen and another one added by name. Where each section
 // came from is in the Sources panel of the top bar; a chip stands here only for data older than a
-// day. The Slayer task is the Dashboard's and the Slayer view's. While no account is active the
+// day. At the foot stands where the account plays, with the way to change it.
+// The Slayer task is the Dashboard's and the Slayer view's. While no account is active the
 // view shows how to get one connected, and the accounts the app knows.
 import '../styles/blocks.css';
 import '../styles/account.css';
@@ -15,6 +16,10 @@ import { emptyState } from '../components/emptyState.js';
 import { fold, foldOpen } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { getConnected } from '../components/getConnected.js';
+import { MARKET_FIELDS, PLAYS_ON_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { playsOn } from '../components/market/question.js';
+import { otherSaveLine, otherSaveText, ownSaidLine } from '../components/otherSave.js';
+import { OWN_SAVE_ACTIONS } from '../components/portfolio/handlers.js';
 import { SECTION_LABELS } from '../components/sources.js';
 import { skillGrid } from '../components/skillGrid.js';
 import { html, raw } from '../html.js';
@@ -177,6 +182,13 @@ function header(account, derived, data, state) {
   ${fold('accounts', 'Switch account', foldOpen(state, 'accounts'), menuOf(data, state), 'account-switch')}`;
 }
 
+// Whether RuneLite shows the own save of the account, where there is something to say of it: that it does not, or that the player said
+// so. The second waits while another save is shown, since they said it of the one before.
+function saveLine(account, sync, state) {
+  const { otherSave, ownSaid } = sync?.activeId === account.id ? sync : {};
+  return otherSaveText(otherSave) === '' && typeof ownSaid === 'string' ? ownSaidLine(ownSaid, state) : otherSaveLine(otherSave, state);
+}
+
 // What sync knows about the hiscores lookup of `account` (SyncState.providers.hiscores, which
 // describes the account sync shows):
 //   fetched   the hiscores answered and what they sent was stored
@@ -324,35 +336,45 @@ export default {
   // The sync cycle creates accounts while none is shown, and announces a cycle with this event.
   // Without it the accounts of a view that loaded before the first cycle stay unknown.
   reloadOn: ['sync-status'],
+  home: () => ({ ...closedMarket(), gearProblem: undefined }),
 
-  // Resolves to { active: { account, derived } | null, sync: SyncState, settings: Settings,
-  // accounts: AccountSummary[], datasets: DatasetStatus[] | null }. The settings and the accounts
+  // Resolves to { active: { account, derived } | null, market: MarketView | null, sync: SyncState, settings: Settings,
+  // accounts: AccountSummary[], datasets: DatasetStatus[] | null }. The market is where the active account plays
+  // (shared/market/view.js), null where that could not be asked for. The settings and the accounts
   // are what the account menu shows; the datasets what the card of a first start says of the wiki
   // data (null where they could not be asked for).
-  async load(api) {
+  async load(api, state) {
     // The sync state says whether the hiscores were reached for the account, which decides how
     // a missing skills or kill count section is worded.
-    const [active, sync, settings, accounts, datasets] = await Promise.all([
+    const [active, market, sync, settings, accounts, datasets] = await Promise.all([
       api.account.get(),
+      api.market.get().catch(() => null),
       api.accounts.state(),
       api.settings.get(),
       api.accounts.list(),
       api.data.status().catch(() => null),
     ]);
-    return { active, sync, settings, accounts, datasets };
+    // What is open about where an account plays is of that account.
+    const accountId = active?.account?.id ?? null;
+    if (state.accountId !== undefined && state.accountId !== accountId) for (const field of [...MARKET_FIELDS, 'gearProblem']) delete state[field];
+    state.accountId = accountId;
+    // Another account can have become the active one between the two questions.
+    return { active, market: market?.accountId === accountId ? market : null, sync, settings, accounts, datasets };
   },
 
-  // state: { now, rsn?, adding?, addError?, added?, removing?, shared? }
+  // state: { now, accountId?, rsn?, adding?, addError?, added?, removing?, marketOpen?, marketPick?, marketProblem?, gearProblem?, shared? }
   render(data, state) {
     if (!data.active) return noAccount(data, state);
     const { account, derived } = data.active;
     const lookup = hiscoresLookup(account, data.sync);
     return html`<div class="stack">
       ${header(account, derived, data, state)}
+      ${saveLine(account, data.sync, state)}
       ${skillsCard(account, lookup, state.now)}
       ${killCountsCard(account, lookup, state.now)}
       ${progressCard(account, state.now)}
       ${marksLine(account)}
+      ${playsOn(data.market, state)}
     </div>`;
   },
 
@@ -372,6 +394,8 @@ export default {
         await ctx.reload();
       }
     },
+    ...OWN_SAVE_ACTIONS,
+    ...PLAYS_ON_ACTIONS,
   },
 
   inputs: {

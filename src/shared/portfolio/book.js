@@ -6,7 +6,8 @@
 //   { entries: [{ id, side: 'buy'|'sell', itemId, quantity, price, day | null, tax, recordedAt, ofOwned, ownedThen, counted }],
 //     offers:  [{ id, slot, side, itemId, listed, total, done, spent, tax, state: 'running'|'finished'|'cancelled',
 //       at, lastAt, begun, inSlot, closedAt, counted }],
-//     marks: { [itemId]: { keep, cost: 'drop'|'forgotten'|null } } }
+//     marks: { [itemId]: { keep, cost: 'drop'|'forgotten'|null } },
+//     stock: how many of an item there were before its offers, see stock.js; only there while something is to be said }
 //
 // An entry knows only its day, null for one the player does not remember. ownedThen: how many the player had when a purchase
 // was typed, those on their way included. ofOwned: how many of the purchase are of these, and had no price before. listed,
@@ -15,17 +16,21 @@
 // first seen done, lastAt: when that last grew. begun: GearScape was watching when it began. inSlot: it stands in its slot as
 // far as is known. closedAt: when it was seen to have left it, else null. counted: 'auto', or what the player answered:
 // 'yes' counts it separately, 'no' leaves it out.
+// A running offer that is out of its slot and has no closedAt is one whose end was not seen: something else stood in its slot
+// since, and whether it was cancelled or filled further first, nobody knows (endOf).
 
 import { sellTax } from '../ge.js';
 import { isTaxExempt } from '../trading/exempt.js';
 import { LEDGER_LIMITS } from '../trading/ledger.js';
 import { dayOf, isDay } from './days.js';
+import { cleanStock, withStock } from './stock.js';
 
 export const BOOK_VERSION = 1;
 
-// worth: price x quantity of one record.
+// worth: price x quantity of one record. offers: when there are more, the oldest that are over with make room for new ones
+// (withRoomFor). One the player said something of never does, so a book that holds enough of those is longer than this.
 export const BOOK_LIMITS = Object.freeze({
-  entries: 5000, offers: 5000, quantity: LEDGER_LIMITS.quantity, price: LEDGER_LIMITS.price, worth: LEDGER_LIMITS.worth,
+  entries: 5000, offers: 20_000, quantity: LEDGER_LIMITS.quantity, price: LEDGER_LIMITS.price, worth: LEDGER_LIMITS.worth,
 });
 
 export const BOOK_ERRORS = Object.freeze(['no-entry', 'no-item', 'bad-quantity', 'bad-price', 'bad-day', 'full']);
@@ -40,7 +45,7 @@ const FIRST_DAY = '2013-02-22';
 
 // An offer that stands in its slot again this soon after it was closed was never gone: the slots only looked empty, as
 // they do for a moment after a login. Later it is the same order given again.
-const REOPENED_MS = 5 * 60 * 1000;
+export const REOPENED_MS = 5 * 60 * 1000;
 
 // The same for one that had ended. Shorter, and only where something says that the slots only looked empty (blank.js): a player
 // who collects an offer and gives the same order again shows the very same.
@@ -172,9 +177,16 @@ function taxOnceGrown({ side, itemId, done, spent, tax }, now) {
   return more > 0 ? tax + taxOf(side, itemId, (now.spent - spent) / more, more) : taxOf(side, itemId, now.spent / now.done, now.done);
 }
 
+// The offer with that said of it, or with nothing said (close()). The same object where it says so already.
+function withLeftAlone(offer, isSo) {
+  if (isSo === (offer.leftAlone === true)) return offer;
+  const { leftAlone: _gone, ...others } = offer;
+  return isSo ? { ...others, leftAlone: true } : others;
+}
+
 function follow(known, { listed, total, done, spent, state }, at) {
   const grew = done !== known.done || spent !== known.spent;
-  return withFields(known, {
+  return withLeftAlone(withFields(known, {
     listed,
     total,
     done,
@@ -185,13 +197,27 @@ function follow(known, { listed, total, done, spent, state }, at) {
     lastAt: grew ? Math.max(known.lastAt, at) : known.lastAt,
     inSlot: true,
     closedAt: null,
-  });
+  }), false);
 }
 
-const close = (known, at) => (known.inSlot ? { ...known, inSlot: false, closedAt: at } : known);
+// leftAlone: whether another slot was filled at the look that showed this one without the offer. It is there only where that is so. A login
+// makes every slot look empty, so such an offer was taken out of its slot and did not only look gone (repeats.js).
+const close = (known, at, leftAlone) =>
+  (known.inSlot ? withLeftAlone({ ...known, inSlot: false, closedAt: at }, leftAlone) : known);
 
-// What becomes of an offer when something else stands in its slot: it is over, also where its end was not seen.
-const endOf = (known, at) => withFields(close(known, at), { state: known.state === 'running' ? 'cancelled' : known.state });
+// Whether the end of an offer was not seen: it was running when something else took its slot.
+export const isEndUnseen = ({ state, inSlot, closedAt }) => state === 'running' && !inSlot && closedAt === null;
+
+// What becomes of an offer when something else stands in its slot: it is over. One that had ended keeps the moment it left.
+// One that was running may have been cancelled, or have filled further first: its end was not seen, and it is not called
+// cancelled for it. It stays running, out of its slot and without a moment it left. That says just this, and nothing can
+// open it again, however soon the same order stands there (isWithin). The version before reads it as it is.
+const endOf = (known, at) => (known.state === 'running' ? withFields(known, { inSlot: false, closedAt: null }) : close(known, at, true));
+
+// Whether an offer left its slot at the very moment another one was first seen there. Nothing opens it again then. A running
+// one leaves like that only where it was cut in two (seeOffers), and by that moment its second part is known (cuts.js).
+const hasLeftTo = (known, offers) =>
+  offers.some((other) => other !== known && other.slot === known.slot && other.at === known.closedAt);
 
 // When an offer counts, as cost.js has it: a purchase from when it was first seen, a sale once it last grew.
 const timeOf = ({ side, at, lastAt }) => (side === 'sell' ? lastAt : at);
@@ -199,18 +225,16 @@ const inTime = (a, b) => timeOf(a) - timeOf(b) || Number(a.side === 'sell') - Nu
 const byItem = (offers) => [...Map.groupBy(offers, ({ itemId }) => itemId).values()].map((own) => own.sort(inTime));
 
 // The offers that can go and leave what is still there its price: runs of one item after which there are as many as before
-// and never fewer in between, as what was bought and sold again is. One that the player left out is a run of its own.
+// and never fewer in between, as what was bought and sold again is. One that the player left out is in none and changes
+// nothing of how many there are. A run with one in it that is kept, or that still stands in its slot, is not given.
 // → a list of them for each run, the one that ended first in front.
-function endedRuns(offers) {
+function endedRuns(offers, isKept) {
   const runs = byItem(offers).flatMap((own) => {
     const ended = [];
     const open = []; // the offers of no run yet, each with how many there were before it
     let left = 0;
     for (const offer of own) {
-      if (offer.counted === 'no') {
-        ended.push([offer]);
-        continue;
-      }
+      if (offer.counted === 'no') continue;
       const before = left;
       left = offer.side === 'buy' ? left + offer.done : Math.max(0, left - offer.done);
       const start = left === 0 ? 0 : open.findLastIndex((other) => other.before <= left);
@@ -219,21 +243,26 @@ function endedRuns(offers) {
     }
     return ended;
   });
-  return runs.filter((run) => run.every(({ inSlot }) => !inSlot)).sort((a, b) => timeOf(a.at(-1)) - timeOf(b.at(-1)));
+  return runs.filter((run) => run.every((offer) => !offer.inSlot && !isKept(offer))).sort((a, b) => timeOf(a.at(-1)) - timeOf(b.at(-1)));
 }
 
 // Makes room for the new ones that no longer fit, out of those that left their slots. What was bought and sold again goes
 // first. Where that is not enough, it is the oldest of the item there is most of: arrows, and not the one Scythe.
-function withRoomFor(count, offers) {
+// An offer the player said something of is kept, whatever else has to stay for it: whether it counts, or (isSpokenFor) which
+// market it was of. GearScape can see an offer again, never that word. Where only such ones are left, the book grows past
+// its limit. Nothing cuts it when it is read, and the version before reads it as well.
+function withRoomFor(count, offers, isSpokenFor) {
   const tooMany = Math.min(count, offers.length + count - BOOK_LIMITS.offers);
   if (tooMany <= 0) return offers;
+  const kept = new Set(offers.filter((offer) => offer.counted !== 'auto' || isSpokenFor(offer) === true));
+  const isKept = (offer) => kept.has(offer);
   const gone = new Set();
-  for (const run of endedRuns(offers)) {
+  for (const run of endedRuns(offers, isKept)) {
     if (gone.size >= tooMany) break;
     for (const offer of run) gone.add(offer);
   }
   while (gone.size < tooMany) {
-    const most = byItem(offers.filter((offer) => !offer.inSlot && !gone.has(offer))).sort((a, b) => b.length - a.length)[0];
+    const most = byItem(offers.filter((offer) => !offer.inSlot && !isKept(offer) && !gone.has(offer))).sort((a, b) => b.length - a.length)[0];
     if (most === undefined) break;
     gone.add(most[0]);
   }
@@ -263,39 +292,60 @@ const bySlot = (offers) => new Map(offers.map((offer) => [offer.slot, offer]));
 //   or after a while without any. loginBefore: whether that one was itself such a first one.
 // mayStillStand(offer): whether a finished one of the book that was closed may have been in its slot all the time. Unless given,
 //   none was.
-// isGear(itemId): what is written down. Anything in a slot ends the offer that was there.
+// Every item is written down, gear or not, once something of it is done. Anything in a slot ends the offer that was there.
+// isSpokenFor(offer): whether the player said something of that offer of the book that the book does not hold, as which
+//   market it was of. Such a one never makes room for a new one, like one the player said to count or to leave out.
+// isFromBefore(offer): whether that offer of the book is from a period of the character before the present one, in which it
+//   can have played in another market. No record runs from the one into the other, so where such an offer still stands there
+//   it is cut in two: its record ends at this look as it was last seen, and what stands there is a new one.
+// onCut(id of the new one, id of the one that ended): told of each of these, since the records alone do not show it (cuts.js).
 // → the book, the same object when nothing changed.
-export function seeOffers(book, { at, offers }, { before, loginBefore, mayStillStand = () => false, isGear, newId }) {
+export function seeOffers(book, { at, offers }, {
+  before, loginBefore, mayStillStand = () => false, isSpokenFor = () => false, isFromBefore = () => false, onCut = () => {}, newId,
+}) {
   if (!isTime(at)) throw new TypeError('seeOffers: expected the time of the snapshot');
+  for (const [name, given] of Object.entries({ isSpokenFor, isFromBefore, onCut })) {
+    if (typeof given !== 'function') throw new TypeError(`seeOffers: ${name} must be a function`);
+  }
   const slots = bySlot(offers);
   const slotsBefore = before === null ? null : bySlot(before);
   const again = new Map(); // known offer → what is seen of it now
+  const cut = new Set(); // the known offers that are cut in two here
   const added = [];
   for (const [slot, seen] of slots) {
     if (!isSlot(slot) || !isSeenOffer(seen)) continue;
     const known = book.offers
-      .filter((offer) => offer.slot === slot && isSeenAgain(offer, seen, at, mayStillStand))
-      .sort((a, b) => Number(b.inSlot) - Number(a.inSlot) || b.lastAt - a.lastAt)[0];
-    if (known) {
-      again.set(known, seen);
-    } else if (seen.done > 0 && isGear(seen.itemId)) {
+      .filter((offer) => offer.slot === slot && isSeenAgain(offer, seen, at, mayStillStand) && !hasLeftTo(offer, book.offers))
+      .map((offer) => ({ offer, isPast: isFromBefore(offer) === true }))
+      .sort((a, b) => Number(b.offer.inSlot) - Number(a.offer.inSlot) || b.offer.lastAt - a.offer.lastAt)[0];
+    if (known && !known.isPast) {
+      again.set(known.offer, seen);
+    } else if (known || seen.done > 0) {
       const { side, itemId, listed, total, done, spent, state } = seen;
       const id = newId();
       if (!isId(id)) throw new TypeError('seeOffers: expected a new id');
       added.push({
         id, slot, side, itemId, listed, total, done, spent, tax: taxOf(side, itemId, spent / done, done), state,
-        at, lastAt: at, begun: isSeenToBegin(seen, slotsBefore, loginBefore), inSlot: true, closedAt: null, counted: 'auto',
+        at, lastAt: at, begun: !known && isSeenToBegin(seen, slotsBefore, loginBefore), inSlot: true, closedAt: null, counted: 'auto',
       });
+      if (known) {
+        cut.add(known.offer);
+        onCut(id, known.offer.id);
+      }
     }
   }
   const next = book.offers.map((known) => {
     if (again.has(known)) return follow(known, again.get(known), at);
+    if (cut.has(known)) return { ...known, inSlot: false, closedAt: at };
     const seen = slots.get(known.slot);
-    if (seen === undefined) return isEmptied(known.slot, slots, slotsBefore) ? close(known, at) : known;
-    return isSeenOffer(seen) ? endOf(known, at) : known;
+    if (seen === undefined) return isEmptied(known.slot, slots, slotsBefore) ? close(known, at, slots.size > 0) : known;
+    // What left its slot before and has its end needs no other look: a full book has thousands of those.
+    const isOver = !known.inSlot && (known.state !== 'running' || known.closedAt === null);
+    if (isOver || !isSeenOffer(seen) || hasLeftTo(known, book.offers)) return known;
+    return endOf(known, at);
   });
   if (added.length === 0 && next.every((offer, index) => offer === book.offers[index])) return book;
-  return { ...book, offers: [...withRoomFor(added.length, next), ...added] };
+  return { ...book, offers: [...withRoomFor(added.length, next, isSpokenFor), ...added] };
 }
 
 // --- two books of one account -------------------------------------------------------------------
@@ -315,20 +365,24 @@ const laterOf = (a, b) => (a === null || (b !== null && b > a) ? b : a);
 function joinOffers(own, other) {
   const further = other.done > own.done ? other : own;
   const first = other.at < own.at ? other : own;
-  return withFields(own, {
+  const state = own.state === 'running' ? other.state : own.state;
+  // Where one book saw something else take the slot, the offer is not one that may come back, whatever the other saw.
+  const closedAt = state === 'running' && (isEndUnseen(own) || isEndUnseen(other)) ? null : laterOf(own.closedAt, other.closedAt);
+  const { leftAlone = false } = closedAt === own.closedAt ? own : other;
+  return withLeftAlone(withFields(own, {
     listed: further.listed,
     total: further.total,
     done: further.done,
     spent: further.spent,
     tax: further.tax,
-    state: own.state === 'running' ? other.state : own.state,
+    state,
     at: first.at,
     lastAt: Math.max(own.lastAt, other.lastAt),
     begun: first.begun,
     inSlot: own.inSlot && other.inSlot,
-    closedAt: laterOf(own.closedAt, other.closedAt),
+    closedAt,
     counted: own.counted === 'auto' ? other.counted : own.counted,
-  });
+  }), leftAlone && closedAt !== null);
 }
 
 const idsOf = (records) => new Set(records.map(({ id }) => id));
@@ -371,7 +425,7 @@ function mergeMarks(own, other) {
 // The records of both books, each once; where both have an answer of the player, `own` stands. Safe to do again
 // after a crash, and `own` itself where the other adds nothing.
 export function mergeBooks(own, other) {
-  return withFields(own, {
+  return withFields(withStock(own, { ...other.stock, ...own.stock }), {
     entries: mergeEntries(own.entries, other.entries),
     offers: mergeOffers(own.offers, other.offers),
     marks: mergeMarks(own.marks, other.marks),
@@ -406,9 +460,10 @@ function cleanOffer(raw) {
   if (!isSlot(slot) || !isSeenOffer(raw) || done === 0 || !isTime(at) || !isTime(lastAt) || lastAt < at) return null;
   const tax = cleanTax(raw, spent);
   if (tax === null) return null;
+  const left = !inSlot && isTime(closedAt);
   return {
     id, slot, side, itemId, listed, total, done, spent, tax, state, at, lastAt, begun, inSlot,
-    closedAt: !inSlot && isTime(closedAt) ? closedAt : null, counted: cleanCounted(counted),
+    closedAt: left ? closedAt : null, counted: cleanCounted(counted), ...(left && raw.leftAlone === true && { leftAlone: true }),
   };
 }
 
@@ -442,5 +497,5 @@ export function cleanBook(raw) {
     if (mark === null) dropped += 1;
     else book.marks[key] = mark;
   }
-  return { book, dropped };
+  return { book: withStock(book, cleanStock(raw?.stock)), dropped };
 }

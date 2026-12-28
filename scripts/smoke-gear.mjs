@@ -8,11 +8,13 @@
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createMarketStore } from '../src/main/market/store.js';
 import { createPortfolioFiles } from '../src/main/portfolio/files.js';
 import { SMOKE_SAVED_SETUP } from '../src/main/smoke.js';
 import { defaultRuneliteDir, exporterDirs } from '../src/main/sync/runeliteDir.js';
 import { createTrades } from '../src/main/trades.js';
 import { buildItemIndex } from '../src/shared/items/index.js';
+import { answer } from '../src/shared/market/settle.js';
 import { addEntry, seeOffers, setMark } from '../src/shared/portfolio/book.js';
 import { addDays, dayOf, timeOfDay } from '../src/shared/portfolio/days.js';
 import { observe, setSave } from '../src/shared/portfolio/use.js';
@@ -156,12 +158,22 @@ export async function writeRecords(dir, { account, equipment, aliases, now }) {
   await files.use.change(account, (use) => ({ use: used(use, { bank: account.sections.bank.value.items, skills: skillsOf(account), today, isGear }) }));
 }
 
-// Writes the gear of `account` into the profile `dir`: those records, its trades in trades/, the snapshot under .runelite/, where a smoke run looks for RuneLite, and
+// Writes into market/ of the profile `dir` that `account` has always played in `market`, as if its player had said so.
+export async function writeMarket(dir, account, now, market = 'main') {
+  const markets = createMarketStore({ dir, now: () => now });
+  await markets.load([account]);
+  const { isSaved } = await markets.change(account, (file, { newId }) => answer(file, { market, when: 'always' }, { now, newId }).file);
+  markets.close();
+  if (!isSaved) throw new Error('the market file of the profile could not be written');
+}
+
+// Writes the gear of `account` into the profile `dir`: those records, its trades in trades/, where it plays in market/, the snapshot under .runelite/, where a smoke run looks for RuneLite, and
 // answers/1h-past.json with the histories answers/timeseries-<id>.json of CHARTED (smokeAnswerFile). A history that is
 // there already stays.
-// equipment, aliases, prices: the values of those datasets.
-export async function writeGear(dir, { account, equipment, aliases, prices, now }) {
+// equipment, aliases, prices: the values of those datasets. market: where it plays.
+export async function writeGear(dir, { account, equipment, aliases, prices, now, market }) {
   await writeRecords(dir, { account, equipment, aliases, now });
+  await writeMarket(dir, account, now, market);
   await createTrades({ dir: path.join(dir, 'trades') }).change(account, (ledger, { newId }) => ({ ledger: traded(ledger, { newId, today: dayOf(now) }).ledger }));
 
   const [runelite] = exporterDirs(defaultRuneliteDir(dir));

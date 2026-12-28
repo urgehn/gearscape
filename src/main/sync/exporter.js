@@ -2,6 +2,7 @@
 // account into its folder in the RuneLite directory (latest.json and <RSN>.json; runeliteDir.js knows
 // where that folder can be). This is the only module that knows that format: it checks the schema version and turns a snapshot into a Partial
 // for the account store, and into what it says of this very moment (`live`), which is not stored.
+// Beside them it says which containers are older copies of the plugin's (`cached`), and withoutCopies() keeps those out of a Partial.
 // It only ever reads; nothing is written inside the RuneLite directory.
 //
 // What keeps bad data out: only schema major 1 is read; a section the file does not carry produces
@@ -25,8 +26,12 @@ const MODE_BY_ACCOUNT_TYPE = new Map([
 ]);
 
 const CONTAINERS = ['bank', 'inventory', 'equipment'];
+// Those of them that are on the player, which the client knows of without anything being opened.
+const ON_PLAYER = ['inventory', 'equipment'];
 // Smaller containers of the same shape, which together make the one `storage` section.
 const STORAGE_CONTAINERS = ['seedVault', 'lootingBag', 'seedBox', 'tackleBox', 'forestryKit', 'huntsmansKit'];
+// Each section that is made of containers, with the containers of the file it is made of.
+const CONTAINER_SECTIONS = new Map([...CONTAINERS.map((name) => [name, [name]]), ['storage', STORAGE_CONTAINERS]]);
 // The keys of slayer.autoKill, as the plugin's SlayerBuilder writes them.
 const AUTO_KILL_KEYS = ['desertLizards', 'gargoyles', 'rockslugs', 'zygomites'];
 const QUEST_STATES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
@@ -111,17 +116,50 @@ function parseContainer(container) {
 // Every storage container the plugin has seen, as one item list. Each is opened or checked on
 // its own, so each has its own capture time; the section carries the newest. A container that
 // does not count adds neither items nor a time, and with none that counts there is no section.
+// copies: those of them that are older copies, each with its own time: what was sold since may still be in them
+// (shared/portfolio/stock.js). It is there only where there are any. A live one changes its time with every file, and the section
+// would be a new one each time, so of those nothing is said.
 function parseStorage(json) {
   const quantities = new Map();
+  const copies = [];
   let at = null;
   for (const name of STORAGE_CONTAINERS) {
     const container = parseContainer(json[name]);
     if (!container) continue;
     at = at === null ? container.at : Math.max(at, container.at);
+    if (copyTime(json[name]) !== null && container.value.items.length > 0) copies.push({ name, at: container.at, items: container.value.items });
     for (const { id, qty } of container.value.items) quantities.set(id, (quantities.get(id) ?? 0) + qty);
   }
   if (at === null) return null;
-  return { value: { items: Array.from(quantities, ([id, qty]) => ({ id, qty })) }, at };
+  return { value: { items: Array.from(quantities, ([id, qty]) => ({ id, qty })), ...(copies.length > 0 && { copies }) }, at };
+}
+
+// Until a container is opened again the plugin gives the one it saw last, with the time it had then, and says so with
+// `fromCache`. After a League that copy is the League's. → the time of a container that counts and that the file does not
+// call live, else null. Only the word false calls one live: a file that does not say it is not taken to mean it.
+function copyTime(container) {
+  const parsed = parseContainer(container);
+  return parsed === null || container.fromCache === false ? null : parsed.at;
+}
+
+// Whether the file holds an older copy of what the player has on them, while they were logged in. The client is told of the
+// inventory and the worn gear at every login, but holds nothing at all for one of them that is empty since. The plugin cannot
+// tell that from a container it did not get, and gives its last copy. So the container is empty: counted beside a bank of this
+// minute, what went from one to the other since would be there twice, and what was sold would still be there. That nothing
+// means empty is what plugins go by; RuneLite's own description says only that it can be missing. Only the word true calls a
+// container a copy here.
+const isEmptySince = (json, name) => ON_PLAYER.includes(name) && json.gameState === 'LOGGED_IN'
+  && parseContainer(json[name]) !== null && json[name].fromCache === true;
+
+// → { [section]: [ms] }: for each section that holds such copies, the time of each of them. A section without one is not
+// named. It is of the file and not of the account, so it is no part of the Partial.
+function parseCached(json) {
+  const cached = {};
+  for (const [section, names] of CONTAINER_SECTIONS) {
+    const times = names.filter((name) => !isEmptySince(json, name)).map((name) => copyTime(json[name])).filter((at) => at !== null);
+    if (times.length > 0) cached[section] = times;
+  }
+  return cached;
 }
 
 function parseQuests(quests) {
@@ -280,22 +318,44 @@ function parseExperience(skills) {
 }
 
 // The map is cut into pieces of 64 by 64 squares, numbered 256 × column + row. The surface ends with row 63. Dungeons and
-// places with an entrance of their own, such as Death's Office, lie in rows behind it.
+// places with an entrance of their own lie in rows behind it. Death's Office is thought to be one of them, which nobody
+// checked in the game.
 const SURFACE_ROWS = 64;
 const isOutside = (region) => (positiveOrNull(region) === null ? null : region % 256 < SURFACE_ROWS);
+
+// The map has 256 columns, so no piece of it has a number from here on.
+const MAP_PIECES = 256 * 256;
+// → the number of a piece of the map, or null. 0 stands where the plugin did not have the place yet, and a number past the
+// map is of a broken file. Neither is taken for a place: the next real piece would look like a walk away from it.
+const pieceOrNull = (region) => (positiveOrNull(region) !== null && region < MAP_PIECES ? region : null);
+
+// Tutorial Island, where a new character is thought to begin, a Hardcore one too and in an ordinary world: the pieces in
+// columns 47 to 49 and rows 47 to 49. The square was worked out from where the island lies on the map and was not checked in
+// the game, and no list of its pieces could be checked against a source. So the whole square is taken, which may hold more
+// than the island: one that is too large only proves less.
+const TUTORIAL_SQUARE = [47, 48, 49]; // the columns, and the rows as well
+const isTutorial = (region) =>
+  pieceOrNull(region) === null ? null : [Math.floor(region / 256), region % 256].every((place) => TUTORIAL_SQUARE.includes(place));
 
 // What the snapshot says of the moment it was taken, for whoever follows the account from one to the next. It is
 // no section and is not stored. Each part is null when its block is missing, not loaded or malformed. xp, skills: the
 // experience in all and in each skill, which tells whose save this is. outside: whether the player stands on the surface of
-// the game's map, which is all that is taken of where. bankIsLive: whether the file holds the bank as it is. Else there is
-// none, or the plugin's last copy of one, which after a League is the League's. leftOut: which of the blocks a day of use
-// needs are not in the file at all, as they are turned off in the plugin.
+// the game's map. tutorial: whether the player stands in the square taken for Tutorial Island, which may hold more than the
+// island: true proves nothing and is no sign of a new character. region: the number of the piece of the map the player
+// stands in, as the file gives it, for whoever has to see that the player walked from one piece into another. Both are null
+// where the file names no piece of the map. region is for memory alone: nobody writes it down or logs it, and nothing else
+// is taken of where. bankIsLive: whether the file holds the bank as it is. Else there is none, or the plugin's last copy of
+// one, which after a League is the League's. leftOut: which of the blocks a day of use needs are not in the file at all, as
+// they are turned off in the plugin.
 function parseLive(json, timestamp) {
+  const region = json.location?.regionId;
   return {
     xp: positiveOrNull(json.totalXp),
     skills: parseExperience(json.skills),
     world: positiveOrNull(json.world),
-    outside: isOutside(json.location?.regionId),
+    outside: isOutside(region),
+    tutorial: isTutorial(region),
+    region: pieceOrNull(region),
     offers: parseOffers(json.grandExchange),
     fighting: parseFighting(json.combat),
     worn: liveIds(json.equipment, timestamp),
@@ -328,8 +388,9 @@ export function parseExporterSnapshot(json) {
   add('skills', parseSkills(json.skills), timestamp);
   for (const name of CONTAINERS) {
     const container = parseContainer(json[name]);
-    // A container can be older than the snapshot: the plugin serves its last copy with the old time.
-    if (container) add(name, container.value, container.at);
+    // A bank can be older than the snapshot: the plugin serves its last copy with the old time.
+    if (isEmptySince(json, name)) add(name, { items: [] }, timestamp);
+    else if (container) add(name, container.value, container.at);
   }
   const storage = parseStorage(json);
   if (storage) add('storage', storage.value, storage.at);
@@ -342,7 +403,47 @@ export function parseExporterSnapshot(json) {
   const mode = modeFor(json.accountTypeName);
   const partial = mode ? { rsn, mode, modeSource: SOURCE, sections } : { rsn, sections };
 
-  return { ok: true, rsn, loggedIn: json.gameState === 'LOGGED_IN', timestamp, partial, live: parseLive(json, timestamp) };
+  // The store is handed the partial alone. Which of its sections hold an older copy stands beside it.
+  const cached = parseCached(json);
+  return { ok: true, rsn, loggedIn: json.gameState === 'LOGGED_IN', timestamp, partial, cached, live: parseLive(json, timestamp) };
+}
+
+// Keeps the older copies of a snapshot out of its Partial, for whoever has reason to think that they are of another save.
+// partial, cached: as parseExporterSnapshot() gives them. from, until: the start of the sitting, which is the row of
+// snapshots this one belongs to, and the time of this snapshot. stored(section): that section as the account has it stored,
+// of which the time (`at`) and where it came from (`source`) are read, null where the account has none. mayFill: whether a
+// copy may fill a section the account does not have.
+// → { partial, leftOut }: the names of the sections that were kept out, and the partial without them. Where none is kept out
+// it is the partial that was given. That one is never changed: the parser's answer is remembered and handed out again.
+//
+// A copy is of the sitting where its time lies between the start of the sitting and the snapshot, both included: the plugin
+// saw that container while this sitting was played, and it always counts. Every other copy is an older one: one from before
+// the start, and one dated after the snapshot it lies in, which is what a clock that was set back leaves. Where the start or
+// the time of the snapshot is not known, no copy is taken to be of the sitting. A time of 0 or less is not known, as
+// everywhere in this file.
+//
+// A section stays out where one of its copies is an older one, and
+//   nothing is stored and mayFill is not true, or
+//   the exporter stored what is there, and that copy is newer than it, or
+//   what is there came from another source, or does not say where from or when.
+// An older copy that is not newer than what the exporter stored is in it already, so one looting bag opened last week does
+// not keep the live seed vault out for good. That is true of the exporter's own sections alone. A bank can also be stored
+// from Quest Helper, with the time of RuneLite's settings file, and an older copy is not in that one: let in, it would take
+// its place whatever mayFill says, since the store ranks the exporter above Quest Helper.
+export function withoutCopies(partial, cached, { from, until, stored, mayFill }) {
+  const isOfSitting = (at) => Number.isFinite(from) && from > 0 && Number.isFinite(until) && at >= from && at <= until;
+  const leftOut = [...CONTAINER_SECTIONS.keys()].filter((section) => {
+    if (!Object.hasOwn(partial.sections, section)) return false;
+    const old = (cached[section] ?? []).filter((at) => !isOfSitting(at));
+    if (old.length === 0) return false;
+    const kept = stored(section) ?? null;
+    if (kept === null) return mayFill !== true;
+    if (kept.source !== SOURCE || !Number.isFinite(kept.at)) return true;
+    return old.some((at) => at > kept.at);
+  });
+  if (leftOut.length === 0) return { partial, leftOut };
+  const sections = Object.fromEntries(Object.entries(partial.sections).filter(([name]) => !leftOut.includes(name)));
+  return { partial: { ...partial, sections }, leftOut };
 }
 
 // readFile opens, reads and closes in one call, so no handle stays open on a file the plugin

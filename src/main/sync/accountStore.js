@@ -20,6 +20,8 @@ import { inLog } from '../inLog.js';
 import { readJson, writeJsonAtomic } from '../jsonFile.js';
 
 const RSN_PREFIX = 'rsn:';
+// The number of an account as RuneLite gives it: a whole number, which can be below zero.
+const ACCOUNT_NUMBER = /^-?\d+$/;
 const QUEST_STATES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
 // The states of quests set by hand (the stage 3b part 1 plan, D10): one quest at a time, by the
 // game's name of the quest, which comes from the page.
@@ -133,7 +135,7 @@ function mergeChoices(own, carried) {
   return Object.keys(merged).length > MAX_CHOICES ? own : merged;
 }
 
-// Folds an `rsn:` account into the hash account that turned out to be the same player.
+// Folds an `rsn:` account into the hash account that turned out to be the same player (mayJoin).
 // Sections go through the normal preference rules; manual entries are combined and the
 // hash account's own entries win where both have one.
 function absorb(target, shadow, at) {
@@ -161,7 +163,12 @@ function absorb(target, shadow, at) {
   };
 }
 
-export function createAccountStore(dir, { now = Date.now } = {}) {
+// mayJoin(id, namedId) → true where the account known by name alone, `rsn:` and the name, is the same player as the numbered
+//   one of that name. Two characters can have had one name. It is asked whenever the two would be joined and its answer is
+//   never kept, since a no can hold for the moment only. Anything but true is a no, and leaves two accounts.
+export function createAccountStore(dir, { now = Date.now, mayJoin = () => true } = {}) {
+  // Checked here because a cycle of the sync would take this mistake for a file that cannot be written.
+  if (typeof mayJoin !== 'function') throw new TypeError('createAccountStore: mayJoin must be a function');
   let accounts = new Map(); // id -> Account
   const listeners = new Set();
   const chains = new Map(); // id -> the last disk job queued for that account
@@ -243,10 +250,25 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return matches.find((account) => !account.id.startsWith(RSN_PREFIX)) ?? matches[0] ?? null;
   }
 
-  function resolveId({ accountHash, rsn } = {}) {
+  // The id of the account a partial is for. `accountId` names the account outright and is taken first: the number of an account,
+  // or `rsn:` and the name for one that is known by name alone. Two characters can carry one name, and a name alone reaches the
+  // numbered one of them (findByRsn), so whoever knows which account is meant says so. Without it the account is found as
+  // before: by `accountHash`, else by the name, which is right for a name the player typed.
+  // Throws a TypeError for an address that is neither, or that says something else than the name or the hash beside it:
+  // data that was fetched for one account must never land on another because its address was wrong.
+  function resolveId({ accountId, accountHash, rsn } = {}) {
     // Hashes stay strings end to end: as a number a 64-bit hash would lose digits.
-    if (typeof accountHash === 'string' && accountHash.trim() !== '') return accountHash.trim();
+    const hash = typeof accountHash === 'string' ? accountHash.trim() : '';
     const name = normaliseRsn(rsn);
+    if (accountId !== undefined) {
+      const byName = typeof accountId === 'string' && accountId.startsWith(RSN_PREFIX);
+      // An id of another shape is taken where an account is stored under it, so that such an account can still be reached.
+      const isNumber = !byName && typeof accountId === 'string' && (ACCOUNT_NUMBER.test(accountId) || accounts.has(accountId));
+      const fits = byName ? name !== '' && accountId === `${RSN_PREFIX}${name}` && hash === '' : isNumber && (hash === '' || hash === accountId);
+      if (!fits) throw new TypeError('An account is named by its number, or by rsn: and its name');
+      return accountId;
+    }
+    if (hash !== '') return hash;
     if (name === '') throw new TypeError('An account needs an accountHash or an rsn');
     return findByRsn(name)?.id ?? `${RSN_PREFIX}${name}`;
   }
@@ -261,9 +283,11 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
 
     // The same player, first seen by name only (hiscores) and now known under a stable id
     // (RuneLite): whenever data goes to a hash account, an `rsn:` account of that name is folded in.
-    const shadow = id.startsWith(RSN_PREFIX)
+    // One that is another character is left as it is, and asked about again with the next data.
+    const named = id.startsWith(RSN_PREFIX)
       ? null
       : (accounts.get(`${RSN_PREFIX}${normaliseRsn(input.rsn)}`) ?? null);
+    const shadow = named !== null && mayJoin(id, named.id) === true ? named : null;
     if (shadow) {
       account = absorb(account, shadow, at);
       changed = true;
@@ -495,6 +519,21 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return storeManual(existing, { ...existing.manual, quests: next });
   }
 
+  // Takes out every section that came from `source`, such as 'hiscores': for when what one source said turns out to be about
+  // somebody else. The mode is no section and stays. → the account after the change (the same object when it holds no such
+  // section, so a second call writes nothing); null for an account the store does not hold. Throws a TypeError for a source
+  // that is not a name.
+  async function dropSource(id, source) {
+    if (typeof source !== 'string' || source === '') throw new TypeError('dropSource: expected the name of a source');
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const kept = Object.entries(existing.sections).filter(([, section]) => section.source !== source);
+    if (kept.length === Object.keys(existing.sections).length) return existing;
+    const account = { ...existing, sections: Object.fromEntries(kept), revision: existing.revision + 1, updatedAt: now() };
+    await persist(account, [id], () => writeJsonAtomic(fileFor(id), account));
+    return account;
+  }
+
   // Drops an account from memory at once and deletes its file once every disk job queued for it
   // has run. Listeners are not told: whoever removes an account announces what follows. Data that
   // arrives for the id afterwards makes the account anew; keeping that data out is the caller's
@@ -511,7 +550,7 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
   }
 
   return {
-    load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange,
+    load, list, get, findByRsn, resolveId, apply, dropSource, setManual, setUnlock, setQuest, setFocus, remove, onChange,
     setPlaystylePreferences, appendPlaystyleDecision, removePlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourites, clearPlaystyle,
     setTradeWatch, removeTradeWatch,
   };

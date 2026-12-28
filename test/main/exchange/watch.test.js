@@ -24,7 +24,7 @@ let ticks; // what the timer was given
 
 const newWatch = (more = {}) => createExchangeWatch({
   dir: () => runeliteDir,
-  accountOf: (rsn) => accounts.get(rsn) ?? null,
+  accountOf: ({ rsn }) => accounts.get(rsn) ?? null,
   notes,
   setIntervalImpl: (work, ms) => ticks.push({ work, ms }),
   clearIntervalImpl: (timer) => { ticks[timer - 1] = null; },
@@ -151,6 +151,54 @@ describe('look', () => {
     expect(two).toBe(one);
     await one;
     expect(told).toHaveLength(1);
+  });
+});
+
+// The sync comes for them, and lays what it missed before what it reads itself.
+describe('missed', () => {
+  const timesOf = (name = 'test main', before = Infinity) => watch.missed(name, before).map(({ timestamp }) => timestamp);
+
+  it('gives each snapshot once, the oldest first, also of who is not logged in or not known yet', async () => {
+    accounts.clear();
+    for (const [seconds, gameState] of [[0, 'LOGGED_IN'], [3, 'LOGIN_SCREEN'], [6, 'LOGGED_IN']]) {
+      await write(T0 + seconds * SECOND, { gameState });
+      await watch.look();
+      await watch.look();
+    }
+    await write(T0 + SECOND, { rsn: 'Iron Tester' });
+    await watch.look();
+    expect(timesOf()).toEqual([T0, T0 + 3 * SECOND, T0 + 6 * SECOND]);
+    expect(timesOf()).toEqual([]);
+    expect(timesOf('iron tester')).toEqual([T0 + SECOND]);
+    expect(timesOf('nobody')).toEqual([]);
+    await watch.look();
+    expect(timesOf()).toEqual([]);
+  });
+
+  it('gives those from before a time, and keeps the later ones for the next call', async () => {
+    for (const seconds of [0, 3, 6, 9]) {
+      await write(T0 + seconds * SECOND);
+      await watch.look();
+    }
+    expect(timesOf('test main', T0 + 6 * SECOND)).toEqual([T0, T0 + 3 * SECOND]);
+    expect(timesOf()).toEqual([T0 + 9 * SECOND]);
+  });
+
+  it('gives none from before the clock was set back', async () => {
+    for (const seconds of [0, -3600, -3597, -3594]) {
+      await write(T0 + seconds * SECOND);
+      await watch.look();
+    }
+    expect(timesOf()).toEqual([T0 - 3597 * SECOND, T0 - 3594 * SECOND]);
+  });
+
+  it('keeps the last hundred where nobody comes for them', async () => {
+    for (let count = 0; count <= 100; count += 1) {
+      await write(T0 + count * 3 * SECOND);
+      await watch.look();
+    }
+    const kept = timesOf();
+    expect([kept.length, kept[0], kept.at(-1)]).toEqual([100, T0 + 3 * SECOND, T0 + 300 * SECOND]);
   });
 });
 

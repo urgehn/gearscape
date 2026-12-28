@@ -25,8 +25,8 @@ let notes;
 let known; // the ids the account store has
 const open = []; // every one that was made, to be closed
 
-function newNotes({ retryMs = RETRY_MS } = {}) {
-  const made = createExchangeNotes({ dir, app: '2.4.2-beta.15', isKnown: (id) => known.has(id), retryMs });
+function newNotes({ retryMs = RETRY_MS, ...options } = {}) {
+  const made = createExchangeNotes({ dir, app: '2.4.2-beta.15', isKnown: (id) => known.has(id), retryMs, ...options });
   open.push(made);
   return made;
 }
@@ -95,6 +95,10 @@ describe('createExchangeNotes', () => {
   it('refuses to be built without what it needs', () => {
     const parts = { dir, app: '1', isKnown: () => true };
     for (const name of Object.keys(parts)) expect(() => createExchangeNotes({ ...parts, [name]: undefined }), name).toThrow(TypeError);
+  });
+
+  it('refuses an answer in the place of somebody to ask', () => {
+    for (const mayJoin of [null, true, 'yes']) expect(() => createExchangeNotes({ dir, app: '1', isKnown: () => true, mayJoin })).toThrow(TypeError);
   });
 });
 
@@ -582,6 +586,110 @@ describe('an account that was known by its name first', () => {
     await see(3, [offer(0, 20)]);
     expect(names()).toEqual([FIRST, MAIN_FILE]);
   });
+
+  // Two characters can have had one name. The account of the name is not in the store any more in these courses, as after it was
+  // removed there, so that nothing but the answer keeps the two apart.
+  describe('and is another character than the numbered one', () => {
+    let may;
+    let mayJoin;
+    beforeEach(() => {
+      may = false;
+      mayJoin = vi.fn(() => may);
+      notes = newNotes({ mayJoin });
+    });
+
+    it('keeps its files as they are, and nothing of its looks goes to the other', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      await see(3, [offer(0, 20)], { account: NAMED });
+      const before = textIn(NAMED_FILE);
+      getsNumber();
+      await see(6, [offer(0, 30)]);
+      await see(9, [offer(0, 40)]);
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      expect(textIn(NAMED_FILE)).toBe(before);
+      expect([doneIn(), read().broken]).toEqual([['30', '40'], 0]);
+      // Nobody looked at the numbered one before.
+      expect(read().sights[0]).toMatchObject({ id: HASH, last: null, from: T0 + 6 * SECOND });
+      expect(mayJoin.mock.calls).toEqual([[HASH, NAMED.id], [HASH, NAMED.id]]);
+      const { accounts } = await notes.read({ from: T0, to: T0 + MINUTE });
+      expect(accounts.map(({ id, sights }) => [id, sights.length])).toEqual([[HASH, 2], [NAMED.id, 2]]);
+    });
+
+    it('gets the lines that wait for it into its own file', async () => {
+      await see(0, [offer(0, 100)], { account: NAMED });
+      const letGo = hold();
+      await see(3, [offer(0, 300)], { account: NAMED });
+      getsNumber();
+      await see(6, [offer(0, 5)]);
+      letGo();
+      await vi.waitFor(() => expect(doneIn(NAMED_FILE)).toEqual(['100', '300']), { timeout: 20_000 });
+      await vi.waitFor(() => expect(doneIn()).toEqual(['5']), { timeout: 20_000 });
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+    });
+
+    it('goes on being noted under its name beside the other', async () => {
+      getsNumber();
+      for (const second of [0, 6, 12]) {
+        await see(second, [offer(0, 10 + second)], { account: NAMED });
+        await see(second + 3, [offer(0, 500 + second)]);
+      }
+      expect([doneIn(NAMED_FILE), doneIn()]).toEqual([['10', '16', '22'], ['500', '506', '512']]);
+      // Each look follows the last one at the same character, however often the other was asked about in between.
+      const lastOf = (name) => read(name).sights.map(({ last }) => (last === null ? null : (last - T0) / SECOND));
+      expect([lastOf(NAMED_FILE), lastOf(MAIN_FILE)]).toEqual([[null, 0, 6], [null, 3, 9]]);
+      // At the end of the app too.
+      await see(20, [offer(0, 22)], { account: NAMED });
+      notes.close();
+      expect([read(NAMED_FILE).sights.at(-1).at, read().sights.at(-1).at]).toEqual([T0 + 20 * SECOND, T0 + 15 * SECOND]);
+    });
+
+    it('is moved with the first look after the answer became yes', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      getsNumber();
+      await see(3, [offer(0, 30)]);
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      may = true;
+      // Nothing is new in this look, and the files are moved all the same.
+      await see(6, [offer(0, 30)]);
+      expect(names()).toEqual([FIRST, MAIN_FILE]);
+      expect([doneIn(FIRST), doneIn(), read(FIRST).broken, read().broken]).toEqual([['10'], ['30'], 0, 0]);
+    });
+
+    it('is asked about anew by the next run', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      notes.close();
+      getsNumber();
+      notes = newNotes({ mayJoin });
+      await see(3, [offer(0, 20)]);
+      notes.close();
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      may = true;
+      notes = newNotes({ mayJoin });
+      await see(60, [offer(0, 30)]);
+      expect(names()).toEqual([FIRST, MAIN_FILE]);
+    });
+
+    it('is not moved for anything but a plain yes', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      getsNumber();
+      let second = 0;
+      for (const said of [async () => true, () => 'yes', () => 1, () => undefined, () => null]) {
+        second += 3;
+        await see(second, [offer(0, second)], { by: newNotes({ mayJoin: said }) });
+      }
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+    });
+
+    // The store asks the same question of its own accord, and the notes follow it.
+    it('nobody is asked while the store has an account of that name', async () => {
+      may = true;
+      await see(0, [offer(0, 10)], { account: NAMED });
+      known.add(HASH);
+      await see(3, [offer(0, 20)]);
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      expect(mayJoin).not.toHaveBeenCalled();
+    });
+  });
 });
 
 // Criterion 3 of the design, through real files that fail in every way a disk can.
@@ -682,5 +790,221 @@ describe('from any run of looks', () => {
       const month = /\.(\d{4}-\d{2})\./.exec(name)[1];
       for (const { at } of read(name).sights) expect(monthOf(at)).toBe(month);
     }
+  });
+});
+
+describe('reading them again', () => {
+  const HOUR = 60 * MINUTE;
+  const MIDNIGHT = Date.UTC(2027, 0, 1);
+  const midnight = (MIDNIGHT - T0) / SECOND;
+  const doneOf = ({ sights }) => sights.map(({ offers }) => offers.map(({ done }) => done).join('+') || '-');
+  const put = async (name, text) => {
+    await fs.mkdir(folder(), { recursive: true });
+    await fs.writeFile(path.join(folder(), name), text);
+  };
+
+  it('reads what still waits to be written', async () => {
+    see(0, [offer(0, 1)]);
+    see(3, [offer(0, 2)]);
+    const { accounts, unread } = await notes.read({ from: T0, to: T0 + HOUR });
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0].id).toBe(HASH);
+    expect(accounts[0].sights).toEqual(read().sights);
+    expect([doneOf(accounts[0]), unread]).toEqual([['1', '2'], 0]);
+    expect(accounts[0].sights.map(({ at, last }) => [at, last])).toEqual([[T0, null], [T0 + 3 * SECOND, T0]]);
+  });
+
+  it('gives each account its own sights, the accounts by their files', async () => {
+    await see(0, [offer(0, 1)]);
+    await see(2, [offer(0, 7)], { account: IRON });
+    await see(4, [offer(0, 2)]);
+    const { accounts } = await notes.read({ from: T0, to: T0 + HOUR });
+    expect(accounts.map((account) => [account.id, doneOf(account)])).toEqual([[IRON.id, ['7']], [HASH, ['1', '2']]]);
+  });
+
+  it('gives everything of the months it reads, also what lies outside the two times', async () => {
+    await see(0, [offer(0, 1)]);
+    await see(3, [offer(0, 2)]);
+    await see(600, [offer(0, 3)]);
+    const { accounts } = await notes.read({ from: T0 + 2 * SECOND, to: T0 + 4 * SECOND });
+    expect(doneOf(accounts[0])).toEqual(['1', '2', '3']);
+  });
+
+  describe('an account that was known by its name first', () => {
+    beforeEach(() => { known = new Set([NAMED.id]); });
+    const FIRST = `${HASH}.2026-12.1.jsonl`;
+
+    it('is one account once it got its number', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      await see(3, [offer(0, 20)], { account: NAMED });
+      known = new Set([HASH]);
+      await see(6, [offer(0, 30)]);
+      await see(9, [offer(0, 40)]);
+      expect(names()).toEqual([FIRST, MAIN_FILE]);
+      const { accounts, unread } = await notes.read({ from: T0, to: T0 + HOUR });
+      expect(accounts.map((account) => [account.id, doneOf(account)])).toEqual([[HASH, ['10', '20', '30', '40']]]);
+      expect(unread).toBe(0);
+    });
+
+    it('is the account of its number where only the notes under the name are of that time', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      await fs.rename(path.join(folder(), NAMED_FILE), path.join(folder(), FIRST));
+      const { accounts } = await notes.read({ from: T0, to: T0 + HOUR });
+      expect(accounts.map((account) => [account.id, doneOf(account)])).toEqual([[HASH, ['10']]]);
+      expect(accounts[0].sights[0].id).toBe(NAMED.id);
+    });
+
+    it('is the account of its name while it has no number', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      const { accounts } = await notes.read({ from: T0, to: T0 + HOUR });
+      expect(accounts.map((account) => [account.id, doneOf(account)])).toEqual([[NAMED.id, ['10']]]);
+    });
+
+    it('has the sights of all its files by their time, whatever the files are called', async () => {
+      // Under the name again after the number was known, as an older GearScape could leave it: the file that is moved
+      // then holds later looks than the one under the number.
+      known = new Set([HASH]);
+      await see(0, [offer(0, 30)]);
+      await see(3, [offer(0, 40)]);
+      notes.close();
+      known = new Set([NAMED.id]);
+      notes = newNotes();
+      await see(60, [offer(0, 50)], { account: NAMED });
+      await fs.rename(path.join(folder(), NAMED_FILE), path.join(folder(), FIRST));
+      const { accounts } = await notes.read({ from: T0, to: T0 + HOUR });
+      expect(accounts).toHaveLength(1);
+      expect(doneOf(accounts[0])).toEqual([...doneIn(), '50']);
+      expect(accounts[0].sights.map(({ at }) => at)).toEqual(accounts[0].sights.map(({ at }) => at).toSorted((a, b) => a - b));
+    });
+  });
+
+  describe('over the end of a month', () => {
+    beforeEach(async () => {
+      await see(midnight - 5, [offer(0, 1)]);
+      await see(midnight - 2, [offer(0, 2)]);
+      await see(midnight, [offer(0, 2)]);
+      await see(midnight + 3, [offer(0, 3)]);
+    });
+
+    it('reads both months', async () => {
+      const { accounts, unread } = await notes.read({ from: MIDNIGHT - 10 * SECOND, to: MIDNIGHT + 10 * SECOND });
+      expect(accounts.map((account) => [account.id, doneOf(account)])).toEqual([[HASH, ['1', '2', '2', '3']]]);
+      expect(unread).toBe(0);
+    });
+
+    it('reads the month before the first time too, for what stood in the slots then', async () => {
+      const { accounts } = await notes.read({ from: MIDNIGHT + SECOND, to: MIDNIGHT + 10 * SECOND });
+      expect(doneOf(accounts[0])).toEqual(['1', '2', '2', '3']);
+    });
+
+    it('reads the month before the first time where the two times lie in different months', async () => {
+      const { accounts } = await notes.read({ from: MIDNIGHT + SECOND, to: Date.UTC(2027, 1, 2) });
+      expect(doneOf(accounts[0])).toEqual(['1', '2', '2', '3']);
+    });
+
+    it('reads no month after the second time', async () => {
+      const { accounts } = await notes.read({ from: MIDNIGHT - 10 * SECOND, to: MIDNIGHT - SECOND });
+      expect(doneOf(accounts[0])).toEqual(['1', '2']);
+    });
+
+    it('reads no month that lies further back, and counts nothing of it', async () => {
+      await put(`${HASH}.2026-10.jsonl`, 'torn\n');
+      await put(`${HASH}.2026-11.jsonl`, 'torn\n');
+      const later = await notes.read({ from: MIDNIGHT + SECOND, to: MIDNIGHT + 10 * SECOND });
+      expect([doneOf(later.accounts[0]), later.unread]).toEqual([['1', '2', '2', '3'], 0]);
+      const earlier = await notes.read({ from: MIDNIGHT - 10 * SECOND, to: MIDNIGHT - SECOND });
+      expect([doneOf(earlier.accounts[0]), earlier.unread]).toEqual([['1', '2'], 1]);
+    });
+
+    it('reads the one month before, where nothing was noted since', async () => {
+      const { accounts } = await notes.read({ from: Date.UTC(2027, 1, 1) + SECOND, to: Date.UTC(2027, 1, 2) });
+      expect(doneOf(accounts[0])).toEqual(['2', '3']);
+    });
+  });
+
+  it('a torn line costs itself, and is counted', async () => {
+    await see(0, [offer(0, 1)]);
+    await see(3, [offer(0, 2)]);
+    await fs.truncate(path.join(folder(), MAIN_FILE), textIn(MAIN_FILE).length - 15);
+    notes = newNotes();
+    await see(60, [offer(0, 3)]);
+    await see(63, [offer(0, 4)]);
+    const { accounts, unread } = await notes.read({ from: T0, to: T0 + HOUR });
+    expect([doneOf(accounts[0]), unread]).toEqual([['1', '3', '4'], 1]);
+  });
+
+  it('counts the torn lines of every file, and a file with nothing left in it is no account', async () => {
+    await see(0, [offer(0, 1)]);
+    await put(`${IRON.id}.2026-12.jsonl`, 'torn\n{"n":\n');
+    await put(`${HASH}.2026-12.4.jsonl`, 'torn\n');
+    const { accounts, unread } = await notes.read({ from: T0, to: T0 + HOUR });
+    expect([accounts.map(({ id }) => id), unread]).toEqual([[HASH], 3]);
+  });
+
+  it('without a folder there is nothing, and none is made', async () => {
+    expect(await notes.read({ from: T0, to: T0 + HOUR })).toEqual({ accounts: [], unread: 0 });
+    expect(existsSync(folder())).toBe(false);
+  });
+
+  it('passes over what is no file of notes', async () => {
+    await see(0, [offer(0, 1)]);
+    const others = ['notes.txt', `${HASH}.2026-12.json`, `${HASH}.2026-12.jsonl.tmp`, `${HASH}.jsonl`, '.2026-12.jsonl', `${HASH}.2026-12.x.jsonl`, `a b.2026-12.jsonl`, `${HASH}.26-12.jsonl`];
+    for (const name of others) await put(name, 'torn\n');
+    const { accounts, unread } = await notes.read({ from: T0, to: T0 + HOUR });
+    expect([accounts.map((account) => [account.id, doneOf(account)]), unread]).toEqual([[[HASH, ['1']]], 0]);
+  });
+
+  // Between two times in one year such a name is shut out by the months alone, since '203-01' does not stand between
+  // '2026-11' and '2026-12'. At the turn of a decade it does stand between: after '2029-11' and before '2030-01'.
+  it('takes no year that is not of four digits, also at the turn of a decade', async () => {
+    await put(`${HASH}.203-01.jsonl`, 'torn\n');
+    await put(`${HASH}.2030-01.jsonl`, 'torn\n');
+    const turn = Date.UTC(2030, 0, 1);
+    expect(await notes.read({ from: turn - HOUR, to: turn + HOUR })).toEqual({ accounts: [], unread: 1 });
+  });
+
+  it('throws where a file cannot be read, and gives nothing in its place', async () => {
+    await see(0, [offer(0, 1)]);
+    await fs.mkdir(path.join(folder(), `${IRON.id}.2026-12.jsonl`));
+    await expect(notes.read({ from: T0, to: T0 + HOUR })).rejects.toHaveProperty('code', expect.any(String));
+  });
+
+  it('throws where the folder cannot be read', async () => {
+    await fs.writeFile(folder(), 'in the way');
+    await expect(notes.read({ from: T0, to: T0 + HOUR })).rejects.toHaveProperty('code', expect.any(String));
+  });
+
+  it.each([
+    ['no times', {}],
+    ['the second before the first', { from: T0 + 1, to: T0 }],
+    ['a second time that is a text', { from: T0, to: String(T0 + 1) }],
+    ['a first time that is a text', { from: String(T0), to: T0 + 1 }],
+    ['a first time that is nothing', { from: null, to: T0 }],
+    ['a second time that is nothing', { from: T0 }],
+    ['a time that is not finite', { from: -Infinity, to: T0 }],
+    ['a time that no date has', { from: T0, to: 9e15 }],
+  ])('refuses %s', async (_label, times) => {
+    await expect(notes.read(times)).rejects.toThrow(TypeError);
+  });
+
+  it('takes one moment for both times', async () => {
+    await see(0, [offer(0, 1)]);
+    expect((await notes.read({ from: T0, to: T0 })).accounts.map(({ id }) => id)).toEqual([HASH]);
+  });
+
+  it('changes nothing, and the notes go on as before', async () => {
+    await see(0, [offer(0, 1)]);
+    const before = textIn(MAIN_FILE);
+    await notes.read({ from: T0, to: T0 + HOUR });
+    expect([names(), textIn(MAIN_FILE)]).toEqual([[MAIN_FILE], before]);
+    await see(3, [offer(0, 2)]);
+    expect([doneIn(), read().broken, read().sights[1].last]).toEqual([['1', '2'], 0, T0]);
+  });
+
+  it('reads after the end of the app as well', async () => {
+    await see(0, [offer(0, 1)]);
+    notes.close();
+    const { accounts } = await notes.read({ from: T0, to: T0 + HOUR });
+    expect(accounts[0].sights).toEqual(read().sights);
   });
 });

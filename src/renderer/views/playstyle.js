@@ -30,6 +30,8 @@ import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { tierBadge } from '../components/badges.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { connectPointer } from '../components/getConnected.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { ratesQuestion } from '../components/market/question.js';
 import { PROVENANCE_CLASSES } from '../components/reasonLine.js';
 import { html, raw } from '../html.js';
 import { openBossPatch } from './bosses.js';
@@ -110,12 +112,14 @@ function prefPanel(view) {
   const hasAny = Object.keys(preferences).length > 0;
   // Only the gp reward control is shown: the recommender scores gp (catalogue rewardGp) and nothing
   // else. Other stored reward values (uniques, pet, progression) are kept untouched but neither shown
-  // nor scored, so no control implies an effect the app does not have.
+  // nor scored, so no control implies an effect the app does not have. That goes for gp too where the account gets no rates.
+  const hasRates = (view.noPrices ?? null) === null;
+  const gpBox = hasRates ? prefCheckbox('reward', 'GP rewards', listOf(preferences.rewards).includes('gp'), 'data-reward="gp"') : '';
   return html`<section class="card ps-prefs"><div class="card-header"><div class="card-title">What you enjoy</div>${
     hasAny ? html`<button type="button" class="btn btn-sm" data-action="ps-clear" data-scope="preferences">Clear</button>` : ''
   }</div>
     <div class="ps-pref-grid">${SELECTS.map((select) => prefSelect(select, preferences))}</div>
-    <div class="ps-pref-checks">${prefCheckbox('avoidWilderness', 'Rather avoid the Wilderness', preferences.avoidWilderness === true)}${prefCheckbox('reward', 'GP rewards', listOf(preferences.rewards).includes('gp'), 'data-reward="gp"')}</div>
+    <div class="ps-pref-checks">${prefCheckbox('avoidWilderness', 'Rather avoid the Wilderness', preferences.avoidWilderness === true)}${gpBox}</div>
   </section>`;
 }
 
@@ -313,16 +317,17 @@ const view = {
   reloadOn: ['data-status'],
 
   home() {
-    return { rejecting: undefined, expanded: {} };
+    return { rejecting: undefined, expanded: {}, ...closedMarket() };
   },
 
   // Resolves to { view: PlaystyleView | null }. view is null while no account is active.
   async load(api, state) {
     const [playstyle, account] = await Promise.all([api.playstyle.get(), api.account.get().catch(() => null)]);
     const accountId = isRecord(playstyle) && isText(playstyle.accountId) ? playstyle.accountId : null;
-    // The open reason picker belongs to the account on screen; drop it when the account changes.
+    // The open reason picker belongs to the account on screen, and so does the question where it plays; drop them when the
+    // account changes.
     if (state.accountId !== accountId) {
-      delete state.rejecting;
+      for (const field of ['rejecting', ...MARKET_FIELDS]) delete state[field];
       state.expanded = {};
       state.accountId = accountId;
     }
@@ -341,6 +346,7 @@ const view = {
     if (!isRecord(view)) return connectPointer(NO_ACCOUNT_TEXT);
     return html`<div class="stack ps-view">
       ${view.cold === true ? html`<div class="note-box ps-welcome">${COLD_WELCOME}</div>` : ''}
+      ${ratesQuestion(view.noPrices, state)}
       ${prefPanel(view)}
       ${emptyLanes(view) ? html`<div class="note-box">No boss suggestions yet. Connect a bank export, or check back once your account data has synced.</div>` : ''}
       ${LANES.map((spec) => lane(spec, view, state))}
@@ -350,6 +356,8 @@ const view = {
   },
 
   actions: {
+    ...QUESTION_ACTIONS,
+
     // Yes/Later on a card: records an accept or a postpone for the boss, for the account on screen.
     async 'ps-decide'(ctx, dataset) {
       const v = ctx.data?.view;

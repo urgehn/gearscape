@@ -1,0 +1,83 @@
+{
+  "kind": "simulated",
+  "version": "2.4.2-beta.15",
+  "commit": "52daba2",
+  "coursesDigest": "1554566096261597d8e05552019fbd8d59b3ce301a4fff141ef521db662b2255",
+  "runs": [
+    {
+      "seed": 1,
+      "courses": 2000,
+      "inTest": true,
+      "result": {
+        "courses": 2000,
+        "offers": 61883,
+        "twice": 432,
+        "missing": 16665,
+        "missingWatched": 2728,
+        "foreign": 2,
+        "quantityTwice": 1683,
+        "quantityMissing": 69432,
+        "quantityMissingWatched": 9927,
+        "quantityForeign": 11,
+        "gpTwice": 6014700000,
+        "gpMissing": 256042500000,
+        "gpMissingWatched": 37041400000,
+        "gpForeign": 30500000,
+        "coursesWithTwice": 221,
+        "coursesWithMissing": 1998,
+        "coursesWithMissingWatched": 1442,
+        "coursesWithForeign": 2
+      }
+    },
+    {
+      "seed": 1,
+      "courses": 20000,
+      "inTest": false,
+      "result": {
+        "courses": 20000,
+        "offers": 619961,
+        "twice": 4697,
+        "missing": 166831,
+        "missingWatched": 27799,
+        "foreign": 19,
+        "quantityTwice": 18537,
+        "quantityMissing": 695221,
+        "quantityMissingWatched": 101387,
+        "quantityForeign": 106,
+        "gpTwice": 67410800000,
+        "gpMissing": 2568129000000,
+        "gpMissingWatched": 375458600000,
+        "gpForeign": 325000000,
+        "coursesWithTwice": 2273,
+        "coursesWithMissing": 19968,
+        "coursesWithMissingWatched": 14476,
+        "coursesWithForeign": 19
+      }
+    },
+    {
+      "seed": 2,
+      "courses": 20000,
+      "inTest": false,
+      "result": {
+        "courses": 20000,
+        "offers": 619024,
+        "twice": 4898,
+        "missing": 166150,
+        "missingWatched": 27495,
+        "foreign": 18,
+        "quantityTwice": 19495,
+        "quantityMissing": 692169,
+        "quantityMissingWatched": 100039,
+        "quantityForeign": 60,
+        "gpTwice": 71409100000,
+        "gpMissing": 2569390700000,
+        "gpMissingWatched": 372576600000,
+        "gpForeign": 247000000,
+        "coursesWithTwice": 2352,
+        "coursesWithMissing": 19969,
+        "coursesWithMissingWatched": 14443,
+        "coursesWithForeign": 18
+      }
+    }
+  ]
+}

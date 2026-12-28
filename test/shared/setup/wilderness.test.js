@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { midPrice } from '../../../src/shared/prices.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
-import { isCheap, riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
+import { isCheap, riskOf, riskProfile, withheldFor } from '../../../src/shared/setup/risk.js';
 import { fillCandidates, selectSlots, slotCandidates } from '../../../src/shared/setup/select.js';
 import {
   accountWith,
@@ -369,18 +369,41 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     }
   });
 
-  it('S14: wilderness: without prices the picks are today\'s and why is noPrices', () => {
-    const ctx = ofBank('mid', { prices: null });
-    const selection = wild(VETION, 'Melee', ctx);
-
-    expect(picked(selection)).toEqual(picked(plain(VETION, 'Melee', ctx)));
-    expect(selection.risk).toEqual({
-      active: false, why: 'noPrices', keepers: [], kept: [], lost: [], notCounted: [], gone: [], leftOut: [], total: null, weaponUnkept: null, requiredUnkept: [],
-    });
-    for (const slot of WORN_SLOTS) {
-      if (pickOf(selection, slot)) expect(pickOf(selection, slot).risk, slot).toBeNull();
-      expect(codesOf(selection.slots[slot]).some((code) => /^(RISK_|SKIP_RISK_)/.test(code)), slot).toBe(false);
+  it('S14: wilderness: without prices nothing is picked: the walk refuses a call whose rule is on, and lists no candidates', () => {
+    const call = bossCall(VETION, 'Melee');
+    // No price set at all, and one without a price in it.
+    for (const given of [null, undefined, {}]) {
+      const ctx = { ...ofBank('mid'), prices: given };
+      for (const explain of [true, false]) expect(() => selectSlots(ctx, call, { explain }), JSON.stringify(given)).toThrow(RangeError);
+      for (const slot of WORN_SLOTS) expect(slotCandidates(ctx, call, slot), slot).toEqual([]);
     }
+    // One price is a price set, and the rule runs: what has no price is passed over by it.
+    const one = selectSlots({ ...ofBank('mid'), prices: { [ABYSSAL_WHIP]: prices()[ABYSSAL_WHIP] } }, call);
+    expect(one.risk).toMatchObject({ active: true, why: null });
+    expect(slotCandidates(ofBank('mid'), call, 'weapon').length).toBeGreaterThan(0);
+  });
+
+  it('wilderness: withheldFor() says why a setup is held back: the reason the context gives, else that the prices were not downloaded', () => {
+    const call = bossCall(VETION, 'Melee');
+    const without = (more) => ({ ...ofBank('mid', { prices: null }), ...more });
+
+    expect(withheldFor(without({ noPricesWhy: 'hardcore' }), call)).toEqual({ code: 'no-price-check', why: 'hardcore' });
+    expect(withheldFor(without({ noPricesWhy: 'unknown' }), call)).toEqual({ code: 'no-price-check', why: 'unknown' });
+    // Nothing said, and anything that is no reason, is what a missing price was until now.
+    for (const noPricesWhy of ['not-downloaded', undefined, null, 'main', 1]) {
+      expect(withheldFor(without({ noPricesWhy }), call), String(noPricesWhy)).toEqual({ code: 'no-price-check', why: 'not-downloaded' });
+    }
+    for (const given of [undefined, {}]) expect(withheldFor(without({ prices: given }), call), JSON.stringify(given)).toEqual({ code: 'no-price-check', why: 'not-downloaded' });
+    // It is asked before the death table.
+    expect(withheldFor(without({ deathIndex: null }), call)).toEqual({ code: 'no-price-check', why: 'not-downloaded' });
+
+    // With prices nothing is held back, whatever the context says beside them; nor with the rule off, nor
+    // without a profile.
+    expect(withheldFor({ ...ofBank('mid'), noPricesWhy: 'hardcore' }, call)).toBeNull();
+    expect(withheldFor(without({ noPricesWhy: 'hardcore' }), bossCall(VETION, 'Melee', { on: false }))).toBeNull();
+    expect(withheldFor(without({ noPricesWhy: 'hardcore' }), { ...call, risk: null })).toBeNull();
+    const { risk, ...plainCall } = call;
+    expect(withheldFor(without({ noPricesWhy: 'hardcore' }), plainCall)).toBeNull();
   });
 
   it('S17: wilderness: a Viggora\'s chainmace is no fill at the King Black Dragon', () => {
@@ -589,9 +612,10 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
     expect(codesOf(ammo).filter((code) => /AMMO/.test(code))).toEqual([]);
   });
 
-  it('wilderness: the ammunition rule does not run with the switch off or without prices', () => {
-    const ctx = holding(swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]));
-    for (const [where, selection] of [['off', wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { on: false })], ['no prices', wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]), { prices: null }))]]) {
+  it('wilderness: the ammunition rule does not run with the switch off, with prices or without', () => {
+    const items = swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]);
+    for (const [where, ctx] of [['off', holding(items)], ['off, no prices', holding(items, { prices: null })]]) {
+      const selection = wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { on: false });
       expect(selection.slots.ammo.pick.ownedId, where).toBe(DIAMOND_DRAGON_BOLTS_E);
       expect(codesOf(selection.slots.ammo).filter((code) => ['SKIP_RISK_AMMO', 'RISK_AMMO', 'RISK_AMMO_NO_PRICE'].includes(code)), where).toEqual([]);
     }
@@ -681,11 +705,12 @@ describe('wilderness: what the rule takes from the settings', () => {
 
     const noPrices = selectSlots(ofBank('mid', { prices: null }), call, { explain: true });
     expect(noPrices.risk).toEqual({ ...none, why: 'noPrices' });
-    // Without the death table, whatever the switch says, before missing prices.
-    for (const options of [{ on: false }, { on: true }]) {
-      const noTable = selectSlots(ofBank('mid', { deathIndex: null, prices: null }), bossCall(VETION, 'Melee', options), { explain: true });
-      expect(noTable.risk, JSON.stringify(options)).toEqual({ ...none, why: 'noTable' });
-    }
+    // Without the death table as well, that is said before the missing prices.
+    expect(selectSlots(ofBank('mid', { deathIndex: null, prices: null }), call, { explain: true }).risk).toEqual({ ...none, why: 'noTable' });
+    // With the switch on the prices are asked for first: nothing is picked, whatever the death table is.
+    expect(() => selectSlots(ofBank('mid', { deathIndex: null, prices: null }), bossCall(VETION, 'Melee'), { explain: true })).toThrow(RangeError);
+    // With prices, the death table missing is said whatever the switch says, as before.
+    expect(selectSlots(ofBank('mid', { deathIndex: null }), bossCall(VETION, 'Melee'), { explain: true }).risk).toEqual({ ...none, why: 'noTable' });
     const noTable = selectSlots(ofBank('mid', { deathIndex: null }), call, { explain: true });
     expect(noTable.risk).toEqual({ ...none, why: 'noTable' });
     for (const selection of [noPrices, noTable]) {

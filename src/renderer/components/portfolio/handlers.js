@@ -103,6 +103,14 @@ const nextPrice = (key) => (state) => {
   if (state.priceDraft?.key === key) delete state.priceDraft;
 };
 
+// Whose save RuneLite shows, as the player says it, for every view that has the line about it (components/otherSave.js). The line
+// goes with its button, so the keyboard goes on at the one that comes in its place, or at what stands above: a figure on the list
+// of Bank, the name on the page of an item.
+export const OWN_SAVE_ACTIONS = Object.freeze({
+  'gear-own-save': (ctx, { own } = {}, event) =>
+    change(ctx, event, 'ownSave', own === 'no' ? { isOwn: false } : {}, { key: null, field: 'save', focus: ['own-save', 'gear-figure-idle', 'gear-page'].map(byId) }),
+});
+
 export const GEAR_ACTIONS = Object.freeze({
   // The order of the gear, for the session. Choosing the order the gear is in does nothing.
   'bank-sort'(ctx, { sort }) {
@@ -193,6 +201,11 @@ export const GEAR_ACTIONS = Object.freeze({
     if (item !== undefined) await change(ctx, event, 'count', { id, counted }, { key: item.key, field: 'records', focus: [byId('gear-records')] });
   },
 
+  // The same on the list of all purchases and sales, for what has no page of its own.
+  async 'gear-deal-count'(ctx, { id, counted }, event) {
+    await change(ctx, event, 'count', { id, counted }, { key: null, field: 'page', focus: [byId(`gear-deal-${id}`), byId('gear-dealings')] });
+  },
+
   async 'gear-mark'(ctx, { cost }, event) {
     const item = openOf(ctx);
     if (item !== undefined) await change(ctx, event, 'mark', { itemId: item.itemId, cost: cost === '' ? null : cost }, { key: item.key, field: 'records', focus: [byId('gear-records')] });
@@ -232,9 +245,7 @@ export const GEAR_ACTIONS = Object.freeze({
 
   'gear-watch-on': (ctx) => saveSettings(ctx, { watch: true }),
 
-  // GearScape took what RuneLite shows for another save, and the player knows better. The notice goes with its button, so the
-  // keyboard goes on at what stands above it: a figure on the list, the name on the page of an item.
-  'gear-own-save': (ctx, dataset, event) => change(ctx, event, 'ownSave', {}, { key: null, field: 'save', focus: [byId('gear-figure-idle'), byId('gear-page')] }),
+  ...OWN_SAVE_ACTIONS,
 
   // Stores what can be read. What cannot stays as it was typed, and says why.
   async 'gear-limits-apply'(ctx) {

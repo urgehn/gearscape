@@ -5,17 +5,66 @@
 export class HttpError extends Error {
   // status is the HTTP status when the server gave an answer (kinds status, content-type and
   // parse) and null when no usable answer arrived (kinds timeout and network).
-  constructor(message, { url, status = null, kind, cause } = {}) {
+  // retryAfterMs: for how long a status that is no success asked to be left alone (Retry-After),
+  // null where it did not say.
+  constructor(message, { url, status = null, kind, cause, retryAfterMs = null } = {}) {
     super(message, cause === undefined ? undefined : { cause });
     this.name = 'HttpError';
     this.url = url;
     this.status = status;
     this.kind = kind;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
-export function userAgent(version) {
-  return `GearScape/${version} (OSRS account helper)`;
+// contact: the address of a page of the web where the makers can be reached, for a server that
+// wants to know who asks. It goes out in a header, so nothing else may stand in it.
+export function userAgent(version, { contact } = {}) {
+  if (contact === undefined) return `GearScape/${version} (OSRS account helper)`;
+  if (typeof contact !== 'string' || !/^https:\/\/[A-Za-z0-9._~/-]+$/.test(contact)) {
+    throw new TypeError('userAgent: contact must be a plain https address');
+  }
+  return `GearScape/${version} (OSRS account helper; +${contact})`;
+}
+
+// The one form of a date a server writes in a header: "Sun, 27 Dec 2026 12:00:00 GMT". Anything
+// else is not taken for a date, since Date.parse() makes a date of nearly everything.
+const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
+function headerDate(value) {
+  if (typeof value !== 'string' || !HTTP_DATE.test(value.trim())) return null;
+  const time = Date.parse(value.trim());
+  return Number.isFinite(time) ? time : null;
+}
+
+// For how many seconds a cache on the way may have kept an answer that still tells the time.
+const FRESH_SECONDS = 60;
+
+// When the server sent this answer, by its own clock, or null where the answer is no witness of the present: it may come from
+// a cache, of this computer (every request without no-store) or on the way (Age), or anybody may have sent it (no https).
+function serverTimeOf(url, init, response) {
+  if (init.cache !== 'no-store' || !/^https:/i.test(url)) return null;
+  const age = response.headers.get('age');
+  if (age !== null && !(/^\d+$/.test(age) && Number(age) <= FRESH_SECONDS)) return null;
+  return headerDate(response.headers.get('date'));
+}
+
+// For how many ms an answer asks to be left alone: Retry-After as a whole number of seconds, or
+// as a date. A date is held against the time the answer itself gives (Date), since our clock can
+// be off, and against our clock where it gives none. Never below 0. null where the header is
+// missing or says nothing that can be read.
+function retryAfterOf(response) {
+  const get = (name) => (typeof response.headers?.get === 'function' ? response.headers.get(name) : null);
+  const value = get('retry-after');
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (/^\d+$/.test(text)) {
+    const ms = Number(text) * 1000;
+    return Number.isSafeInteger(ms) ? ms : null;
+  }
+  const until = headerDate(text);
+  if (until === null) return null;
+  return Math.max(0, until - (headerDate(get('date')) ?? Date.now()));
 }
 
 // Error messages name the host only: they are shown in the UI, and a hiscores URL contains
@@ -49,7 +98,9 @@ function createLimiter(max) {
   });
 }
 
-export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, maxConcurrent = 2 } = {}) {
+// onServerTime(ms): told when the server sent an answer, by the server's own clock, for each answer that shows what time it is
+// now (serverTimeOf). One that throws fails no request.
+export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, maxConcurrent = 2, onServerTime = null } = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new TypeError('createHttp: fetchImpl must be a function');
   }
@@ -77,6 +128,16 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
     }
   }
 
+  function tellTime(url, init, response) {
+    if (onServerTime === null) return;
+    try {
+      const sentAt = serverTimeOf(url, init, response);
+      if (sentAt !== null) onServerTime(sentAt);
+    } catch {
+      // The answer is what was asked for. The time only comes with it, where it has one.
+    }
+  }
+
   async function exchange(url, init, signal, readBody) {
     let response;
     try {
@@ -84,11 +145,13 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
     } catch (cause) {
       throw unreachable(url, cause);
     }
+    tellTime(url, init, response);
     if (!response.ok) {
       throw new HttpError(`${hostOf(url)} answered HTTP ${response.status}`, {
         url,
         status: response.status,
         kind: 'status',
+        retryAfterMs: retryAfterOf(response),
       });
     }
     return readBody(response);

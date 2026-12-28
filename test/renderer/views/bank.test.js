@@ -3,7 +3,7 @@ import { toString } from '../../../src/renderer/html.js';
 import { filterSlots } from '../../../src/renderer/components/portfolio/list.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bankView, bankViewWithoutPrices, count, fakeContext, family, slots } from './samples.js';
-import { portfolioOf } from './portfolioSamples.js';
+import { gearPage, gearView, noPricesOf, portfolioOf } from './portfolioSamples.js';
 
 const DASH = '\u2014';
 const WORN_NOTICE = 'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
@@ -18,6 +18,11 @@ const PARTIAL = 'Value of known items';
 // The page of a Bank view of which nothing else is known: what it cost, how it moved and whether it is used have tests of
 // their own (bankPortfolio.test.js).
 const render = (view, state = {}) => toString(bank.render(view === null ? null : portfolioOf(view), { now: NOW, ...state }));
+// The same while the watch of the gear says something of the snapshots.
+const watched = (view, watch, { state = {}, ...over } = {}) => {
+  const all = portfolioOf(view, over);
+  return toString(bank.render({ ...all, watch: { ...all.watch, ...watch } }, { now: NOW, ...state }));
+};
 // The item cards of a piece of markup, each as its own string.
 const cards = (markup) => markup.split('<div class="gear-slot item-card"').slice(1);
 // The name of a section stands after the picture of the game's empty slot (components/slotIcon.js).
@@ -294,6 +299,72 @@ describe('render when something is unknown', () => {
     const markup = render(bankView({ gp: null, totalValue: null, complete: false, notGearCount: 0, sources: [], slots: slots() }));
 
     expect(markup).toBe(`<div class="empty-state"><div class="empty-title">Bank unknown</div><div class="empty-desc">${BANK_UNKNOWN}</div></div>`);
+  });
+
+  // Whoever opens their bank and logs out then would be told the same again.
+  it('says what a bank waits for that was kept out as an old copy', () => {
+    const [none, worn] = [[], [{ section: 'equipment', source: 'exporter', at: NOW }]].map((sources) => bankView({ complete: false, sources, slots: slots() }));
+    const COPY = 'Your bank may be from another save, such as a League, so GearScape waits for a new look. Open your bank in RuneLite with GearScape running.';
+    const kept = (view) => watched(view, { keptOut: ['bank'] });
+    expect(kept(none)).toBe(`<div class="empty-state"><div class="empty-title">Bank unknown</div><div class="empty-desc">${COPY}</div></div>`);
+    expect(kept(worn)).toContain(`<div class="note-box"><strong>Bank unknown.</strong> ${COPY}</div>`);
+    // A bank that is there is the account's own.
+    expect(kept(bankView())).not.toContain('Your bank may be from another save');
+  });
+
+  // An account whose first snapshot nobody can tell the save of holds nothing yet.
+  it('says why nothing is known of a character that waits for the word of the player', () => {
+    const none = bankView({ gp: null, totalValue: null, complete: false, sources: [], slots: slots() });
+    const first = { why: 'first-sight', canClaim: true, isKnown: false, name: 'Test Main' };
+    const waiting = (over = {}) => watched(none, { otherSave: first }, over);
+    const [SAID, BUTTON] = ['GearScape hasn&#39;t seen Test Main before and can&#39;t tell whose save this is yet.', 'data-action="gear-own-save"'];
+    expect(waiting()).toContain(SAID);
+    expect(waiting()).toContain(BUTTON);
+    expect(waiting()).not.toContain('Bank unknown');
+    // Where it plays is asked too, and that answer says both: one question, not two.
+    const asked = waiting({ noPrices: noPricesOf('unknown', { ask: 'now', isFirstSight: true }) });
+    expect(asked).toContain('id="market-box"');
+    expect(asked).toContain(SAID);
+    expect(asked).not.toContain(BUTTON);
+    // What is not asked now, or is asked of a save that is known, settles nothing here.
+    for (const view of [{ ask: 'unsure', isFirstSight: true }, { ask: 'waiting', isFirstSight: true }, { ask: 'now', isFirstSight: false }]) {
+      expect(waiting({ noPrices: noPricesOf('unknown', view) }), JSON.stringify(view)).toContain(BUTTON);
+    }
+  });
+
+  // There is no price to show, so nobody has to say where it plays before there is a bank.
+  it('asks nothing of a character whose bank was never read', () => {
+    const none = bankView({ gp: null, totalValue: null, complete: false, sources: [], slots: slots() });
+    expect(watched(none, {}, { noPrices: noPricesOf('unknown', { ask: 'now' }) })).not.toContain('market-box');
+  });
+
+  // The file that said where it played was damaged, and older records count nowhere until the player says where they were.
+  it('says once on the list that what is older was lost, with the one click that puts it right', () => {
+    const lost = (over, { market = 'main', page = gearView, ...rest } = {}) => {
+      const view = noPricesOf(market, { wasLost: true, canSay: ['main'], ...over });
+      return bank.render(page({ marketView: view, ...rest }), { now: NOW, accountId: 'hash:next' });
+    };
+    const LOST = 'GearScape lost what it knew about where Test Main played. Older trades are listed but not counted.';
+    const list = toString(lost());
+    expect(count(list, LOST)).toBe(1);
+    const [button] = list.match(/<button [^>]*id="market-lost"[^>]*>[^<]*</);
+    expect(button).toContain('>It was always the main game<');
+    expect(button).toContain('data-market="main" data-when="always"');
+    // It is about the account the page was drawn from, whichever is open by now.
+    expect(button).toContain(`data-account="${gearView().accountId}"`);
+
+    expect(toString(lost({ wasLost: false }))).not.toContain('market-lost');
+    // Nothing of an ironman is counted, so nothing of theirs is missing.
+    expect(toString(lost({}, { access: 'ironman' }))).not.toContain(LOST);
+    const item = gearPage('abyssal whip', { marketView: noPricesOf('main', { wasLost: true }) });
+    expect(toString(bank.render(item, { now: NOW, gear: 'abyssal whip' }))).not.toContain(LOST);
+  });
+
+  it('says that the word of the player could not be taken, also where nothing is known', () => {
+    const none = bankView({ gp: null, totalValue: null, complete: false, sources: [], slots: slots() });
+    const markup = render(none, { gearProblem: { key: null, field: 'save', code: 'not-now' } });
+    expect(markup).toContain('Bank unknown');
+    expect(markup).toContain('That can&#39;t be changed right now.');
   });
 
   it('says that worn and carried items are unknown when only the bank is known', () => {

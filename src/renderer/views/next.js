@@ -25,6 +25,7 @@ import { isGoalId } from '../components/goalId.js';
 import { BOSS_KINDS, bossFocusButton, goalFocusButton, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks, panelSkill } from '../components/goalPanel.js';
 import { QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, goalRow } from '../components/goalRow.js';
 import { travelActions } from '../components/gettingThere.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
 import { quietReasonLine, reasonList } from '../components/reasonLine.js';
 import { markOf } from '../components/reqLines.js';
 import { SETUP_MODES, fullListOf, toggleFullList, toggleRiskMode } from '../components/setupPanel.js';
@@ -61,9 +62,9 @@ const isPrice = (value) => typeof value === 'number' && Number.isFinite(value) &
 
 // What load() ties to the account the steps came back for: the step open and what was opened on its
 // page, the rows shown of each group.
-const ACCOUNT_FIELDS = ['goal', 'shown', 'expanded', 'inventoryTab', 'onTask', 'travelOpen'];
+const ACCOUNT_FIELDS = ['goal', 'shown', 'expanded', 'inventoryTab', 'onTask', 'travelOpen', ...MARKET_FIELDS];
 // The fields of a page of a step, which another step does not keep.
-const PAGE_FIELDS = ['expanded', 'inventoryTab', 'travelOpen'];
+const PAGE_FIELDS = ['expanded', 'inventoryTab', 'travelOpen', ...MARKET_FIELDS];
 // The activities Getting there answers for (plan 5.1): a boss, or a Slayer task GearScape has data for.
 const TRAVEL_ACTIVITY = /^(?:boss:[a-z0-9-]{1,80}|slayer:[a-z0-9 ]{1,80})$/;
 const UNKNOWN_TASK = 'slayer:unknown';
@@ -379,7 +380,7 @@ function setFocusButton(detail, bossKey, focus) {
 // The state of the setup panel of a page: as the Bosses view hands it for a boss (with the step's own
 // on-task switch, and "Bring"), as the Slayer view hands it for the task.
 function setupState(panel, state) {
-  const common = { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state) };
+  const common = { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state), market: state };
   return BOSS_KINDS.includes(panel.kind) ? { ...common, onTask: onTaskFor(state, bossKeyOf(panel)), bring: true } : common;
 }
 
@@ -404,7 +405,7 @@ function pageView(data, detail, state) {
     ${goalPageHead(goal, headActions(detail, data?.focus))}
     ${chips(data.next, data.account, now)}
     ${goalSummary(said, now, control)}
-    ${goalPanel(detail, parts, { now, folds: openFolds(state), setup: setupState(panel, state), travel }, said)}
+    ${goalPanel(detail, parts, { now, folds: openFolds(state), setup: setupState(panel, state), travel, market: state }, said)}
   </div>`;
 }
 
@@ -475,7 +476,7 @@ const view = {
 
   // What its entry of the navigation merges into its state: the list, with no step open.
   home() {
-    return { goal: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined };
+    return { goal: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, ...closedMarket() };
   },
 
   // What the top bar says after the title while a step's page is open: its title, with the way back.
@@ -708,6 +709,7 @@ const view = {
 
     // Getting there of a page: the other ways of a place, and "I have this" (gettingThere.js).
     ...travelActions((ctx) => shownTravel(ctx.data, ctx.state)),
+    ...QUESTION_ACTIONS,
   },
 
   // What a smoke run does once the view is on screen (the stage 3b part 1 plan, D27): it opens the

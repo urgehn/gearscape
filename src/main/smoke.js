@@ -48,6 +48,10 @@ export function smokeSeedDir(env) {
   return typeof dir === 'string' && dir !== '' ? dir : null;
 }
 
+// The market the account of that folder plays in. The run is told, since a character of the main game that lost its prices would
+// else pass for one that has none on purpose.
+export const smokeMarket = (env) => (env.GEARSCAPE_SMOKE_MARKET === 'hardcore' ? 'hardcore' : 'main');
+
 // The file of a seed folder that answers a request of the app itself, or null for one that has no
 // answer. The averaged prices and the price histories are held in memory only, so the profile cannot
 // bring them, and without them GE Trading lists no flip and recommends none. The averages of any past
@@ -320,6 +324,15 @@ async function travelProblems(engines, accountId, { boss, task }) {
   return problems;
 }
 
+// --- Where the account of a seeded run plays -----------------------------------------------------
+
+// noPrices: of the answer of a page. market: the one the account plays in (smokeMarket). what: the words that name the page.
+// → [string]: a page that has prices where the account gets none, gives another reason, or has none where the account gets them.
+function marketProblems({ noPrices }, market, what) {
+  const said = isRecord(noPrices) ? noPrices.market : 'main';
+  return said === market ? [] : [`${what} says that the account plays "${said}", not "${market}"`];
+}
+
 // --- A Wilderness boss in a seeded run (the Wilderness plan, task 9) -----------------------------
 
 // The alternatives of the Recommended lists of a result, wherever they stand.
@@ -332,13 +345,22 @@ const altsOfResult = (result) => Object.values(isRecord(result?.slots) ? result.
 
 // What the setup of a Wilderness boss must show in `mode`: a result with what it risks; in bank
 // mode picked for risk, with a figure; in Recommended the loss of every alternative that names an
-// item or a group (ruling 9, D29). setup: what engines.setup() answered. what: the words that name
-// the boss. → [string]
-function wildernessSetupProblems(setup, mode, what) {
+// item or a group (ruling 9, D29). For an account that gets no prices the setup is held back in bank mode, and nothing says what
+// it costs. setup: what engines.setup() answered. what: the words that name the boss. market: as marketProblems takes it.
+// → [string]
+function wildernessSetupProblems(setup, mode, what, market) {
   const result = setup?.result ?? null;
   if (result === null) return [`${what} has no setup in ${mode} mode`];
   if (setup.mode !== mode) return [`${what} was asked for in ${mode} mode and came in ${setup.mode} mode`];
   if (!isRecord(result.risk)) return [`${what} has a setup without its risk in ${mode} mode`];
+  if (market !== 'main') {
+    const priced = altsOfResult(result).filter((alt) => isRecord(alt.risk)).length;
+    return [
+      ...(mode === 'bank' && !isRecord(result.withheld) ? [`${what} is not held back without prices in bank mode`] : []),
+      ...(typeof result.risk.total === 'number' ? [`${what} has a figure without prices in ${mode} mode`] : []),
+      ...(priced > 0 ? [`${what} says without prices what ${priced} ${priced === 1 ? 'alternative costs' : 'alternatives cost'} to lose in ${mode} mode`] : []),
+    ];
+  }
   if (mode === 'bank') {
     const problems = [];
     if (result.risk.active !== true) problems.push(`${what} is not picked for risk in bank mode`);
@@ -354,7 +376,7 @@ function wildernessSetupProblems(setup, mode, what) {
 // The setup of the first boss of the list with a setup and a zone, as the Bosses view's smoke steps
 // open it: no variant (the default), in both modes, at the settings of the profile (the switch on).
 // The mode is put back whatever happens, as in slayerProblems(). boss: that row. → [string]
-async function wildernessProblems({ engines, settings }, accountId, boss) {
+async function wildernessProblems({ engines, settings }, accountId, boss, market) {
   const what = `the Wilderness boss "${isText(boss.name) ? boss.name : boss.key}"`;
   const problems = [];
   const before = settings.get().setupMode;
@@ -362,7 +384,7 @@ async function wildernessProblems({ engines, settings }, accountId, boss) {
     for (const mode of SETUP_MODES) {
       await settings.set({ setupMode: mode });
       const setup = await engines.setup(accountId, { activityId: `boss:${boss.key}`, variantId: null, onTask: false, monster: null });
-      problems.push(...wildernessSetupProblems(setup, mode, what));
+      problems.push(...wildernessSetupProblems(setup, mode, what, market));
     }
   } finally {
     await settings.set({ setupMode: before });
@@ -506,8 +528,9 @@ const hasOffer = (item) => listOf(item?.history).some((row) => row?.kind === 'of
 
 // The Bank page as its smoke steps open it: what the gear cost from each kind of record, its use, the change over 30
 // days, what is worth a look, the bosses and the saved setup that need the worn one, and the offer of the snapshot,
-// which shows that the exporter's file was followed. → [string]
-async function portfolioProblems({ portfolio }, accountId) {
+// which shows that the exporter's file was followed. An account that gets no prices has the use and the offer, and no figure.
+// market: as marketProblems takes it. → [string]
+async function portfolioProblems({ portfolio }, accountId, market) {
   const until = Date.now() + PORTFOLIO_MS;
   let view;
   let arriving;
@@ -525,17 +548,27 @@ async function portfolioProblems({ portfolio }, accountId) {
   if (view.premium !== true) return ['the portfolio of the seeded run is not the one with premium'];
   const problems = [];
   const itemOf = (key) => (isRecord(view.items?.[key]) ? view.items[key] : null);
+  const problemsOfUse = () => ['worn', 'idle'].flatMap((state) => {
+    const found = itemOf(SMOKE_GEAR[state])?.use?.state ?? 'not known';
+    return found === state ? [] : [`the portfolio says of "${SMOKE_GEAR[state]}" that it is ${found}, not ${state}`];
+  });
+  problems.push(...marketProblems(view, market, 'the portfolio'));
   if (listOf(view.unread).length > 0) problems.push(`the portfolio could not read: ${view.unread.join(', ')}`);
+  if (view.watch?.state !== 'ready') problems.push(`the days of use in the portfolio are ${view.watch?.state ?? 'not known'}, not ready`);
+  if (market !== 'main') {
+    const priced = Object.keys(isRecord(view.items) ? view.items : {}).filter((key) => ['value', 'cost', 'month'].some((part) => (itemOf(key)?.[part] ?? null) !== null));
+    if (priced.length > 0) problems.push(`the portfolio has figures without prices of: ${priced.join(', ')}`);
+    problems.push(...problemsOfUse());
+    if (!hasOffer(arriving)) problems.push(`the offer for "${SMOKE_GEAR.arriving}" in the snapshot was not seen`);
+    return problems;
+  }
+
   if (view.month !== 'ready') problems.push(`the prices of 30 days ago are ${view.month}, not ready`);
   if (view.needs !== 'ready') problems.push(`which bosses need the gear is ${view.needs}, not ready`);
-  if (view.watch?.state !== 'ready') problems.push(`the days of use in the portfolio are ${view.watch?.state ?? 'not known'}, not ready`);
   for (const source of ['typed', 'trade', 'offer']) {
     if (!listOf(itemOf(SMOKE_GEAR[source])?.cost?.sources).includes(source)) problems.push(`the portfolio does not know what "${SMOKE_GEAR[source]}" cost from the ${source === 'typed' ? 'typed purchase' : source}`);
   }
-  for (const state of ['worn', 'idle']) {
-    const found = itemOf(SMOKE_GEAR[state])?.use?.state ?? 'not known';
-    if (found !== state) problems.push(`the portfolio says of "${SMOKE_GEAR[state]}" that it is ${found}, not ${state}`);
-  }
+  problems.push(...problemsOfUse());
   if (view.month === 'ready' && !isRecord(itemOf(SMOKE_GEAR.typed)?.month)) problems.push('the portfolio knows no change over 30 days');
   if (view.needs === 'ready') {
     if (listOf(view.look).length === 0) problems.push('nothing in the portfolio is worth a look');
@@ -564,14 +597,17 @@ async function portfolioProblems({ portfolio }, accountId) {
 // put back.
 // checkProgress: the rules of Next steps (src/shared/progress/check.js), which
 // src/main/index.js hands in; left out, they are not checked.
+// market: where the account of the profile plays (smokeMarket). Where that is not the main game it gets no prices, and the run
+// holds the boss list, the Wilderness boss and the Bank page to saying so and to giving no figure.
 // → [string]: the problems, [] for a sound run. Rejects when a service does.
-export async function seededRunProblems({ sync, engines, settings, checkProgress = null }) {
+export async function seededRunProblems({ sync, engines, settings, checkProgress = null, market = 'main' }) {
   const { activeId } = await sync.refresh();
   if (!activeId) return ['the seeded run has no active account'];
   const { problems, task } = await slayerProblems({ engines, settings }, activeId);
   const list = await engines.bosses(activeId);
   if (!list) return [...problems, 'the seeded run has no boss list for its account'];
 
+  problems.push(...marketProblems(list, market, 'the boss list'));
   const listed = list.rows.length + list.errors;
   // The boss the Bosses view's smoke steps open first is one outside the Wilderness, whose Getting
   // there the profile holds; then the first boss with a setup and a zone (bosses.js, smokeBoss and
@@ -584,12 +620,12 @@ export async function seededRunProblems({ sync, engines, settings, checkProgress
   if (wilderness === null) problems.push('the seeded run shows no Wilderness boss with a setup');
   if (list.errors > 0) problems.push(`${list.errors} ${list.errors === 1 ? 'boss' : 'bosses'} could not be built`);
   if (listed !== SMOKE_BOSS_COUNT) problems.push(`the boss list accounts for ${listed} of ${SMOKE_BOSS_COUNT} bosses`);
-  if (wilderness !== null) problems.push(...(await wildernessProblems({ engines, settings }, activeId, wilderness)));
+  if (wilderness !== null) problems.push(...(await wildernessProblems({ engines, settings }, activeId, wilderness, market)));
   problems.push(...(await travelProblems(engines, activeId, { boss, task })));
   problems.push(...(await skillingProblems({ engines, settings }, activeId)));
   problems.push(...(await upgradesProblems(engines, activeId)));
   problems.push(...(await progressProblems(engines, activeId, checkProgress)));
-  problems.push(...(await portfolioProblems(engines, activeId)));
+  problems.push(...(await portfolioProblems(engines, activeId, market)));
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];
 }
