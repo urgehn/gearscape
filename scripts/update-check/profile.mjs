@@ -180,6 +180,9 @@ function cacheProblem(name, before, after) {
   return [];
 }
 
+// The file of purchases with its offers by their id: while the account is played, each offer that is seen is added to them.
+const byOffer = (book) => (Array.isArray(book.offers) ? { ...book, offers: Object.fromEntries(book.offers.map((offer) => [offer.id, offer])) } : book);
+
 // before, after: readProfile() around the update. → { lost, added }: every value and file that did
 // not come through, and what is new. Apart from the wiki data three things may change: the note
 // of which build runs (updateNoted() looks at it), and the count and the time of an account's
@@ -187,16 +190,16 @@ function cacheProblem(name, before, after) {
 export function compareProfiles(before, after) {
   const lost = [];
   const added = Object.keys(after).filter((name) => !Object.hasOwn(before, name)).map((name) => `${name} is new`);
-  for (const [name, was] of Object.entries(before)) {
+  for (const name of Object.keys(before)) {
     if (!Object.hasOwn(after, name)) {
       lost.push(`${name} is gone`);
       continue;
     }
-    const is = after[name];
-    if (is === null || was === null) {
-      lost.push(`${name} ${is === null ? 'cannot be read' : 'could not be read before the update'}`);
+    if (after[name] === null || before[name] === null) {
+      lost.push(`${name} ${after[name] === null ? 'cannot be read' : 'could not be read before the update'}`);
       continue;
     }
+    const [was, is] = [before[name], after[name]].map(name.startsWith('portfolio/') ? byOffer : (file) => file);
     if (name.startsWith('wiki-cache/')) {
       lost.push(...cacheProblem(name, was, is));
       continue;

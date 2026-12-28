@@ -481,6 +481,34 @@ describe('the profile of the update check', () => {
         expect(changedFiles(planted, gearFiles(profile))).toEqual([]);
       });
 
+      // The old version had made its file of purchases. While it is played, the new one adds every offer it sees to it.
+      it('add the offers of the played account to its purchases, and lose nothing that was there', async () => {
+        const name = `portfolio/${PLAYED}`;
+        const account = { id: seeded.accountIds[0], rsn: 'x' };
+        const files = createPortfolioFiles({ dir: profile });
+        const old = { id: 'old', slot: 1, side: 'buy', itemId: FURY, listed: 5, total: 1, done: 1, spent: 5, tax: 0, state: 'finished', at: 5, lastAt: 5, begun: true, inSlot: false, closedAt: 6, counted: 'auto' };
+        await files.book.change(account, (book) => ({ book: { ...book, offers: [old] } }));
+        const before = readProfile(profile);
+        expect(before[name].offers).toHaveLength(1);
+        const home = path.join(profile, 'home');
+        mkdirSync(home);
+        const game = playedOn(home, before[`accounts/${PLAYED}`]);
+        await start();
+        for (let look = 0; look < 3; look += 1) {
+          game.write();
+          await app.look();
+        }
+        const after = readProfile(profile);
+        const [, added] = after[name].offers;
+        expect(added).toMatchObject({ itemId: 385, done: 40 });
+        const ofBook = ({ lost, added: more }) => [lost, more].map((list) => list.filter((text) => text.startsWith(name)));
+        expect(ofBook(compareProfiles(before, after))).toEqual([[], [`${name}: offers.${added.id}`]]);
+        // One that is gone, or says something else, is no addition.
+        const having = (offers) => ({ ...after, [name]: { ...after[name], offers } });
+        expect(ofBook(compareProfiles(before, having([added])))[0]).toEqual([expect.stringMatching(/offers\.old was .* and is not there$/)]);
+        expect(ofBook(compareProfiles(before, having([{ ...old, spent: 6 }, added])))[0]).toEqual([`${name}: offers.old.spent was 5 and is 6`]);
+      });
+
       // Somebody who updates and has RuneLite closed: there are no prices yet, and what they paid is all there.
       it('show what was paid before anybody has settled where the account plays', async () => {
         await plant();
