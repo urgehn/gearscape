@@ -300,7 +300,7 @@ export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = n
   const items = new Map();
   for (const place of places) {
     for (const table of tablesOf(place)) {
-      const worn = selectSlots(ctx, table.call, { explain: false });
+      const worn = selectSlots(ctx, table.call, { explain: false, protect: false });
       for (const { ref, slot, row, tier } of namedAbove(ctx, table, worn.slots)) {
         const key = itemKey(ctx, ref);
         if (!items.has(key)) items.set(key, { slot, names: new Map(), tables: new Map() });
@@ -330,7 +330,7 @@ export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = n
     // upgrade for. Kept beside byPlace so the places themselves stay as they were.
     const styleAt = new Map();
     for (const found of tables.values()) {
-      const claim = claimOf(ctx, id, found.table, found, selectSlots(with1, found.table.call, { explain: false }));
+      const claim = claimOf(ctx, id, found.table, found, selectSlots(with1, found.table.call, { explain: false, protect: false }));
       const { place, variant } = found.table;
       // One table of a place counts, the one the item lifts the most.
       if (claim !== null && claim.gain > (byPlace.get(place)?.gain ?? 0)) {

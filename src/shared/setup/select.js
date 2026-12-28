@@ -35,6 +35,7 @@ import { isOneCopy } from '../skilling/swaps.js';
 import { warmSwaps } from '../skilling/warm.js';
 import { formAlt, formsFor, worksFor } from './lesserForms.js';
 import { reason } from './reasons.js';
+import { protectionSwaps, withSwapsLocked } from './aggression.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk, withheldFor } from './risk.js';
 import { isPerPiece, setOfWeapon, slotsForSet, wearsSetOfWeapon } from './setOfWeapon.js';
@@ -2350,6 +2351,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 //     usedSets: [setId]                 the gate sets that are worn, and the set a force puts on, in
 //                                       the order of the sets table
 //     forced?: setId                    only on a walk with `force`: the set it forces on
+//     swaps?: [Swap]                    only where an item was put on for the followers of a god (protectionSwaps())
 //     enhancer?: itemId|null            only on a walk with `force`: the id in the enhancer's slot
 //                                       where it is one of the set's enhancer, else null
 //   }
@@ -2412,7 +2414,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 // is worn from its slot's list (its wiki reason and SET_COMPANION need noted); the ammunition is
 // walked with the weapon worn. What cannot be worn leaves its slot to the normal walk. A force with
 // a risk profile, or of a set the table does not hold, throws a RangeError.
-export function selectSlots(ctx, call, { explain = true, required = null, force = null } = {}) {
+//
+// protect: false leaves the protection from the followers of the gods out (aggression.js), for whoever asks what gear is best and not
+// what is worn.
+export function selectSlots(ctx, call, { explain = true, required = null, force = null, protect = true } = {}) {
   const profile = isObject(call?.risk) ? call.risk : null;
   if (force !== null) {
     // A set tab is never asked for in the Wilderness, whatever its switch says (D19).
@@ -2427,11 +2432,22 @@ export function selectSlots(ctx, call, { explain = true, required = null, force 
   if (profile !== null && profile.on === true && isObject(ctx.deathIndex) && ctx.prices !== null && ctx.prices !== undefined) {
     return createWalk(ctx, call, asked, { kept: profile.kept, limit: profile.limit }).runRule(explain === true);
   }
+  const { selection: first, picks } = walkOf(ctx, call, asked, force, explain === true);
+  // In the God Wars Dungeon a slot may go to an item of a god whose followers are there (aggression.js). The walk is made again with that
+  // slot locked, so that everything around it is decided as for any other locked slot.
+  const swaps = protect ? protectionSwaps(ctx, call, asked, first.slots) : [];
+  const { selection, walk } = swaps.length === 0 ? { selection: first, walk: picks } : withSwaps(walkOf(ctx, call, withSwapsLocked(ctx, asked, swaps), force, explain === true), swaps);
+  return profile === null ? selection : walk.withRisk(selection, explain === true);
+}
+
+const withSwaps = ({ selection, picks }, swaps) => ({ selection: { ...selection, swaps }, walk: picks });
+
+// One walk with its sets decided. → { selection, picks: the walk }
+function walkOf(ctx, call, asked, force, explain) {
   const walk = createWalk(ctx, call, asked, null, force);
   const { modes, kept } = walk.decideSets();
   // Whether a set was left off as "not used" or as "off" changes a sentence, not a pick.
-  const selection = explain !== true && kept && !walk.offersForms() ? kept.selection : walk.run(modes, explain === true).selection;
-  return profile === null ? selection : walk.withRisk(selection, explain === true);
+  return { selection: !explain && kept && !walk.offersForms() ? kept.selection : walk.run(modes, explain).selection, picks: walk };
 }
 
 // ctx, call: as selectSlots() takes them; the call carries a risk profile. slot: a worn slot.

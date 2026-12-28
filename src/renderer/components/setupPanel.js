@@ -30,6 +30,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { inMore, isTab, stripOrder } from '../../shared/setup/strip.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
+import { aggressionBlock } from './aggressionBlock.js';
 import { COPY_LABEL, copyBody } from './copySetup.js';
 import { fold, foldToggle } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
@@ -811,7 +812,7 @@ export function setupPanel(view, state) {
         ? ''
         : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}.${isRecord(result.withheld) ? '' : ' Parts of this setup are shown as the wiki writes them.'}</div>`
     }
-    ${notes.above}${rules}${heldBackBox(result)}${whereItPlays(view, panelState.market)}
+    ${notes.above}${rules}${heldBackBox(result)}${whereItPlays(view, panelState.market)}${aggressionBlock(result)}
     ${
       // What the task asks the player to bring, and GearScape's default list where the wiki has
       // no inventory, belong to both presentations: above the panel and after it, or in their

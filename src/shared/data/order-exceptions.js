@@ -35,21 +35,28 @@ export const GODS_AT = Object.freeze({
   'kril-tsutsaroth': ['Zamorak'],
   nex: ['Ancient'],
 });
-// The worn items of each god that do not carry its name, from the table of items of the same section. One
+// Items that carry the name of a god and are not his: the mace is of Bandos, and the shield is of the wyverns.
+export const NOT_OF_THE_GOD = Object.freeze(['Ancient mace', 'Ancient wyvern shield']);
+// The items of each god that do not carry its name, from the table of items of the same section. One
 // that does (Armadyl helmet, Rune kiteshield (Bandos)) is its god's by the name.
 export const GOD_ITEMS = Object.freeze({
-  Armadyl: ['Book of Law'],
-  Bandos: ['Book of War', 'Guardian boots', 'Echo boots'],
+  Armadyl: ["Craw's bow", 'Webweaver bow', 'Book of Law', 'Honourable blessing'],
+  Bandos: ['Ancient mace', 'Book of War', 'Guardian boots', 'Echo boots', 'War blessing'],
   Saradomin: [
-    'Holy book', 'Hallowed focus', 'Justiciar faceguard', 'Justiciar chestguard', 'Justiciar legguards', "Monk's robe top", "Monk's robe",
+    'Staff of Light', 'Hallowed hammer', 'Holy Scythe of Vitur', 'Holy ghrazi rapier', 'Holy sanguinesti staff', 'Sunspear',
+    'Holy book', 'Hallowed focus', 'Rondache', 'Justiciar faceguard', 'Justiciar chestguard', 'Justiciar legguards', "Monk's robe top", "Monk's robe",
     'Holy wraps', 'Holy sandals', 'Holy moleys', 'Devout boots', 'Holy symbol', 'Hallowed symbol', 'Hallowed ring', 'Ring of endurance',
+    'Holy blessing', 'Hallowed grapple',
   ],
   Zamorak: [
+    'Staff of the Dead', 'Toxic Staff of the Dead', 'Staff of Light', 'Staff of Balance', 'Dragon hunter lance', "Thammaron's sceptre", "Thammaron's sceptre (a)",
+    'Accursed sceptre', 'Accursed sceptre (a)', "Viggora's chainmace", 'Ursine chainmace', "Inquisitor's mace", 'Unholy blessing',
     'Unholy book', 'Unholy symbol', 'Elder chaos hood', 'Elder chaos top', 'Elder chaos robe', "Inquisitor's great helm", "Inquisitor's hauberk",
     "Inquisitor's plateskirt", 'Oathplate helm', 'Oathplate chest', 'Oathplate legs', "Dagon'hai hat", "Dagon'hai robe top", "Dagon'hai robe bottom",
     'Elite black full helm', 'Elite black platebody', 'Elite black platelegs', 'Dark squall hood', 'Dark squall robe top', 'Dark squall robe bottom',
   ],
   Ancient: [
+    'Venator bow', 'Zaryte crossbow', 'Imbued ancient max hood', 'Imbued ancient max cape',
     'Book of Darkness', 'Torva full helm', 'Torva platebody', 'Torva platelegs', 'Virtus mask', 'Virtus robe top', 'Virtus robe bottom',
     'Hood of darkness', 'Robe top of darkness', 'Robe bottom of darkness', 'Gloves of darkness', 'Boots of darkness', 'Zaryte vambraces',
   ],

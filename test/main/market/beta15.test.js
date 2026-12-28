@@ -6,6 +6,8 @@ import { NOW, answersOf, hasNewField } from './beta15.js';
 
 const FILE = new URL('./beta15.json', import.meta.url);
 const isRecording = process.env.GEARSCAPE_RECORD_BETA15 === '1';
+// Where a held item of Zamorak is put on against his followers (src/shared/setup/aggression.js), which the version before did not do.
+const PROTECTED = 'an ironman without the Wilderness rule: setup boss:kril-tsutsaroth';
 
 // Of the version before there is no gate, and its engines are handed the sources themselves.
 async function builder() {
@@ -36,6 +38,9 @@ describe('a character of the main game', () => {
   it.skipIf(isRecording)('has the answers of 2.4.2-beta.15 on every page', () => {
     const before = JSON.parse(readFileSync(FILE, 'utf8'));
     expect(Object.keys(found.names)).toEqual(Object.keys(before));
-    expect(Object.keys(before).filter((name) => found.names[name] !== before[name])).toEqual([]);
+    expect(Object.keys(before).filter((name) => found.names[name] !== before[name])).toEqual([PROTECTED]);
+    const { result } = found.answers[PROTECTED];
+    expect(result.protection).toMatchObject([{ god: 'Zamorak', swap: { slot: 'legs', name: 'Zamorak monk bottom', instead: "Monk's robe", loss: 0 } }]);
+    expect(Object.keys(result.slots).filter((slot) => result.slots[slot].reason?.params?.against === 'the followers of Zamorak around the boss')).toEqual(['legs']);
   });
 });

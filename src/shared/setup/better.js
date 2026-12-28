@@ -62,7 +62,8 @@
 // it gives way by the same order and to what is better in all, with the conditions above that are not of a
 // table; and the gear of another style an inventory carries is asked for that style alone (oneStyle).
 
-import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../data/order-exceptions.js';
+import { ONE_ELEMENT_ITEMS, WORN_AT } from '../data/order-exceptions.js';
+import { godsAt, isOfGod } from './gods.js';
 import { onlyInWilderness } from '../slayer/onlyWilderness.js';
 import { namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
@@ -215,11 +216,11 @@ const protectsHere = (ctx, call, slot, id) => requiredFor(ctx, call).rows
 // its wearer alone, or the wiki wears it there for more than its bonuses.
 function isForThePlace(activity, name) {
   const key = activity?.id?.replace(/^boss:/, '');
-  return listOf(WORN_AT[key]).includes(name) || listOf(GODS_AT[key]).some((god) => name.includes(god) || GOD_ITEMS[god].includes(name));
+  return listOf(WORN_AT[key]).includes(name) || godsAt(activity).some((god) => isOfGod(god, name));
 }
 
 // Whether an item is worn for its bonuses, by its name.
-const isForBonuses = (name) => !PROTECTS.test(name) && (jobOfItem(name) === null || WORN_FOR_BONUSES.test(name));
+export const isForBonuses = (name) => !PROTECTS.test(name) && (jobOfItem(name) === null || WORN_FOR_BONUSES.test(name));
 
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 // oneStyle: as of hasOwnPurpose(); a table for switching is then no reason to stay either.

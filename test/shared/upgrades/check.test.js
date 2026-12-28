@@ -3,7 +3,8 @@
 // broken by hand.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { callZone } from '../../../src/shared/setup/context.js';
-import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { selectSlots } from '../../../src/shared/setup/select.js';
 import { buildGearOrder } from '../../../src/shared/setup/better.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -63,7 +64,8 @@ async function world(name, { mode = 'main', less = [], gp = COINS } = {}) {
     // A boss of a shared page is no place of its own: the setup of its own is opened on it.
     const { call } = [...places, ...bosses].find((each) => (each.activityId ?? each.call.activity.id) === activityId);
     const variant = call.activity.variants.find((each) => each.id === variantId);
-    const { slots } = buildSetup(contextWith(id), { ...call, variant }, 'bank');
+    // The gear as the page picks it, before an item of a god goes on against his followers (setup/aggression.js).
+    const { slots } = selectSlots(contextWith(id), { ...call, variant }, { protect: false });
     return Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot]?.pick?.ownedId ?? null]));
   };
   return { model, own: { ctx, wear, activityOf: (id) => activities.get(id) ?? null, setupOf } };
