@@ -8,6 +8,7 @@ import { itemIcon } from './itemIcon.js';
 
 export const AGGRESSION_TITLE = 'NPC aggression protection';
 const ABOUT = 'Wear one item for each god and its followers around the boss leave you alone. It does not protect you from the boss itself.';
+const ESTIMATE = 'How much damage an item costs is an estimate from its bonuses, not a full DPS calculation.';
 
 const SLOT_WORDS = { ammo: 'ammo slot', head: 'head', cape: 'cape', neck: 'neck', body: 'body', shield: 'shield', legs: 'legs', hands: 'hands', feet: 'feet', ring: 'ring', weapon: 'weapon' };
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -42,5 +43,5 @@ function godRow({ god, covered, swap, use, others, taken, buy }, bank) {
 export function aggressionBlock(result) {
   const gods = listOf(result?.protection);
   if (gods.length === 0) return '';
-  return html`<div class="setup-block aggression"><div class="setup-sub">${AGGRESSION_TITLE}</div><p class="aggression-about">${ABOUT}</p><ul class="aggression-gods">${gods.map((each) => godRow(each, result.mode === 'bank'))}</ul></div>`;
+  return html`<div class="setup-block aggression"><div class="setup-sub">${AGGRESSION_TITLE}</div><p class="aggression-about">${ABOUT} ${ESTIMATE}</p><ul class="aggression-gods">${gods.map((each) => godRow(each, result.mode === 'bank'))}</ul></div>`;
 }

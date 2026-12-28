@@ -30,6 +30,11 @@ describe('the section NPC aggression protection', () => {
     expect(said).toMatch(/Buy .*Ancient blessing ammo slot about 4[.,]\S+ gp, no damage lost/);
   });
 
+  it('says that the damage lost is an estimate, wherever it is shown', () => {
+    const dear = [god({ covered: [{ ...BRACERS, owned: true }], swap: { ...BRACERS, instead: 'Ferocious gloves', loss: 0.13, defenceLost: 0 } })];
+    for (const mode of ['bank', 'recommended']) expect(text(dear, mode)).toContain('How much damage an item costs is an estimate from its bonuses, not a full DPS calculation.');
+  });
+
   it('names a cheaper way beside what was put on, and an item whose slot the other god has', () => {
     const dear = text([god({ covered: [{ ...BRACERS, owned: true }], swap: { ...BRACERS, instead: 'Ferocious gloves', loss: 0.13, defenceLost: 0 }, buy: { ...BLESSING, price: 5590, loss: 0, defenceLost: 0 } })]);
     expect(dear).toMatch(/Instead of Ferocious gloves: about 13% less damage\. .*Or buy .*Ancient blessing/);

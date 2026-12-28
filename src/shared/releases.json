@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.4.2-beta.17",
+    "date": "2026-12-28",
+    "changes": [
+      "GE Trading now puts the trade with the most expected profit first, and only recommends one that should bring at least 1M gp after tax. You can change that under Find trades. When there's none, it says so.",
+      "Each trade shows expected profit, profit per hour, how long it should take, and the most it can bring if everything fills.",
+      "GE Trading alerts are on from now, unless you've turned them off. They come from Windows and on the page you're on: for a good flip, a sharp price fall, and an item that steadies after one. A price fall alone isn't a reason to buy.",
+      "Bosses in the God Wars Dungeon show which gear keeps each god's followers off you. From my bank puts on the piece that costs you the least, such as Ancient bracers at Nex. The damage it costs is an estimate."
+    ]
+  },
+  {
     "version": "2.4.2-beta.16",
     "date": "2026-12-28",
     "changes": [
