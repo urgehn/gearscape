@@ -112,6 +112,8 @@ export const EVENTS = Object.freeze({
   updateStatus: 'gs:event:update-status',
   // The price histories behind the best trade have arrived, or could not be fetched: { accountId }.
   tradingChecked: 'gs:event:trading-checked',
+  // A trade alert was sent: { accountId, alert }, alert as alertOf() of shared/trading/alerts.js gives it.
+  tradingAlert: 'gs:event:trading-alert',
   // The player clicked a trade alert: the page opens GE Trading.
   tradingOpen: 'gs:event:trading-open',
   // The prices of 30 days ago or the needs of the account have arrived, or could not be had: { accountId }.

@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { RISK_TOLERANCES, TRADING_DEFAULTS, TRADING_STYLES, isTradingPrefs, readTradingPrefs } from '../../../src/shared/trading/prefs.js';
+import { RISK_TOLERANCES, TRADING_DEFAULTS, TRADING_STYLES, isTradingPrefs, keepTradingPrefs, readTradingPrefs } from '../../../src/shared/trading/prefs.js';
 
 const CUSTOM = Object.freeze({
   budget: 2500000,
   minProfit: 1000,
+  minTradeProfit: 250000,
   minRoi: 1.5,
   minVolume: 100,
   maxPerItem: 500000,
   style: 'high-volume',
   riskTolerance: 'low',
 });
-const NUMERIC = ['budget', 'minProfit', 'minRoi', 'minVolume', 'maxPerItem'];
+const NUMERIC = ['budget', 'minProfit', 'minTradeProfit', 'minRoi', 'minVolume', 'maxPerItem'];
 
 describe('trading preference constants', () => {
   it('offers the styles and risk tolerances, frozen', () => {
@@ -20,10 +21,11 @@ describe('trading preference constants', () => {
     expect(Object.isFrozen(RISK_TOLERANCES)).toBe(true);
   });
 
-  it('defaults to exactly the seven fields, frozen', () => {
+  it('defaults to exactly the eight fields, frozen, and to a million a trade', () => {
     expect(TRADING_DEFAULTS).toEqual({
       budget: 10000000,
       minProfit: 0,
+      minTradeProfit: 1000000,
       minRoi: 0,
       minVolume: 0,
       maxPerItem: 0,
@@ -60,7 +62,17 @@ describe('isTradingPrefs', () => {
     }
   });
 
-  it.each(Object.keys(TRADING_DEFAULTS))('rejects a bundle missing %s', (field) => {
+  // A bundle stored before there was a least profit for a trade is whole all the same: the player's budget must not go with it.
+  it('takes a bundle of before the least profit of a trade, and fills it in', () => {
+    const { minTradeProfit, ...older } = CUSTOM;
+    expect(isTradingPrefs(older)).toBe(true);
+    expect(keepTradingPrefs(older)).toEqual({ ...CUSTOM, minTradeProfit: 1000000 });
+    expect(keepTradingPrefs({ ...CUSTOM, extra: 1 })).toEqual(CUSTOM);
+    expect(Object.isFrozen(keepTradingPrefs(CUSTOM))).toBe(true);
+    expect(minTradeProfit).toBe(250000);
+  });
+
+  it.each(Object.keys(TRADING_DEFAULTS).filter((field) => field !== 'minTradeProfit'))('rejects a bundle missing %s', (field) => {
     const partial = { ...TRADING_DEFAULTS };
     delete partial[field];
     expect(isTradingPrefs(partial)).toBe(false);

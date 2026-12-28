@@ -64,7 +64,8 @@ import { PORTFOLIO_SAMPLES, PORTFOLIO_STATES, noPricesOf, portfolioOf } from './
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
-// them too); 'dismiss-notice' dismisses the silent-failure notice that shares the banner slot;
+// them too); 'dismiss-notice' dismisses the silent-failure notice that shares the banner slot, as the
+// trade alert does (components/trading/tradeAlert.js);
 // 'dismiss-update' dismisses the update banner (update.js); 'sources' opens the Sources
 // panel of the top bar; the account chip opens the account menu and its choices work wherever the
 // menu stands (components/accountMenu.js), as does removing an account from it and the way to the
@@ -78,6 +79,9 @@ const GLOBAL_ACTIONS = [
   'open-slayer',
   'dismiss-banner',
   'dismiss-notice',
+  'trade-alert-open',
+  'trade-alert-list',
+  'dismiss-trade-alert',
   'check-update',
   'restart-update',
   'dismiss-update',
@@ -99,7 +103,7 @@ const MARKET_TEXTS = [
   ...['titleText', 'waitingText', 'unsureText', 'noRatesText', 'hardcoreText', 'lostText'].map((name) => marketWords[name]('Test Main')),
   ...['saved', 'not-saved'].map(marketWords.noticeText),
 ].filter((text) => /[.?]$/.test(text)).map((text) => toString(html`${text}`));
-const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked', 'portfolio-checked'];
+const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked', 'trading-alert', 'portfolio-checked'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
   'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'skilling-choose', 'boss-sort', 'boss-state', 'bank-sort',

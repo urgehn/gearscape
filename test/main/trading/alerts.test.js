@@ -5,21 +5,27 @@ import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
 const MINUTE = 60_000;
 const START = 1_800_000_000_000;
 const trade = (id, over = {}) => ({
-  id, name: `Item ${id}`, buy: 1000, sell: 1100, quantity: 50, roi: 0.078, expectedProfit: 100_000, volumePerHour: { low: 900, high: 700 },
-  profitConfidence: { level: 'high' }, fillConfidence: { level: 'high' }, confidence: 'high', freshness: { highAgeMs: MINUTE, lowAgeMs: MINUTE },
-  risks: ['Prices can move before your offers fill.'], ...over,
+  id, name: `Item ${id}`, icon: `Item ${id}.png`, buy: 1000, sell: 1100, netPerUnit: 78, quantity: 50, capital: 50_000, roi: 0.078, expectedProfit: 100_000, potentialProfit: 150_000,
+  volumePerHour: { low: 900, high: 700 }, confidence: 'high', riskLevel: { level: 'low', why: 'Both sides trade often.' }, why: ['It leaves something on each.'], ...over,
+});
+const drop = (id, kind = 'falling') => ({
+  id, kind, name: `Item ${id}`, icon: null, fall: 0.15, before: 1000, price: 850, volumePerHour: { low: 40, high: 60 }, riskLevel: { level: 'high', why: 'It can fall again.' }, why: ['It fell.'],
+  ...(kind === 'steady' ? { buy: 850, sell: 925, netPerUnit: 57, quantity: 70, capital: 59_500, roi: 0.067, potentialProfit: 3990, expectedProfit: 798 }
+    : { buy: null, sell: null, netPerUnit: null, quantity: null, capital: null, roi: null, potentialProfit: null, expectedProfit: null }),
 });
 
-function world({ settings = {}, trades = [trade(1)], activeId = 'hash:1', market = 'main', without = [] } = {}) {
+function world({ settings = {}, trades = [trade(1)], fallen = [], activeId = 'hash:1', market = 'main', without = [] } = {}) {
   const clock = { now: START };
-  const state = { tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minutes: 15, ...settings }, trades, activeId, market: { 'hash:1': market, 'hash:2': market }, stamp: 'p1' };
+  const state = { tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minutes: 15, ...settings }, trades, fallen, activeId, market: { 'hash:1': market, 'hash:2': market }, stamp: 'p1' };
   let tick = null;
   const setIntervalImpl = vi.fn((run, ms) => { tick = { run, ms }; return 7; });
   const clearIntervalImpl = vi.fn();
   const look = vi.fn(async () => state.trades);
+  const drops = vi.fn(async () => state.fallen);
   const notify = vi.fn(async () => true);
+  const onAlert = vi.fn();
   const parts = {
-    settings: { get: () => ({ tradingAlerts: state.tradingAlerts }) }, activeId: () => state.activeId, look, notify,
+    settings: { get: () => ({ tradingAlerts: state.tradingAlerts }) }, activeId: () => state.activeId, look, drops, notify, onAlert,
     marketOf: (id) => state.market[id], stampOf: () => state.stamp,
     now: () => clock.now, setIntervalImpl, clearIntervalImpl,
   };
@@ -31,7 +37,8 @@ function world({ settings = {}, trades = [trade(1)], activeId = 'hash:1', market
       await tick.run();
     }
   };
-  return { alerts, state, clock, look, notify, pass, setIntervalImpl, clearIntervalImpl, tick: () => tick };
+  const told = () => notify.mock.calls.map(([{ title }]) => title);
+  return { alerts, state, clock, look, drops, notify, onAlert, told, pass, setIntervalImpl, clearIntervalImpl, tick: () => tick };
 }
 
 describe('trade alerts', () => {
@@ -42,7 +49,7 @@ describe('trade alerts', () => {
     await pass(1);
     expect(look).toHaveBeenCalledExactlyOnceWith('hash:1');
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0][0]).toMatchObject({ itemId: 1, title: expect.stringContaining('Item 1'), body: expect.stringContaining('Buy 50') });
+    expect(notify.mock.calls[0][0]).toEqual({ itemId: 1, picture: 'Item 1.png', title: 'Item 1: about 100K gp expected', body: expect.stringContaining('Buy 50 at 1,000 or less, sell at 1,100') });
 
     await pass(14);
     expect(look).toHaveBeenCalledTimes(1);
@@ -62,6 +69,14 @@ describe('trade alerts', () => {
     state.tradingAlerts = { ...state.tradingAlerts, enabled: true };
     await pass(1);
     expect(look).toHaveBeenCalledTimes(1);
+  });
+
+  it('are on for a player who never set anything', async () => {
+    const { alerts, notify, pass, state } = world();
+    state.tradingAlerts = undefined;
+    alerts.start();
+    await pass(1);
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it('ask for nothing without an account', async () => {
@@ -129,7 +144,7 @@ describe('trade alerts', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it.each(['marketOf', 'stampOf'])('cannot be made without %s', (name) => {
+  it.each(['marketOf', 'stampOf', 'drops', 'onAlert'])('cannot be made without %s', (name) => {
     expect(() => world({ without: [name] })).toThrow(TypeError);
   });
 
@@ -164,13 +179,60 @@ describe('trade alerts', () => {
     expect(look).toHaveBeenCalledTimes(3);
   });
 
-  it('tell again of a trade whose notification could not be shown', async () => {
-    const { alerts, notify, pass } = world();
-    notify.mockResolvedValueOnce(false);
+  // The page shows every alert, so one that the computer would not show was told of all the same.
+  it('hand every alert to the page with all its figures, shown by the computer or not, and tell of it once', async () => {
+    const { alerts, notify, onAlert, pass } = world();
+    notify.mockResolvedValue(false);
+    alerts.start();
+    await pass(31);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(onAlert).toHaveBeenCalledExactlyOnceWith('hash:1', expect.objectContaining({
+      kind: 'flip', itemId: 1, icon: 'Item 1.png', at: START + MINUTE, buy: 1000, sell: 1100, netPerUnit: 78, quantity: 50, expectedProfit: 100_000, potentialProfit: 150_000, roi: 0.078,
+      volumePerHour: { low: 900, high: 700 }, riskLevel: { level: 'low', why: 'Both sides trade often.' }, reason: 'It leaves something on each.',
+    }));
+  });
+
+  it('do not tell of the same trade again while it stays, and do once it was gone and four hours went by', async () => {
+    const { alerts, state, told, pass } = world();
+    alerts.start();
+    await pass(300);
+    expect(told()).toHaveLength(1);
+    state.trades = [];
+    await pass(15);
+    state.trades = [trade(1)];
+    await pass(15);
+    expect(told()).toHaveLength(2);
+  });
+
+  it('tell of a price that falls, never as something to buy, and again when it has steadied', async () => {
+    const { alerts, state, notify, told, pass } = world({ trades: [], fallen: [drop(1)] });
+    alerts.start();
+    await pass(16);
+    expect(told()).toEqual(['Item 1 fell 15% and is still falling']);
+    expect(notify.mock.calls[0][0].body).toContain('Not a reason to buy.');
+    expect(notify.mock.calls[0][0].body).not.toMatch(/Buy \d/);
+    await pass(4 * 60);
+    state.fallen = [drop(1, 'steady')];
+    await pass(15);
+    expect(told()).toEqual(['Item 1 fell 15% and is still falling', 'Item 1 has steadied after falling 15%']);
+    expect(notify.mock.calls[1][0].body).toContain('A possible buy. Buy 70 at 850 or less');
+  });
+
+  it('tell of one trade, one fall and one steady price at a look at the most, the trade on top, the next ones at the next', async () => {
+    const { alerts, told, pass } = world({ trades: [trade(1), trade(2)], fallen: [drop(3), drop(4), drop(5, 'steady')] });
     alerts.start();
     await pass(1);
+    expect(told().map((title) => title.slice(0, 6))).toEqual(['Item 3', 'Item 5', 'Item 1']);
     await pass(15);
-    expect(notify).toHaveBeenCalledTimes(2);
+    expect(told().slice(3).map((title) => title.slice(0, 6))).toEqual(['Item 4', 'Item 2']);
+  });
+
+  it('do not look for falls where the player wants none', async () => {
+    const { alerts, drops, told, pass } = world({ settings: { drops: false }, fallen: [drop(3)] });
+    alerts.start();
+    await pass(1);
+    expect(drops).not.toHaveBeenCalled();
+    expect(told()).toHaveLength(1);
   });
 
   it('stop with the app', () => {

@@ -38,6 +38,7 @@ import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { setFold } from './components/fold.js';
 import { createPictureRetry, pictureFailed } from './components/itemIcon.js';
 import { sourcesPanel } from './components/sources.js';
+import { alertBanner, alertsAfter } from './components/trading/tradeAlert.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
 import { createRenewal } from './renewal.js';
@@ -88,12 +89,13 @@ const page = {
 
 // What the frame shows. `view` is the router: the id of the view on screen. `banner` is the
 // payload of the last 'slayer-task-changed' that did not bring the Slayer view up, or null.
+// `tradeAlerts`: the trade alerts that came since the player last put one away, { accountId, alert } each, the newest first.
 // `update` is the { version, url } of a newer release the main process offered, or null for none
 // or one the player dismissed.
 // `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
 // opens, { data, failed, removing? } while it is open (data null until it has loaded; removing: the
 // account whose removal it asks about), null while it is closed.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, notice: null, checkRequested: false, update: null, updateState: 'idle', updateReason: null, updatePercent: 0, updateFailedBefore: false, sources: false, menu: null, installed: null });
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, notice: null, tradeAlerts: [], checkRequested: false, update: null, updateState: 'idle', updateReason: null, updatePercent: 0, updateFailedBefore: false, sources: false, menu: null, installed: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -213,7 +215,7 @@ function renderFrame(state) {
   // element is needed in the page. It is outside the content area, so a view reload never wipes it.
   // Composed as an array (render joins it): a SafeHtml has no toString, so `a + b` would coerce to
   // "[object Object]" — the renderer must never string-concatenate two builder results.
-  setHtml(page.banner, [noticeBanner(state.notice), taskBanner(state.banner, Date.now())]);
+  setHtml(page.banner, [noticeBanner(state.notice), alertBanner(state.tradeAlerts, Date.now()), taskBanner(state.banner, Date.now())]);
 }
 
 function stateOf(view) {
@@ -248,11 +250,20 @@ let toldOf = null;
 
 // Follows an event about an account (afterAccountEvent): opens the view on screen anew, or loads it behind what stands there.
 function followAccount(event, payload) {
+  // Its prices are of the main game, and its trade is for the account it was found for.
+  if (event === 'market-changed' || payload?.activeId !== toldOf) store.set({ tradeAlerts: [] });
   const shown = { accountId: toldOf, viewId: store.get().view, isChanging: loader.shown().state?.changing === true };
   const does = afterAccountEvent(shown, event, payload);
   if (event === 'account-changed') toldOf = payload?.activeId ?? null;
   if (does === 'open') navigate(store.get().view).catch((error) => console.error('The page could not be opened for another account:', error));
   if (does === 'reload') loader.reloadSoon();
+}
+
+// The page of the item an alert is about, or the list of the alerts where it is about none. The notice has done its part then.
+function showAlert(itemId) {
+  store.set({ tradeAlerts: [] });
+  return navigate('ge-trading', viewById(VIEWS, 'ge-trading').opened(itemId))
+    .catch((error) => console.error('The trade of an alert could not be shown:', error));
 }
 
 // Scrolls the view back just far enough that the start of one of its elements is in sight.
@@ -438,6 +449,12 @@ const GLOBAL = {
     // "Dismiss" of the silent-failure notice.
     'dismiss-notice': () => {
       store.set({ notice: null });
+    },
+    // The notice of a trade alert: to the page of its item, to the list of them all, or away.
+    'trade-alert-open': (ctx, { item }) => showAlert(Number(item)),
+    'trade-alert-list': () => showAlert(null),
+    'dismiss-trade-alert': () => {
+      store.set({ tradeAlerts: [] });
     },
     // "Check for updates": asks the main process. Its answer is told to the player, which that of a
     // check of the background is not (frame.js).
@@ -753,9 +770,13 @@ async function start() {
   api.on('trading-checked', () => {
     if (reloadsOn(loader.shown().view, 'trading-checked') && !renewal.holds()) loader.reloadSoon();
   });
+  // A trade alert was sent (main/trading/alerts.js): it stands on top of whichever page is open.
+  api.on('trading-alert', (payload) => {
+    store.set({ tradeAlerts: alertsAfter(store.get().tradeAlerts, payload, toldOf) });
+    if (reloadsOn(loader.shown().view, 'trading-alert') && !renewal.holds()) loader.reloadSoon();
+  });
   // A trade alert was clicked: the page of its item.
-  api.on('trading-open', ({ itemId }) => navigate('ge-trading', viewById(VIEWS, 'ge-trading').opened(itemId))
-    .catch((error) => console.error('The trade of an alert could not be shown:', error)));
+  api.on('trading-open', ({ itemId }) => showAlert(itemId));
   // What the portfolio of an account waited for is there, or did not come (main/portfolio/desk.js).
   api.on('portfolio-checked', ({ accountId }) => {
     if (accountId !== store.get().account?.id) return;

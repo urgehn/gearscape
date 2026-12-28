@@ -23,7 +23,7 @@ import { createRecordFinder } from '../../../src/main/market/recordOf.js';
 import { createMarketStore } from '../../../src/main/market/store.js';
 import { createPortfolioAlerts } from '../../../src/main/portfolio/alerts.js';
 import { createPortfolioFiles } from '../../../src/main/portfolio/files.js';
-import { createPastPrices } from '../../../src/main/portfolio/past.js';
+import { DAY_AGO, createPastPrices } from '../../../src/main/portfolio/past.js';
 import { createGearWatch } from '../../../src/main/portfolio/watch.js';
 import { createSettings } from '../../../src/main/settings.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
@@ -35,6 +35,7 @@ import { MARKET_VERSION, emptyMarket } from '../../../src/shared/market/file.js'
 import { addEntry, seeOffers } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS, readPortfolioSettings } from '../../../src/shared/portfolio/settings.js';
 import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
+import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { addFill, closeTrade, startTrade } from '../../../src/shared/trading/ledger.js';
 import { milestones, transports } from '../../shared/progress/goalData.js';
 import * as fx from '../../shared/setup/data.js';
@@ -157,10 +158,11 @@ async function writeTrades(trades, account, mapping) {
   });
 }
 
-// What makes a price show wherever one can: both kinds of alerts are on, and the gear has to move by little to be told of.
+// What makes a price show wherever one can: both kinds of alerts are on, no trade is too small, and the gear has to move by little to be told of.
 const SETTINGS = {
   selectedAccountId: ACCOUNT,
-  tradingAlerts: { ...ALERT_DEFAULTS, enabled: true },
+  tradingPrefs: { ...TRADING_DEFAULTS, minTradeProfit: 0 },
+  tradingAlerts: ALERT_DEFAULTS,
   portfolio: { ...PORTFOLIO_DEFAULTS, alerts: true, moveGp: 100_000 },
 };
 
@@ -268,9 +270,9 @@ export const ASKED_TOO = [
 // --- the parts ------------------------------------------------------------------------------------
 
 // The engines over the parts of a world, with the one way to a price before them.
-function enginesOf({ datasets, timeseries, pastPrices, marketStore, marketDesk, ...parts }) {
+function enginesOf({ datasets, timeseries, pastPrices, dayPrices, marketStore, marketDesk, ...parts }) {
   const { marketOf, stampOf, held, change } = marketStore;
-  const gate = createPriceGate({ datasets, timeseries, pastPrices, marketOf, stampOf, viewOf: marketDesk.view });
+  const gate = createPriceGate({ datasets, timeseries, pastPrices, dayPrices, marketOf, stampOf, viewOf: marketDesk.view });
   return createEngines({ gate, marketFile: held, changeMarket: (id, fn) => change(parts.store.get(id), fn), ...parts });
 }
 
@@ -414,7 +416,7 @@ async function openIn(dir, { market, prices, unlocked }) {
     isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
   });
   const engines = enginesOf({
-    datasets, timeseries: createTimeseriesCache({ http, now }), pastPrices: createPastPrices({ http, now }), marketStore, marketDesk,
+    datasets, timeseries: createTimeseriesCache({ http, now }), pastPrices: createPastPrices({ http, now }), dayPrices: createPastPrices({ http, now, ...DAY_AGO }), marketStore, marketDesk,
     store, settings, tables, isUnlocked: licensing.isUnlocked, trades, portfolioFiles, gearWatch, now,
     emit, yieldImpl: () => Promise.resolve(),
   });
@@ -425,7 +427,13 @@ async function openIn(dir, { market, prices, unlocked }) {
     setIntervalImpl: (work) => timers.push(work), clearIntervalImpl: () => {},
     notify: async (alert) => notified.push(alert) > 0,
   };
-  const tradeAlerts = createTradeAlerts({ ...alertParts, look: engines.trading.look });
+  const tradeAlerts = createTradeAlerts({
+    ...alertParts, look: engines.trading.look, drops: engines.trading.drops,
+    onAlert: (accountId, alert) => {
+      engines.trading.noteAlert(accountId, alert);
+      emit('trading-alert', { accountId, alert });
+    },
+  });
   const portfolioAlerts = createPortfolioAlerts({ ...alertParts, desk: engines.portfolio });
   tradeAlerts.start();
   portfolioAlerts.start();

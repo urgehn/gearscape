@@ -203,6 +203,12 @@ export const TRADE_ACTIONS = Object.freeze({
     await ctx.reload();
   },
 
+  async 'alert-drops'(ctx) {
+    await saveAlerts(ctx, (stored) => ({ ...alertsFrom(stored, ctx.state.alertDraft), drops: !stored.drops }));
+    delete ctx.state.alertDraft;
+    await ctx.reload();
+  },
+
   async 'alert-apply'(ctx) {
     await saveAlerts(ctx, (stored) => alertsFrom(stored, ctx.state.alertDraft));
     delete ctx.state.alertDraft;

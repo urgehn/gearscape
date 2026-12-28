@@ -14,6 +14,7 @@ export const MINUTE = 60 * SECOND;
 export const BASE_PREFS = Object.freeze({
   budget: 100_000_000,
   minProfit: 0,
+  minTradeProfit: 0,
   minRoi: 0,
   minVolume: 0,
   maxPerItem: 0,

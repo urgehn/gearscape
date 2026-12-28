@@ -20,9 +20,10 @@ export const specs = (count) => Array.from({ length: count }, (_, i) => {
 
 export const playsIn = (...markets) => playsAt(NOW, ...markets);
 
-// file: the market file of the account, that of one that always played in the main game unless told otherwise. The gate goes by
+// day: what the items cost a day ago, { [id]: { high, low } }, or null for a world that does not know. An item can bring the last
+// days of its price as `days`. file: the market file of the account, that of one that always played in the main game unless told otherwise. The gate goes by
 // `market`, which is that of the last period.
-export function world({ items = specs(3), mode = 'main', unlocked = true, prefs = {}, ledger = emptyLedger(), hold = false, source, file = playsIn(['main']) } = {}) {
+export function world({ items = specs(3), mode = 'main', unlocked = true, prefs = {}, ledger = emptyLedger(), hold = false, source, file = playsIn(['main']), day = null } = {}) {
   const clock = { now: NOW };
   const given = inputs(items);
   const data = {
@@ -33,12 +34,13 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   };
   const account = { id: ID, rsn: 'Test Main', mode, manual: { trading: { watchlist: [] } } };
   const accounts = new Map([[ID, account]]);
-  const state = { unlocked, file, broken: new Set(), stale: new Set(), ledger, prefs: { ...TRADING_DEFAULTS, budget: 100_000_000, ...prefs } };
+  const state = { unlocked, file, broken: new Set(), stale: new Set(), ledger, prefs: { ...TRADING_DEFAULTS, budget: 100_000_000, minTradeProfit: 0, ...prefs }, day };
   const waiting = [];
   const held = new Map();
-  const fetchSeries = async (id) => {
+  const fetchSeries = async (id, lookback) => {
     if (hold) await new Promise((resolve) => waiting.push(resolve));
     if (state.broken.has(id)) throw new Error('offline');
+    if (lookback === '7d') return { timestep: 3600, points: items.find((item) => item.id === id).days ?? [] };
     // past: what it traded at during the day, where that is not what it trades at now.
     const { low, high, avg5m, past = { low, high } } = items.find((item) => item.id === id);
     const answer = { timestep: 300, points: series(() => avg(past.high, past.low, avg5m?.highPriceVolume ?? 0, avg5m?.lowPriceVolume ?? 0), clock.now) };
@@ -62,7 +64,8 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   const datasets = { get: async (name, options) => (await read([name], options))[name], refresh: async () => {}, status };
   // Of which markets a record can be said to be is a matter of the file.
   const viewOver = () => ({ canSay: marketView(state.file, { name: null, listed: null, isFirstSight: false, isClockWrong: false }).canSay });
-  const gate = openGate({ datasets, timeseries, market: file.periods.at(-1)?.market ?? 'unknown', viewOver });
+  const dayPrices = { ask: vi.fn(async () => state.day !== null), held: () => (state.day === null ? null : { at: clock.now, prices: state.day }), state: () => (state.day === null ? 'failed' : 'ready') };
+  const gate = openGate({ datasets, timeseries, dayPrices, market: file.periods.at(-1)?.market ?? 'unknown', viewOver });
   // What the player or a look at the game says of where the character plays: the file and the gate go together.
   const play = (...markets) => {
     state.file = playsIn(...markets);
@@ -74,7 +77,7 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
     settings: { get: () => ({ tradingPrefs: state.prefs, ...state.other }) }, trades, isUnlocked: () => state.unlocked, emit, now: () => clock.now, waitMs: 20,
   });
   const asked = () => timeseries.get.mock.calls.map(([id]) => id);
-  return { desk, gate, play, clock, data, accounts, account, state, timeseries, trades, emit, read, asked, release: () => waiting.splice(0).forEach((go) => go()) };
+  return { desk, gate, play, clock, data, accounts, account, state, timeseries, dayPrices, trades, emit, read, asked, release: () => waiting.splice(0).forEach((go) => go()) };
 }
 
 // A ledger with one open trade in an item: `quantity` bought at 1,000 an hour ago.

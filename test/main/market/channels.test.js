@@ -271,7 +271,7 @@ for (const unlocked of [true, false]) {
           for (const [which, item] of [['first', 'Shark'], ['second', 'Anglerfish']]) {
             const { told, requested } = worlds[which];
             expect(told).toHaveLength(2);
-            expect(told[0].title).toMatch(new RegExp(`^${item}: about [\\d,]+ gp expected$`));
+            expect(told[0].title).toMatch(new RegExp(`^${item}: about [\\d.]+[KM]? gp expected$`));
             expect(told[1].title).toMatch(/^\d+ things about your gear$/);
             for (const asked of [/^prices$/, /^prices-5m$/, /^prices-1h$/, /^money-making$/, /timeseries\?id=/, /1h\?timestamp=/]) {
               expect(requested).toContainEqual(expect.stringMatching(asked));
@@ -339,7 +339,7 @@ describe('the source', () => {
   });
 
   // By the name alone and not by its call, since a file can import it under another one.
-  it('makes the histories and the prices of 30 days ago in index.js alone', () => {
+  it('makes the histories and the prices of 30 days and of a day ago in index.js alone', () => {
     expect(naming(/(?<!function )\bcreateTimeseriesCache\b/)).toEqual(['src/main/index.js']);
     expect(naming(/(?<!function )\bcreatePastPrices\b/)).toEqual(['src/main/index.js']);
   });
@@ -347,7 +347,7 @@ describe('the source', () => {
   // The names under which code holds prices as they come, whatever the form of the function that is given them. The desk of Bank is
   // handed the prices of 30 days ago as `past`. What the gate gives it and what it hands on is called that too, so for that name only
   // what the desk is made from is read.
-  const PRICES_AS_THEY_COME = /\b(?:datasets|timeseries|pastPrices)\b/g;
+  const PRICES_AS_THEY_COME = /\b(?:datasets|timeseries|pastPrices|dayPrices)\b/g;
   const DESK_OF_BANK = /\b(?:function createPortfolioDesk|const createPortfolioDesk =)\s*\((.*?)\)\s*(?:=>\s*)?\{\n/s;
   function pricesHeldBy(code) {
     const parts = DESK_OF_BANK.exec(code)?.[1] ?? '';

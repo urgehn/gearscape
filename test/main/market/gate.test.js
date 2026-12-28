@@ -7,7 +7,7 @@ const OTHER = '-7300125546018823941';
 
 const copyOf = (name) => ({ value: { of: name }, fetchedAt: 1798400000000 });
 
-// The three sources of prices, each call of them written down. `missing` are the datasets without a copy.
+// The four sources of prices, each call of them written down. `missing` are the datasets without a copy.
 function sources({ missing = [] } = {}) {
   return {
     datasets: {
@@ -18,6 +18,7 @@ function sources({ missing = [] } = {}) {
     },
     timeseries: { get: vi.fn(async () => ({ timestep: 300, points: [] })), held: vi.fn(() => ({ timestep: 300, points: [] })) },
     pastPrices: { ask: vi.fn(async () => true), held: vi.fn(() => ({ at: 1, prices: {} })), state: vi.fn(() => 'ready') },
+    dayPrices: { ask: vi.fn(async () => true), held: vi.fn(() => ({ at: 2, prices: {} })), state: vi.fn(() => 'renewing') },
   };
 }
 
@@ -31,8 +32,8 @@ function gateOver(accounts, from = sources()) {
   });
 }
 
-const wasAsked = ({ datasets, timeseries, pastPrices }) =>
-  [datasets.get, datasets.refresh, timeseries.get, timeseries.held, pastPrices.ask, pastPrices.held, pastPrices.state].filter((spy) => spy.mock.calls.length > 0).length;
+const wasAsked = ({ datasets, timeseries, pastPrices, dayPrices }) =>
+  [datasets.get, datasets.refresh, timeseries.get, timeseries.held, ...[pastPrices, dayPrices].flatMap(({ ask, held, state }) => [ask, held, state])].filter((spy) => spy.mock.calls.length > 0).length;
 
 describe('createPriceGate', () => {
   it.each(['marketOf', 'stampOf', 'viewOf'])('throws without %s', (missing) => {
@@ -42,12 +43,13 @@ describe('createPriceGate', () => {
     expect(() => createPriceGate({ ...parts, [missing]: undefined })).toThrow(missing);
   });
 
-  it.each([['datasets', 'get'], ['datasets', 'refresh'], ['datasets', 'status'], ['timeseries', 'get'], ['timeseries', 'held'], ['pastPrices', 'ask'], ['pastPrices', 'held'], ['pastPrices', 'state']])(
+  it.each([['datasets', 'get'], ['datasets', 'refresh'], ['datasets', 'status'], ['timeseries', 'get'], ['timeseries', 'held'], ['pastPrices', 'ask'], ['pastPrices', 'held'], ['pastPrices', 'state'], ['dayPrices', 'ask'], ['dayPrices', 'held'], ['dayPrices', 'state']])(
     'throws where %s cannot %s',
     (name, method) => {
       const parts = { ...sources(), marketOf: () => 'main', stampOf: () => '', viewOf: () => null };
       expect(() => createPriceGate({ ...parts, [name]: { ...parts[name], [method]: undefined } })).toThrow(name);
-      expect(() => createPriceGate({ ...parts, [name]: undefined })).toThrow(name);
+      // Without the prices of a day ago no fall is known, which is no reason not to start.
+      if (name !== 'dayPrices') expect(() => createPriceGate({ ...parts, [name]: undefined })).toThrow(name);
     },
   );
 
@@ -200,6 +202,26 @@ describe('a market that changes while somebody waits', () => {
     const error = await prices.past.ask().catch((failed) => failed);
     expect(error).toBeInstanceOf(Error);
     expect(`${error.message} ${error.stack}`).not.toContain(ID);
+  });
+
+  it('has the prices of a day ago of the main game alone, and none where nobody handed them in', async () => {
+    const from = sources();
+    const accounts = { [ID]: { market: 'main', stamp: 'a' }, [OTHER]: { market: 'hardcore', stamp: 'a' } };
+    const gate = gateOver(accounts, from);
+    const { day } = gate.pricesOf(ID);
+    expect([await day.ask(), day.held(), day.state()]).toEqual([true, { at: 2, prices: {} }, 'renewing']);
+    accounts[ID] = { market: 'unknown', stamp: 'b' };
+    from.dayPrices.ask.mockClear();
+    for (const closed of [day, gate.pricesOf(OTHER).day]) {
+      await expect(closed.ask()).rejects.toThrow();
+      expect([closed.held(), closed.state()]).toEqual([null, 'off']);
+    }
+    expect(from.dayPrices.ask).not.toHaveBeenCalled();
+
+    const { dayPrices, ...older } = sources();
+    const without = gateOver({ [ID]: { market: 'main', stamp: 'a' } }, older).pricesOf(ID).day;
+    expect([await without.ask(), without.held()]).toEqual([false, null]);
+    expect(dayPrices.ask).not.toHaveBeenCalled();
   });
 
   // Whoever waits for a try tells its pages once, by the promise of it.

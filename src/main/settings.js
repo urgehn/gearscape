@@ -8,7 +8,7 @@ import { PORTFOLIO_DEFAULTS, isPortfolioSettings, keepPortfolioSettings } from '
 import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../shared/setup/risk.js';
 import { DEFAULT_THEME, THEME_IDS } from '../shared/themes.js';
 import { ALERT_DEFAULTS, isAlertSettings, keepAlertSettings } from '../shared/trading/alerts.js';
-import { TRADING_DEFAULTS, isTradingPrefs } from '../shared/trading/prefs.js';
+import { TRADING_DEFAULTS, isTradingPrefs, keepTradingPrefs } from '../shared/trading/prefs.js';
 import { readJson, writeJsonAtomic } from './jsonFile.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -147,16 +147,7 @@ const KEEP = {
   installed: (value) => (value === null ? null : Object.freeze({ version: value.version, builtAt: value.builtAt, since: value.since, previous: value.previous ?? null })),
   unlock: (value) =>
     value === null ? null : Object.freeze(typeof value.sig === 'string' ? { key: value.key, verifiedAt: value.verifiedAt, sig: value.sig } : { key: value.key, verifiedAt: value.verifiedAt }),
-  tradingPrefs: (v) =>
-    Object.freeze({
-      budget: v.budget,
-      minProfit: v.minProfit,
-      minRoi: v.minRoi,
-      minVolume: v.minVolume,
-      maxPerItem: v.maxPerItem,
-      style: v.style,
-      riskTolerance: v.riskTolerance,
-    }),
+  tradingPrefs: keepTradingPrefs,
   tradingAlerts: keepAlertSettings,
   portfolio: keepPortfolioSettings,
 };

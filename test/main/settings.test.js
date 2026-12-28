@@ -36,13 +36,14 @@ const DEFAULTS = {
   tradingPrefs: {
     budget: 10000000,
     minProfit: 0,
+    minTradeProfit: 1000000,
     minRoi: 0,
     minVolume: 0,
     maxPerItem: 0,
     style: 'balanced',
     riskTolerance: 'medium',
   },
-  tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
+  tradingAlerts: { enabled: true, drops: true, minutes: 15, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
   tradingIntroSeen: false,
   portfolio: {
     watch: true, minValue: 1000000, idleDays: 30, moveShare: 0.15, moveGp: 1000000,
@@ -974,6 +975,7 @@ describe('trading preferences', () => {
   const PREFS = {
     budget: 2500000,
     minProfit: 1000,
+    minTradeProfit: 250000,
     minRoi: 1.5,
     minVolume: 100,
     maxPerItem: 500000,
@@ -1015,7 +1017,7 @@ describe('trading preferences', () => {
 });
 
 describe('trading alerts and the introduction', () => {
-  const ALERTS = { enabled: true, minutes: 15, minProfit: 50000, minRoi: 0.02, minConfidence: 'high', minVolume: 10 };
+  const ALERTS = { enabled: true, drops: false, minutes: 15, minProfit: 50000, minRoi: 0.02, minConfidence: 'high', minVolume: 10 };
 
   it('saves a valid bundle, drops stray keys and reads it back', async () => {
     const settings = createSettings(file);
@@ -1032,6 +1034,17 @@ describe('trading alerts and the introduction', () => {
     await settings.load();
     await settings.set({ tradingAlerts: ALERTS });
     expect(await settings.set({ tradingAlerts: { enabled: false }, tradingIntroSeen: 'yes' })).toMatchObject({ tradingAlerts: ALERTS, tradingIntroSeen: false });
+  });
+
+  // Version 2.4.2-beta.16 stored both without the fields that came after it. Whoever set a budget there, or left the alerts off,
+  // must find that as it was.
+  it('keeps the budget and the alerts of a file from before the least profit of a trade and the alerts of falls', async () => {
+    const { minTradeProfit, ...prefs } = { ...DEFAULTS.tradingPrefs, budget: 300_000_000, riskTolerance: 'low' };
+    const { drops, ...alerts } = { ...DEFAULTS.tradingAlerts, enabled: false, minutes: 30 };
+    await fs.writeFile(file, JSON.stringify({ ...DEFAULTS, theme: 'default', tradingPrefs: prefs, tradingAlerts: alerts }));
+    const loaded = await createSettings(file).load();
+    expect(loaded.tradingPrefs).toEqual({ ...prefs, minTradeProfit });
+    expect(loaded.tradingAlerts).toEqual({ ...alerts, drops });
   });
 
   // What the version before this one stored is kept as it is: the new keys only come beside it.
