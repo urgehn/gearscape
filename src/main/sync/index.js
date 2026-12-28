@@ -100,6 +100,8 @@ function addressOf(account) {
 // whether the table of Hardcore Worlds lists it (listedOf()).
 // onSnapshot(account, snapshot, verdict): told of every snapshot of a logged-in account the store has, once for each verdict of
 // the judge, and of one that is taken after the store took it. snapshot: as parseExporterSnapshot() gives it (exporter.js).
+// missed(name, before) → the snapshots of that normalised name from before that time that somebody who looks more often has read
+// since the last call, the oldest first (exchange/watch.js). Those between two looks of the sync are taken in like its own.
 export function createSync({
   settings,
   store,
@@ -112,6 +114,7 @@ export function createSync({
   detectWindows,
   emit,
   onSnapshot = () => {},
+  missed = () => [],
   wantsListed = () => false,
   setIntervalImpl = setInterval,
   clearIntervalImpl = clearInterval,
@@ -123,6 +126,7 @@ export function createSync({
   if (typeof detectWindows !== 'function') throw new TypeError('createSync: detectWindows must be a function');
   if (typeof emit !== 'function') throw new TypeError('createSync: emit must be a function');
   if (typeof onSnapshot !== 'function') throw new TypeError('createSync: onSnapshot must be a function');
+  if (typeof missed !== 'function') throw new TypeError('createSync: missed must be a function');
   if (typeof wantsListed !== 'function') throw new TypeError('createSync: wantsListed must be a function');
   if (typeof tableOf !== 'function') throw new TypeError('createSync: tableOf must be a function');
   if (typeof markets?.know !== 'function' || typeof markets.held !== 'function') throw new TypeError('createSync: expected the market files');
@@ -164,6 +168,7 @@ export function createSync({
   let hiddenChanges = 0; // how often the hidden accounts changed in this run
   const exporterFiles = new Map(); // what readExporterSnapshots() remembers of the files it has read
   const snapshotOrder = createSnapshotOrder(); // of the exporter snapshots that were applied, by normalised rsn
+  const lookedAt = new Map(); // normalised rsn -> the time of the last snapshot that was looked at, whatever came of it
   let exporterNames = new Set(); // normalised rsns the exporter folder holds a snapshot for
   let exporterFresh = []; // { id, at }[]: accounts whose snapshot says LOGGED_IN and is younger than ONLINE_MS
   let exporterOnline = []; // those of them that count as logged in now, see whoIsOnline()
@@ -428,6 +433,13 @@ export function createSync({
     return true;
   }
 
+  // The snapshots of that name from between the last one that was looked at and the one of now. The judge is never shown one
+  // from before what it has seen, not even where that one was held: it goes by what the last one left behind.
+  function missedBefore(name, at) {
+    const last = lookedAt.get(name) ?? -Infinity;
+    return missed(name, at).filter(({ timestamp }) => timestamp > last);
+  }
+
   // tally.news counts the snapshots something came of, also when the step ends in a failure.
   async function syncExporter(dir, tally = { news: 0 }) {
     const [names, fresh] = [new Set(), []];
@@ -448,10 +460,13 @@ export function createSync({
         // The plugin rewrites its files every few seconds and the store counts a newer capture time
         // as a change, so a snapshot is applied once per timestamp, and an older file is no news.
         if (!snapshotOrder.isNext(name, snapshot.timestamp)) continue;
-        try {
-          if (await takeSnapshot(name, snapshot)) tally.news += 1;
-        } catch (error) {
-          failure ??= error;
+        for (const one of [...missedBefore(name, snapshot.timestamp), snapshot]) {
+          lookedAt.set(name, one.timestamp);
+          try {
+            if (await takeSnapshot(name, one)) tally.news += 1;
+          } catch (error) {
+            failure ??= error;
+          }
         }
       }
       const time = now();

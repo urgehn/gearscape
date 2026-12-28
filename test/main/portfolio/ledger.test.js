@@ -1,7 +1,8 @@
 // Made-up evenings at the Grand Exchange, played through the whole app from RuneLite's files to what the page answers
 // (test/main/app.js), and held against books that are kept here by other means: what was bought and sold, how many of an item there
 // are, and what the sales earned. The player gives several orders at once, collects them bit by bit, cancels some, uses the bank,
-// starts GearScape again, and is away for hours while the orders go on.
+// starts GearScape again, and is away for hours while the orders go on. Four in ten of what the plugin writes comes and goes while
+// the sync looks elsewhere, as it does in the app.
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,6 +34,7 @@ const idsOf = (counts) => [...counts].filter(([id]) => id !== SHARK).flatMap(([i
 
 async function evening(seed) {
   const random = rng(seed);
+  const luck = rng(seed + 1_000_000); // of the looks, apart from what the player does
   const pick = (count) => Math.floor(random() * count);
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-ledger-'));
   let time = T0;
@@ -71,7 +73,9 @@ async function evening(seed) {
         slot: order.slot, itemId: order.id, listedPrice: order.price, totalQuantity: order.total, completedQuantity: order.done, spent: order.price * order.done, state: stateOf(order),
       })),
     });
-    await app.look();
+    const isMissed = luck() < 0.4;
+    await (isMissed ? app.glance() : app.look());
+    return !isMissed;
   }
 
   const isRunning = (order) => order !== null && !order.isCancelled && order.done < order.total;
@@ -115,9 +119,12 @@ async function evening(seed) {
       }
       return { isBankOpen: true };
     } else if (roll < 0.97) {
+      // What came in the seconds before GearScape is closed, and is gone when it starts, it does not know of.
+      await app.look();
       app.quit();
       await open();
     } else {
+      await app.look();
       app.quit();
       time += 5 * 60 * 60_000;
       for (const order of running) order.done = Math.min(order.total, order.done + pick(order.total + 1));
@@ -171,8 +178,7 @@ async function evening(seed) {
     await look({ isBankOpen: true });
     await look({ isBankOpen: true });
     for (let step = 0; step < STEPS; step += 1) {
-      await look(await act());
-      await compare();
+      if (await look(await act())) await compare();
     }
     return orders.filter(({ seen }) => seen > 0).length;
   } finally {

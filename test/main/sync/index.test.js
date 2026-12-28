@@ -10,6 +10,7 @@ import { createSettings } from '../../../src/main/settings.js';
 import { createSlayerWatch } from '../../../src/main/slayerWatch.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
 import { hiscoresUrl, tableOfMarket } from '../../../src/main/sync/hiscores.js';
+import { parseExporterSnapshot } from '../../../src/main/sync/exporter.js';
 import { createSync } from '../../../src/main/sync/index.js';
 import { addEntry, setMark } from '../../../src/shared/portfolio/book.js';
 import { observe } from '../../../src/shared/portfolio/use.js';
@@ -104,7 +105,7 @@ async function installRunelite(dir) {
 
 // Builds the app's sync stack the way src/main/index.js does: load settings and accounts, then
 // create the orchestrator. Returns it with the handles the tests steer and inspect.
-async function startApp({ time = START, onSnapshot, worlds = madeUpWorlds({ other: [540] }) } = {}) {
+async function startApp({ time = START, onSnapshot, missed, worlds = madeUpWorlds({ other: [540] }) } = {}) {
   const clock = { time };
   const now = () => clock.time;
   const settings = createSettings(settingsFile());
@@ -147,6 +148,7 @@ async function startApp({ time = START, onSnapshot, worlds = madeUpWorlds({ othe
       hooks.afterEvent?.(event, payload);
     },
     onSnapshot,
+    missed,
     setIntervalImpl,
     clearIntervalImpl,
   });
@@ -210,6 +212,7 @@ describe('createSync', () => {
     expect(() => createSync({ ...parts, detectWindows: undefined })).toThrow(TypeError);
     expect(() => createSync({ ...parts, emit: undefined })).toThrow(TypeError);
     expect(() => createSync({ ...parts, onSnapshot: null })).toThrow(TypeError);
+    expect(() => createSync({ ...parts, missed: null })).toThrow(TypeError);
     // The clock, the interval functions and who is told of a snapshot have defaults.
     expect(() => createSync(parts)).not.toThrow();
   });
@@ -642,6 +645,43 @@ describe('refresh: local providers', () => {
 
     expect(state.runelite.hasExporter).toBe(false);
     expect(state.providers.exporter).toEqual({ at: START, error: null });
+  });
+
+  // The watch of the offers looks more often (exchange/watch.js), and gives what it read since it was last asked.
+  it('takes in what was missed between two looks, in the order it came, and nothing of it twice', async () => {
+    await installRunelite();
+    await writeProfile({ text: withoutOtherModes() });
+    const kept = [];
+    const told = [];
+    const app = await startApp({
+      missed: (name, before) => (name === 'test main' ? kept.splice(0).filter(({ timestamp }) => timestamp < before) : []),
+      onSnapshot: ({ id }, { timestamp }) => { if (id === MAIN_ID) told.push((timestamp - MAIN_SNAPSHOT_AT) / 1000); },
+    });
+    const { sync, clock, store } = app;
+    const keep = (...seconds) => kept.push(...seconds.map((each) => parseExporterSnapshot({ ...fixtureJson('exporter-logged-in'), timestamp: MAIN_SNAPSHOT_AT + each * 1000 })));
+    const write = (seconds) => writeSnapshot('Test Main.json', { ...fixtureJson('exporter-logged-in'), timestamp: MAIN_SNAPSHOT_AT + seconds * 1000 });
+    await sync.refresh();
+    await sync.refresh();
+    expect(store.get(MAIN_ID).sections.skills.at).toBe(MAIN_SNAPSHOT_AT);
+    told.length = 0;
+
+    // One from before the last look, the last one itself, two that were missed, and the one of now.
+    clock.time += 20_000;
+    keep(-3, 0, 10, 13, 16);
+    await write(16);
+    await sync.refresh();
+    expect(told).toEqual([10, 13, 16]);
+    expect(store.get(MAIN_ID).sections.skills.at).toBe(MAIN_SNAPSHOT_AT + 16_000);
+
+    // What came while the account was hidden is never made up for.
+    told.length = 0;
+    await sync.hide(MAIN_ID);
+    keep(22, 25);
+    await write(28);
+    await sync.refresh();
+    await sync.show(MAIN_ID);
+    await sync.refresh();
+    expect(told).toEqual([28]);
   });
 
   it('applies local data only when a file changed', async () => {

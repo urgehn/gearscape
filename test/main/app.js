@@ -54,6 +54,7 @@ export async function writeSnapshot(dir, at, { rsn, skills, world = ORDINARY, re
 // → what assemble() gives, with
 //   settings, sent: [{ event, payload }] of all the page was told
 //   ask(name, asked): the answer of the channel of that name, as CHANNELS of ipc.js has it
+//   glance(): one look of the watch of the offers, while the sync looks elsewhere
 //   look(): one look of the sync and those of the watch of the offers around it, and whatever they began
 //   quit(): the end of the app, in the order of the app itself
 export async function openApp({
@@ -77,6 +78,7 @@ export async function openApp({
   }
 
   const sent = [];
+  let glances = 0;
   const app = assemble({
     dir, app: '2.4.2-beta.16', clock: { now: () => (isWrong() ? null : now()), isWrong }, settings, tables: fx.tables(), datasets,
     timeseries: { get: history, held: () => null },
@@ -93,9 +95,9 @@ export async function openApp({
   });
 
   // What a snapshot sets going is waited for by nobody in the app. Every change of a file of an account waits for the one before
-  // it, so a change that changes nothing comes after them all.
-  async function settled() {
-    for (let turn = 0; turn < 3; turn += 1) {
+  // it, so a change that changes nothing comes after them all. turns: enough for one snapshot, unless given.
+  async function settled(turns = 3) {
+    for (let turn = 0; turn < turns; turn += 1) {
       for (const account of app.store.list()) {
         await app.engines.isGear();
         await app.files.book.change(account, (book) => ({ book }));
@@ -111,11 +113,17 @@ export async function openApp({
     settings,
     sent,
     ask: async (name, given) => structuredClone(await handlers.get(CHANNELS[name])({}, structuredClone(given))),
+    // One look of the watch of the offers alone, whose snapshot the sync takes in at its next look.
+    async glance() {
+      await app.exchangeWatch.look();
+      glances += 1;
+    },
     async look() {
       await app.exchangeWatch.look();
       await app.sync.refresh();
       await app.exchangeWatch.look();
-      await settled();
+      await settled(3 * (glances + 1));
+      glances = 0;
     },
     settled,
     quit() {

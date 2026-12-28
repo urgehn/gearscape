@@ -50,6 +50,15 @@ async function look(change = {}, { after = 3 * SEC } = {}) {
   await writeSnapshot(dir, time, { rsn: NAME, skills: SKILLS, region: steps % 2 === 0 ? TOWN : FIELD, ...shown });
   await app.look();
 }
+// What the plugin writes while the sync looks elsewhere: it looks every five seconds, and not while it waits for the hiscores.
+// Only the watch of the offers, which looks every two, is there in time.
+async function pass(change = {}) {
+  time += 3 * SEC;
+  steps += 1;
+  shown = { ...shown, ...change, ...(change.bank && { bankAt: time }) };
+  await writeSnapshot(dir, time, { rsn: NAME, skills: SKILLS, region: steps % 2 === 0 ? TOWN : FIELD, ...shown });
+  await app.glance();
+}
 // Two looks at what stands there. Right after a login every slot looks empty, so the first look alone says nothing.
 async function login() {
   await look();
@@ -71,6 +80,57 @@ const taxOf = (price, count) => sellTax(price) * count;
 const itemOf = (key) => app.ask('portfolioItem', { accountId: ID, key });
 const countOf = async (key) => (await itemOf(key))?.qty ?? 0;
 const onPage = async (key) => (await app.ask('portfolioGet')).bank.slots.flatMap(({ items }) => items).find((item) => item.key === key) ?? null;
+
+describe('what comes and goes between two looks of the sync', () => {
+  it('is recorded and counted: gear that is bought and collected, and one of it that is sold again', async () => {
+    await login();
+    await pass({ offers: [offer('buy', WHIP, 1_500_000, 2, 2)] });
+    await pass({ offers: [], inventory: times(2, WHIP) });
+    await pass({ inventory: [WHIP], offers: [offer('sell', WHIP, 1_600_000, 1, 1)] });
+    await look({ offers: [] });
+    expect(await countOf('abyssal whip')).toBe(1);
+    const { history, cost } = await itemOf('abyssal whip');
+    expect(history.map(({ side, quantity, price }) => [side, quantity, price])).toEqual([['sell', 1, 1_600_000], ['buy', 2, 1_500_000]]);
+    expect(cost.realized).toBe(1_600_000 - taxOf(1_600_000, 1) - 1_500_000);
+  });
+
+  it('is the end of a sale that was cancelled, by which what comes back into a closed bank is counted', async () => {
+    await login();
+    await look({ inventory: times(3, WHIP) });
+    await look({ inventory: [], offers: [offer('sell', WHIP, 1_600_000, 0, 3)] });
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 1, 3)] });
+    await pass({ offers: [cancelled(offer('sell', WHIP, 1_600_000, 1, 3))] });
+    await look({ offers: [] });
+    await look();
+    expect(await countOf('abyssal whip')).toBe(2);
+  });
+
+  // The plugin wrote again just after the sync had read the file.
+  it('is not lost where the watch reads it right after the sync did', async () => {
+    await login();
+    await look({ offers: [offer('buy', WHIP, 1_500_000, 0, 1)] });
+    const read = time;
+    await pass({ offers: [offer('buy', WHIP, 1_500_000, 1, 1)] });
+    // What the sync asks for with the file it had read before.
+    expect(app.exchangeWatch.missed(NAME.toLowerCase(), read)).toEqual([]);
+    await look({ offers: [], inventory: [WHIP] });
+    expect(await countOf('abyssal whip')).toBe(1);
+    expect((await itemOf('abyssal whip')).history).toMatchObject([{ side: 'buy', quantity: 1 }]);
+  });
+
+  it('is taken in once, however often either of the two looks', async () => {
+    await login();
+    await pass({ offers: [offer('buy', WHIP, 1_500_000, 1, 1)] });
+    await app.exchangeWatch.look();
+    await app.look();
+    await app.look();
+    await pass({ offers: [], inventory: [WHIP] });
+    await restart();
+    await look();
+    expect(await countOf('abyssal whip')).toBe(1);
+    expect((await itemOf('abyssal whip')).history).toHaveLength(1);
+  });
+});
 
 describe('gear sold out of a tackle box that was not opened since', () => {
   // The case of the bug report: two in the box by the copy of an hour ago, one of them sold, and the box still said two.

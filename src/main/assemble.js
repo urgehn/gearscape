@@ -77,6 +77,7 @@ export function assemble({
       onSync();
     },
     onSnapshot: gearWatch.seen,
+    missed: (name, before) => exchangeWatch.missed(name, before),
     wantsListed: (accountId) => marketDesk.wantsListed(accountId),
   });
 
