@@ -126,7 +126,7 @@ export function syncStatusControl(status) {
 // gives renderer/index.js for the two files. Both sizes are written into the
 // markup (the wordmark file is 392 by 96 pixels, shown 24 high), so the box is
 // laid out before the images have arrived. The wordmark carries the name; the
-// emblem is decoration, so a screen reader says "GearScape" once.
+// emblem is decoration, so a screen reader says "PvMCore" once.
 export function sidebarLogo(images) {
   return html`<img class="logo-mark" src="${images.mark}" alt="" width="40" height="40"><img class="logo-wordmark" src="${images.wordmark}" alt="PvMCore" width="98" height="24">`;
 }
