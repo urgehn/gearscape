@@ -70,7 +70,7 @@ export function bestTrade(data, state) {
   const { state: found, best, alternatives, reason } = data.best ?? {};
   const unread = data.tradesFailed === true ? note(NO_TRADES_TITLE, NO_TRADES_TEXT) : '';
   if (found === 'checking') return html`${unread}${quiet('Checking the best candidates', 'Each is held against its own last 24 hours. This takes a few seconds.')}`;
-  if (found === 'none') return html`${unread}${quiet('No sufficiently profitable trades right now', html`${reason} Waiting costs nothing: GearScape looks again by itself every few minutes.`)}`;
+  if (found === 'none') return html`${unread}${quiet('No sufficiently profitable trades right now', html`${reason} Waiting costs nothing: PvMCore looks again by itself every few minutes.`)}`;
   if (found === 'unavailable') return html`${unread}${quiet('The best trade cannot be worked out', reason)}`;
   if (found !== 'ready') return unread;
   const others = alternatives.length === 0 ? '' : html`<h2 class="section-title getrade-heading">Also good right now</h2><div class="getrade-others">${alternatives.map(alternative)}</div>`;
@@ -83,7 +83,7 @@ const alertAbout = (data, itemId) => (data.recentAlerts ?? []).find((alert) => a
 function alertOf(data, itemId, now) {
   const alert = alertAbout(data, itemId);
   if (alert === undefined) return '';
-  const other = alert.kind === 'flip' ? '' : html`<p class="getrade-hint">Below, GearScape judges the item as a flip of a few hours. That is another matter than a price that fell.</p>`;
+  const other = alert.kind === 'flip' ? '' : html`<p class="getrade-hint">Below, PvMCore judges the item as a flip of a few hours. That is another matter than a price that fell.</p>`;
   return html`<section class="card getrade-alerts">${tradeAlert(alert, now)}${other}</section>`;
 }
 
@@ -94,7 +94,7 @@ export function itemPage(data, state) {
   const { picked } = data;
   if (picked === null) return emptyState('This item could not be looked up', 'Its prices have not loaded, or it cannot be traded on the Grand Exchange.');
   const { item, trade, verdict, prices } = picked;
-  if (verdict === null) return html`${problem(state.tradeProblem)}<section class="card getrade-best">${head(item, true)}<p class="getrade-hint">GearScape counts no profit on your trades here.</p><div class="getrade-buttons">${startButton(item.id, 'Write down a trade in it')}</div></section>`;
+  if (verdict === null) return html`${problem(state.tradeProblem)}<section class="card getrade-best">${head(item, true)}<p class="getrade-hint">PvMCore counts no profit on your trades here.</p><div class="getrade-buttons">${startButton(item.id, 'Write down a trade in it')}</div></section>`;
   const said = verdict.good
     ? html`<div class="note-box getrade-verdict is-good"><strong>This trade passes every check.</strong> See below what speaks for it and what can go wrong.</div>`
     : html`<div class="note-box getrade-verdict"><strong>Not recommended.</strong> ${verdict.text}</div>`;

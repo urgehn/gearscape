@@ -842,7 +842,7 @@ async function start() {
 }
 
 start()
-  .catch((error) => console.error('GearScape could not start:', error))
+  .catch((error) => console.error('PvMCore could not start:', error))
   // Tells a smoke run that the first screen is up. It is sent after a failed
   // start too: the run then fails on the logged error instead of timing out.
   .finally(() => api.ready());

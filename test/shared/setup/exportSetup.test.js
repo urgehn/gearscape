@@ -83,7 +83,7 @@ describe('exportSetup', () => {
 
   it('exportSetup: a name of at most 50 characters, and never none', () => {
     expect(JSON.parse(inventorySetupsText('x'.repeat(80), ITEMS)).setup.name).toHaveLength(50);
-    expect(bankTagText('<:>', ITEMS).split(',')[2]).toBe('GearScape setup');
+    expect(bankTagText('<:>', ITEMS).split(',')[2]).toBe('PvMCore setup');
   });
 
   it('exportSetup: a setup without an item has nothing to copy', () => {

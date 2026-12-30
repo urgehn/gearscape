@@ -814,7 +814,7 @@ describe('inventory', () => {
     // not found.
     const fed = annotate(written, ofBank('mid'));
     expect(fed.cells.slice(0, 3).map((cell) => [cell.status, cell.chosen.wikiName, cell.reason.params.why])).toEqual([['spare', 'Shark', 'unmatched'], ['spare', 'Shark', 'unmatched'], ['spare', 'Shark', 'unmatched']]);
-    expect(reasonSentence(fed.cells[0].reason)).toBe('The wiki lists \u201cDwarven rock cake (cool)\u201d, which GearScape could not match to an item. The free slot holds more healing: Shark.');
+    expect(reasonSentence(fed.cells[0].reason)).toBe('The wiki lists \u201cDwarven rock cake (cool)\u201d, which PvMCore could not match to an item. The free slot holds more healing: Shark.');
 
     const result = annotate(written, holding([[SUPER_RESTORE_4, 1]]));
     const [cake, template] = result.cells;
@@ -847,7 +847,7 @@ describe('inventory', () => {
       ['Dwarven rock cake (cool)', 2, null, 'unresolved'],
       [null, 1, null, 'unresolved'],
     ]);
-    expect(reasonSentence(cake.reason)).toBe('The wiki lists \u201cDwarven rock cake (cool)\u201d. GearScape could not match it to an item.');
+    expect(reasonSentence(cake.reason)).toBe('The wiki lists \u201cDwarven rock cake (cool)\u201d. PvMCore could not match it to an item.');
   });
 
   it('a missing item carries its price when prices are known and none when they are not', () => {
@@ -2023,7 +2023,7 @@ describe('genericChecklist', () => {
         { cls: 'meleeBoost', clsText: 'melee boost', ref: itemView('Super combat potion', SUPER_COMBAT_POTION_4), have: 12, reason: found('Super combat potion', 'melee boost', 12) },
       ],
     });
-    expect(reasonSentence(checklist.heading)).toBe("GearScape's default list. It is not from the wiki.");
+    expect(reasonSentence(checklist.heading)).toBe("PvMCore's default list. It is not from the wiki.");
     expect(sentencesOf(checklist)).toEqual([
       'Shark is the best food found in your synced bank (200).',
       'Super restore is the best prayer restore found in your synced bank (10).',

@@ -419,7 +419,7 @@ describe('inventoryGrid', () => {
     expect(real).toContain('<span class="inv-text">Dwarven rock cake (cool)</span>');
     expect(real).toContain('aria-label="not matched"');
     expect(hostile).toContain(`<span class="inv-text">${HOSTILE_ESCAPED}</span>`);
-    expect(hostile).toContain(`title="The wiki lists ${OPEN_QUOTE}${HOSTILE_ESCAPED}${CLOSE_QUOTE}. GearScape could not match it to an item."`);
+    expect(hostile).toContain(`title="The wiki lists ${OPEN_QUOTE}${HOSTILE_ESCAPED}${CLOSE_QUOTE}. PvMCore could not match it to an item."`);
     expect(hostile).not.toContain('<img');
   });
 

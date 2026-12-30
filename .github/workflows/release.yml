@@ -104,7 +104,7 @@ jobs:
             const fs = require("fs"), c = require("crypto");
             const ch = process.env.CHANNEL;
             const yml = fs.readFileSync("out/" + ch + ".yml", "utf8");
-            const exe = fs.readFileSync("out/GearScape-Setup.exe");
+            const exe = fs.readFileSync("out/PvMCore-Setup.exe");
             const sha = c.createHash("sha512").update(exe).digest("base64");
             const size = exe.length;
             const mSha = yml.match(/sha512:\s*(\S+)/);
@@ -138,18 +138,18 @@ jobs:
           CHANNEL: ${{ steps.contract.outputs.publishChannel }}
         run: |
           set -euo pipefail
-          exe="out/GearScape-Setup.exe"
-          map="out/GearScape-Setup.exe.blockmap"
+          exe="out/PvMCore-Setup.exe"
+          map="out/PvMCore-Setup.exe.blockmap"
           yml="out/${CHANNEL}.yml"
           for f in "$exe" "$map" "$yml"; do
             test -f "$f" || { echo "missing asset: $f" >&2; exit 1; }
           done
           if [ "$RELEASE_TYPE" = prerelease ]; then
             prerelease=(--prerelease)
-            notes=$'Pre-release beta build.\n\nThe GearScape beta installer is currently unsigned; Windows SmartScreen may warn when installing or launching it. This is an experimental beta release and is not yet code-signed.'
+            notes=$'Pre-release beta build.\n\nThe PvMCore beta installer is currently unsigned; Windows SmartScreen may warn when installing or launching it. This is an experimental beta release and is not yet code-signed.'
           else
             prerelease=()
-            notes="GearScape ${TAG#v}."
+            notes="PvMCore ${TAG#v}."
           fi
           # Decide create-vs-reuse from the real release state, telling a genuine 404 apart from an
           # auth or network error so a transient failure is never mistaken for "no release yet".

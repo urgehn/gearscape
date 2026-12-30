@@ -81,7 +81,7 @@ describe('upgrades view', () => {
       for (const data of [{ ...sample('noBank'), unlocked: false }, { ...sample('noAccount'), unlocked: false }, { upgrades: { locked: true }, unlocked: false }, { upgrades: { locked: true } }]) {
         const markup = render(data);
         expect(markup).toContain('Unlock Upgrades');
-        expect(markup).toContain('Upgrades is part of the paid version of GearScape.');
+        expect(markup).toContain('Upgrades is part of the paid version of PvMCore.');
         expect(markup).toContain('data-action="open-external"');
         expect(markup).not.toMatch(/upgrade-head|connect-pointer|Bank not known/);
       }

@@ -128,14 +128,14 @@ export function syncStatusControl(status) {
 // laid out before the images have arrived. The wordmark carries the name; the
 // emblem is decoration, so a screen reader says "GearScape" once.
 export function sidebarLogo(images) {
-  return html`<img class="logo-mark" src="${images.mark}" alt="" width="40" height="40"><img class="logo-wordmark" src="${images.wordmark}" alt="GearScape" width="98" height="24">`;
+  return html`<img class="logo-mark" src="${images.mark}" alt="" width="40" height="40"><img class="logo-wordmark" src="${images.wordmark}" alt="PvMCore" width="98" height="24">`;
 }
 
 // The title of the top bar: the title of the view on screen, and behind it the part of the view
 // that is open, with the way back. view: a view module, or null. crumb: what view.crumb() gave,
 // { label, back } (back: the action of the view that goes back), or null. → markup.
 export function pageTitle(view, crumb = null) {
-  const title = view?.title ?? 'GearScape';
+  const title = view?.title ?? 'PvMCore';
   const open = isRecord(crumb) && typeof crumb.label === 'string' && crumb.label !== '' && typeof crumb.back === 'string' && crumb.back !== '';
   if (!open) return html`<span class="crumb-here">${title}</span>`;
   return html`<button type="button" class="crumb-back" data-action="${crumb.back}" aria-label="Back to ${title}">${title}</button><span class="crumb-sep" aria-hidden="true">\u203a</span><span class="crumb-here">${crumb.label}</span>`;
@@ -379,7 +379,7 @@ export function updateBanner({ update, updateState = 'idle', updateReason = null
     return open(html`<span class="update-banner-text">Couldn't install update ${update.version}.</span>`, actions(download('btn btn-sm btn-primary')));
   }
   if (updateState === 'error') {
-    return open(html`<span class="update-banner-text">Couldn't download update ${update.version}. GearScape will try again by itself.</span>`, actions(download('btn btn-sm btn-primary')));
+    return open(html`<span class="update-banner-text">Couldn't download update ${update.version}. PvMCore will try again by itself.</span>`, actions(download('btn btn-sm btn-primary')));
   }
   return open(html`<span class="update-banner-text">Update available: ${update.version}</span>`, actions());
 }
@@ -389,7 +389,7 @@ export function updateBanner({ update, updateState = 'idle', updateReason = null
 const CHECK_ANSWERS = {
   'up-to-date': { text: "You're up to date.", tone: 'ok' },
   preparing: { text: 'A new update is being prepared. Please check again shortly.', tone: 'ok' },
-  'error check': { text: "Couldn't check GitHub for updates right now. GearScape will try again by itself.", tone: 'error' },
+  'error check': { text: "Couldn't check GitHub for updates right now. PvMCore will try again by itself.", tone: 'error' },
 };
 
 // "Check for updates" was pressed: the patch for what is shown. 'checking' is set at once, and the answer

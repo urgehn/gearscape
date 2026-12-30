@@ -163,7 +163,7 @@ describe('travel: bosses', () => {
     for (const key of ['tombs-of-amascut', 'tombs-of-amascut-expert-mode']) {
       const view = boss(key);
       expect(view.groups, key).toEqual([]);
-      expect(view.notes.map(sentence), key).toEqual([`The wiki pages GearScape reads name no place for ${view.subject.name}.`]);
+      expect(view.notes.map(sentence), key).toEqual([`The wiki pages PvMCore reads name no place for ${view.subject.name}.`]);
     }
     // Without the gear tables or the Boss page nothing is said of a place: the view names what is missing.
     const noGear = boss('tombs-of-amascut', {}, sharedWith({ gearTables: null }));
@@ -232,7 +232,7 @@ describe("travel: a place's own access", () => {
     expect(placesOf(open)[0].route.suggested.index).toBe(0);
   });
 
-  it('travel: a sentence of access GearScape cannot read all of is a note of the place', () => {
+  it('travel: a sentence of access PvMCore cannot read all of is a note of the place', () => {
     const page = { ...gwd, content: gwd.content.replace('Accessing it requires partial completion of [[Troll Stronghold]]', 'Accessing it requires a [[rope]] and partial completion of [[Troll Stronghold]]') };
     const view = boss(keyOf('General Graardor'), { account: at(70, { 'Troll Stronghold': 'FINISHED' }) }, sharedWith({ travelPages: travelValue([page]), tables: { transports: transportTable(), travelPages: { ...LIST, places: [...LIST.places, 'God Wars Dungeon'].sort() } } }));
     const [place] = placesOf(view);

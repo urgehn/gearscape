@@ -69,24 +69,24 @@ const buttonOf = (safe, label) => {
 };
 
 const TITLE = 'Where does Test Main play?';
-const WHY = "Hardcore Worlds have their own prices. GearScape can't tell where this character plays, so it shows no prices until you choose.";
+const WHY = "Hardcore Worlds have their own prices. PvMCore can't tell where this character plays, so it shows no prices until you choose.";
 const LATER = 'You can change this later on the Account page.';
 const LISTED = "You're listed on the Hardcore Worlds hiscores, and the levels match. That doesn't settle it, because characters that move to the main game stay on that list.";
-const WAITING = "GearScape doesn't know yet where Test Main plays, so there are no prices. It finds out by itself when you play with RuneLite open.";
-const UNSURE = "There are no prices, because GearScape doesn't know where Test Main plays.";
-const CLOCK_WAITING = "There are no prices, because GearScape doesn't know where Test Main plays. It can't find out by itself while your computer's clock is wrong.";
-const CLOCK = "Your computer's clock is wrong, so GearScape can't find this out by itself.";
-const CLOCK_REFUSED = "Your computer's clock is wrong, so GearScape can't tell from when this counts. Set the clock right and try again.";
-const HARDCORE = 'GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.';
+const WAITING = "PvMCore doesn't know yet where Test Main plays, so there are no prices. It finds out by itself when you play with RuneLite open.";
+const UNSURE = "There are no prices, because PvMCore doesn't know where Test Main plays.";
+const CLOCK_WAITING = "There are no prices, because PvMCore doesn't know where Test Main plays. It can't find out by itself while your computer's clock is wrong.";
+const CLOCK = "Your computer's clock is wrong, so PvMCore can't find this out by itself.";
+const CLOCK_REFUSED = "Your computer's clock is wrong, so PvMCore can't tell from when this counts. Set the clock right and try again.";
+const HARDCORE = 'PvMCore has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.';
 const SAVED = 'Saved. You can change it on the Account page.';
-const NOT_SAVED = "GearScape couldn't save that. It counts until you close GearScape.";
-const LOST = 'GearScape lost what it knew about where Test Main played. Older trades are listed but not counted.';
+const NOT_SAVED = "PvMCore couldn't save that. It counts until you close PvMCore.";
+const LOST = 'PvMCore lost what it knew about where Test Main played. Older trades are listed but not counted.';
 const FOLLOWS = 'Prices follow your new answer. What you paid and your trades stay as they are.';
 const PLAIN_BUTTONS = ['Main game', 'Hardcore Worlds', "I'm not sure"];
 const DOUBT_TEXTS = {
   moved: 'Test Main played on Hardcore Worlds and is now on an ordinary world. Where does it play now?',
-  'said-main': 'You chose the main game for Test Main, but GearScape saw it on a Hardcore world. Where does it play?',
-  'said-hardcore': 'You chose Hardcore Worlds for Test Main, but GearScape saw it on an ordinary world. Where does it play?',
+  'said-main': 'You chose the main game for Test Main, but PvMCore saw it on a Hardcore world. Where does it play?',
+  'said-hardcore': 'You chose Hardcore Worlds for Test Main, but PvMCore saw it on an ordinary world. Where does it play?',
 };
 // Each button of each doubt, in its order, with what it sends.
 const DOUBT_ANSWERS = {

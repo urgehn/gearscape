@@ -16,14 +16,18 @@ async function ask(command) {
 
 const UNINSTALL = ['HKCU:\\Software', 'HKLM:\\Software', 'HKLM:\\Software\\WOW6432Node'].map((root) => `'${root}\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*'`).join(', ');
 
-// → every GearScape Windows lists as installed: [{ name, version, folder }]. folder: where it is,
+// → every PvMCore, or GearScape as it was called, that Windows lists as installed: [{ name, version, folder }]. folder: where it is,
 // read off its uninstaller, which stands next to the app.
 export async function installedApps() {
-  const found = await ask(`Get-ItemProperty -Path ${UNINSTALL} -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'GearScape*' } | ForEach-Object { @{ name = [string]$_.DisplayName; version = [string]$_.DisplayVersion; uninstall = [string]$_.UninstallString } }`);
+  const found = await ask(`Get-ItemProperty -Path ${UNINSTALL} -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'PvMCore*' -or $_.DisplayName -like 'GearScape*' } | ForEach-Object { @{ name = [string]$_.DisplayName; version = [string]$_.DisplayVersion; uninstall = [string]$_.UninstallString } }`);
   return found.map(({ name, version, uninstall }) => ({ name, version, folder: path.win32.dirname(/^"([^"]+)"/.exec(uninstall)?.[1] ?? uninstall) }));
 }
 
-// → the processes whose name or path has to do with GearScape: [{ pid, path, command, started }],
+// → the app each shortcut in the Start menu is of that carries `id`: [{ name, target }]. A notification comes
+// with the id of the app that sent it, and Windows shows the name of this shortcut as its sender.
+export const shortcutsOf = (id) => ask(`$shell = New-Object -ComObject Shell.Application; Get-ChildItem "$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs", "$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs" -Recurse -Filter *.lnk | ForEach-Object { $link = $shell.Namespace($_.DirectoryName).ParseName($_.Name); if ($link.ExtendedProperty('System.AppUserModel.ID') -eq '${id}') { @{ name = $_.BaseName; target = [string]$link.ExtendedProperty('System.Link.TargetParsingPath') } } }`);
+
+// → the processes whose name or path has to do with the app: [{ pid, path, command, started }],
 // started in epoch milliseconds. The installer an update is started with is among them.
 export const processes = () => ask("Get-CimInstance Win32_Process | Where-Object { $_.Name -like '*gearscape*' -or $_.ExecutablePath -like '*gearscape*' } | ForEach-Object { @{ pid = [int]$_.ProcessId; path = [string]$_.ExecutablePath; command = [string]$_.CommandLine; started = [DateTimeOffset]::new($_.CreationDate).ToUnixTimeMilliseconds() } }");
 

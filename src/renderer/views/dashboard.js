@@ -41,11 +41,11 @@ const NONE_READY = 'No boss is ready yet.';
 const READY_NOT_KNOWN = 'Which bosses are ready is not known yet.';
 const READY_WAITS_FOR_DATA = 'Which bosses are ready is not known yet: the wiki data has not arrived.';
 const someNotKnown = (count) => `No boss is known to be ready yet. For ${count === 1 ? '1 boss' : `${formatNumber(count)} bosses`} it is not known.`;
-const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in GearScape. The rest of the page is not affected.';
-const LIST_FAILED = 'The ready bosses could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in PvMCore. The rest of the page is not affected.';
+const LIST_FAILED = 'The ready bosses could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 const NEXT_TITLE = 'Next steps';
 const ALL_NEXT = 'All next steps';
-const NEXT_FAILED = 'The next steps could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const NEXT_FAILED = 'The next steps could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

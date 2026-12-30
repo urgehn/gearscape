@@ -331,7 +331,7 @@ describe('createDatasets: get', () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(cache.set).not.toHaveBeenCalled();
     expect(datasets.status()).toEqual([
-      { name: 'alpha', fetchedAt: T0 - 10, ttlMs: DAY, error: 'the downloaded copy of alpha lacks what this version of GearScape reads', stale: true },
+      { name: 'alpha', fetchedAt: T0 - 10, ttlMs: DAY, error: 'the downloaded copy of alpha lacks what this version of PvMCore reads', stale: true },
     ]);
 
     clock.now = T0 + 59 * MINUTE;

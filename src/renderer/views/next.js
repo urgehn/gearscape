@@ -46,7 +46,7 @@ const MORE_LABEL = 'Show more';
 const CHIP_SECTIONS = [['skills', 'Skills'], ['bank', 'Bank'], ['quests', 'Quests'], ['diaries', 'Diaries'], ['ca', 'Combat Achievements']];
 
 const NO_ACCOUNT_TEXT = 'The next steps of an account are shown here once an account is connected.';
-const DETAIL_FAILED = 'This step could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const DETAIL_FAILED = 'This step could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 
 // The focus section (Focus V1): its heading, the labels of its controls, and the quiet line where a
 // Premium list leads nowhere. The sentence of a settled focus (ready, set up, done or gone) comes

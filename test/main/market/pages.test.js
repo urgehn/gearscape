@@ -183,26 +183,26 @@ describe('a market file that was lost', () => {
     await looks(3, { after: DAY });
     // The market of now is known by what the game shows, and that alone says nothing of what is older.
     const page = await shows(bank);
-    expect(page.markup()).toContain('GearScape lost what it knew about where Test Main played.');
+    expect(page.markup()).toContain('PvMCore lost what it knew about where Test Main played.');
     const aside = [{ unknown: ALL }, null, 0];
     expect([await marketsOf(), await paid(), await earned()]).toEqual(aside);
 
     await page.clicks('It was always the main game', 'market-answer');
     expect([await marketsOf(), await paid(), await earned()]).toEqual([{ main: ALL }, sum, profit]);
-    expect(page.markup()).not.toContain('GearScape lost');
+    expect(page.markup()).not.toContain('PvMCore lost');
     expect(page.markup()).toContain('Saved. You can change it on the Account page.');
 
     const ofAccount = await shows(account);
     await ofAccount.clicks('Take it back', 'market-undo');
     expect([await marketsOf(), await paid(), await earned()]).toEqual(aside);
-    expect((await shows(bank)).markup()).toContain('GearScape lost');
+    expect((await shows(bank)).markup()).toContain('PvMCore lost');
   });
 });
 
 describe('prices of the main game that are open', () => {
   const PRICE = 1_234_567;
   const series = { timestep: '24h', points: Array.from({ length: 30 }, (_, index) => ({ timestamp: (T0 - (30 - index) * DAY) / SEC, avgHighPrice: PRICE, avgLowPrice: PRICE, highPriceVolume: 9, lowPriceVolume: 9 })) };
-  const REASON = 'GearScape has no prices for Hardcore Worlds yet.';
+  const REASON = 'PvMCore has no prices for Hardcore Worlds yet.';
   const moves = () => app.ask('marketAnswer', { accountId: ID, market: 'hardcore', when: 'always' });
 
   it('are gone from the page of an item of Bank once the character turns out to play elsewhere, also where they come late', async () => {

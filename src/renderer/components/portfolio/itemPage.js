@@ -36,7 +36,7 @@ function head(view, item, state) {
   const canKeep = !view.ironman && !isGone(item) && canReadBook(view, item);
   const isKept = item.mark?.keep === true;
   const keep = canKeep
-    ? html`<button type="button" class="btn btn-sm gear-keep" id="gear-keep" data-action="gear-keep" aria-pressed="${String(isKept)}" title="GearScape won't suggest looking at it or selling it">${isKept ? 'You keep this' : 'Keep this'}</button>`
+    ? html`<button type="button" class="btn btn-sm gear-keep" id="gear-keep" data-action="gear-keep" aria-pressed="${String(isKept)}" title="PvMCore won't suggest looking at it or selling it">${isKept ? 'You keep this' : 'Keep this'}</button>`
     : '';
   return html`<section class="card gear-head">${itemIcon(item)}<div class="gear-head-body"><div class="gear-look-head"><h2 class="gear-page-name" id="gear-page" tabindex="-1">${item.name}</h2>${quantityOf(item.qty)} ${badge}</div> <p class="gear-head-line">${isGone(item) ? 'No longer in your bank' : useMark(view, item)}</p><div class="gear-head-places">${places(item)}</div>${problemAt(state, item.key, 'head')}</div>${keep}</section>`;
 }
@@ -157,8 +157,8 @@ const needRow = ({ name, how, wanted }) => {
 function needsPart({ needs: state }, { needs }) {
   const status = Object.hasOwn(NEEDS_TEXTS, state) ? html`<p class="gear-hint">${NEEDS_TEXTS[state]}</p>` : '';
   const list = needs === null || needs.length === 0
-    ? needs !== null && state === 'ready' ? html`<p>Nothing GearScape checked would use it from your bank.</p>` : ''
-    : html`<p>From your bank, GearScape would pick it for</p><ul class="gear-needs">${needs.map(needRow)}</ul>`;
+    ? needs !== null && state === 'ready' ? html`<p>Nothing PvMCore checked would use it from your bank.</p>` : ''
+    : html`<p>From your bank, PvMCore would pick it for</p><ul class="gear-needs">${needs.map(needRow)}</ul>`;
   return html`<h3 class="gear-sub">What needs it</h3>${status}${list}`;
 }
 
@@ -198,14 +198,14 @@ function inShort(view, item) {
   }
   const { advice, price, use } = item;
   if (price === null) return short(html`<p>Without a market price there is nothing to assess.</p>`);
-  if (use === null) return short(html`<p>Without the days you used it GearScape makes no assessment.</p>`);
-  if (advice === null) return short(html`<p>GearScape assesses gear worth ${formatGp(view.settings.minValue)} or more.</p>`);
+  if (use === null) return short(html`<p>Without the days you used it PvMCore makes no assessment.</p>`);
+  if (advice === null) return short(html`<p>PvMCore assesses gear worth ${formatGp(view.settings.minValue)} or more.</p>`);
   const verdict = Object.hasOwn(VERDICTS, advice.state) ? html`<span class="badge badge-muted">${VERDICTS[advice.state]}</span>` : adviceBadge(view, advice);
   // What speaks neither for nor against it stands right above, among the figures.
   const reasons = advice.reasons.filter(({ good }) => good !== null);
   const missing = advice.missing.filter((text) => !isOnPage(text));
   return short(html`<p class="gear-verdict">${verdict} ${advice.line}</p>${reasons.length === 0 ? '' : html`<ul class="getrade-points">${reasons.map(reason)}</ul>`}${
-    missing.length === 0 ? '' : html`<h3 class="gear-sub">What GearScape does not know</h3><ul class="gear-missing">${missing.map((text) => html`<li>${text}</li>`)}</ul>`
+    missing.length === 0 ? '' : html`<h3 class="gear-sub">What PvMCore does not know</h3><ul class="gear-missing">${missing.map((text) => html`<li>${text}</li>`)}</ul>`
   }`);
 }
 

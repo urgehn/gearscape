@@ -86,6 +86,6 @@ export function createTradeAlerts({ settings, activeId, marketOf, stampOf, look,
       timer = null;
     },
     // → Promise of whether the computer showed it.
-    test: () => notify({ itemId: null, title: 'GearScape test alert', body: 'This is how a trade alert looks. It says what to buy, at which price, and what can go wrong.' }),
+    test: () => notify({ itemId: null, title: 'PvMCore test alert', body: 'This is how a trade alert looks. It says what to buy, at which price, and what can go wrong.' }),
   };
 }

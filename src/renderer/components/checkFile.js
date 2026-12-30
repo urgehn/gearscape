@@ -12,8 +12,8 @@ const SPAN_AT_FIRST_MS = 6 * 60 * MINUTE_MS;
 
 const TEXTS = {
   saved: 'Saved.',
-  'nothing-seen': 'GearScape saw no offers between those times.',
-  'not-read': "GearScape couldn't read its notes. Try again.",
+  'nothing-seen': 'PvMCore saw no offers between those times.',
+  'not-read': "PvMCore couldn't read its notes. Try again.",
   'not-saved': "The file couldn't be saved. Try another folder.",
   'wrong-order': '"From" has to be before "To".',
   'too-long': 'Pick 7 days or less.',
@@ -42,8 +42,8 @@ function said({ checkSaid }) {
 
 function body(state) {
   const { from, to } = timesOf(state);
-  return html`<p>Played for a while and want to know if GearScape got your offers right? Save a file of what it saw and compare it with your own list.</p>
-    <p>It has your Grand Exchange offers between the two times and the gear Bank wrote down from them: item, price, amount, gp and how many minutes in. It also says when you logged in, when GearScape was closed, if the world was an ordinary or a Hardcore one, and if GearScape took it for your own save. If you played more than one account they are called 1 and 2. Your names, account numbers, experience, world numbers and dates aren't in it. Nothing is sent anywhere.</p>
+  return html`<p>Played for a while and want to know if PvMCore got your offers right? Save a file of what it saw and compare it with your own list.</p>
+    <p>It has your Grand Exchange offers between the two times and the gear Bank wrote down from them: item, price, amount, gp and how many minutes in. It also says when you logged in, when PvMCore was closed, if the world was an ordinary or a Hardcore one, and if PvMCore took it for your own save. If you played more than one account they are called 1 and 2. Your names, account numbers, experience, world numbers and dates aren't in it. Nothing is sent anywhere.</p>
     <div class="form-row check-file-times">
       <label for="check-from">From</label>
       <input type="datetime-local" class="input-full input-inline" id="check-from" data-input="check-from" value="${from}">
@@ -56,7 +56,7 @@ function body(state) {
 
 // state: { now, checkFrom?, checkTo?, checkSaving?, checkSaid?, shared? }
 export const checkFileFold = (state) =>
-  html`<div id="check-file">${fold('check', 'Check GearScape against the game', foldOpen(state, 'check'), body(state), 'check-file')}</div>`;
+  html`<div id="check-file">${fold('check', 'Check PvMCore against the game', foldOpen(state, 'check'), body(state), 'check-file')}</div>`;
 
 // The state of the page keeps what was typed, so a page that is drawn anew meanwhile holds it.
 export const CHECK_FILE_INPUTS = {

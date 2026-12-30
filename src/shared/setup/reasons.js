@@ -150,12 +150,12 @@ const upgradeImproves = refusing(
 // What the page leaves out, each with why, in the order of these rows: [parameter, for one, for more].
 const HIDDEN_WHY = [
   ['unmet', 'you cannot wear it yet', 'you cannot wear them yet'],
-  ['unread', 'GearScape has not read what it needs', 'GearScape has not read what they need'],
+  ['unread', 'PvMCore has not read what it needs', 'PvMCore has not read what they need'],
   ['unknown', 'the sync does not tell whether you can wear it', 'the sync does not tell whether you can wear them'],
-  ['noGoal', 'it cannot be traded and GearScape has no goal that leads to it', 'they cannot be traded and GearScape has no goal that leads to them'],
+  ['noGoal', 'it cannot be traded and PvMCore has no goal that leads to it', 'they cannot be traded and PvMCore has no goal that leads to them'],
 ];
 // For an ironman, who trades nothing (ruling 5): no word of trading.
-const HIDDEN_WHY_IRON = { noGoal: ['GearScape has no goal that leads to it', 'GearScape has no goal that leads to them'] };
+const HIDDEN_WHY_IRON = { noGoal: ['PvMCore has no goal that leads to it', 'PvMCore has no goal that leads to them'] };
 const upgradeHidden = refusing(
   (params) => {
     const given = HIDDEN_WHY.map(([name]) => name).filter((name) => has(params[name]));
@@ -191,7 +191,7 @@ const STAND_IN_WHY = Object.freeze({
 const TAKEOVER_WHY = Object.freeze({
   version: 'it is a version of the same item, and may do less.',
   page: 'the {variant} setup of this page wears it from your synced bank.',
-  bank: "it is the best one found in your synced bank, by GearScape's estimate.",
+  bank: "it is the best one found in your synced bank, by PvMCore's estimate.",
 });
 const ANY_SPECIAL_WHY = "the wiki's gear tables list it as a special-attack weapon for other fights.";
 const SPECIAL_WHY = Object.freeze({
@@ -269,7 +269,7 @@ const TRIP_WHY = {
   method: 'This method needs {item}, which was not found in your synced bank.',
   done: 'The job of {item} is done already.',
   short: 'Your synced bank holds no more {item}.',
-  unmatched: 'The wiki lists \u201c{item}\u201d, which GearScape could not match to an item.',
+  unmatched: 'The wiki lists \u201c{item}\u201d, which PvMCore could not match to an item.',
   room: 'The wiki packs food in this slot.',
   packed: 'The wiki gives no inventory for this setup.',
 };
@@ -297,8 +297,8 @@ const spare = refusing(
   },
   (params) => `${['worn', 'grid'].includes(params.why) ? coveredLead(params)
     : params.why === 'short' ? 'The wiki packs {need} {wikiItem}, and {have} were found in your synced bank.'
-      : params.why === 'unmatched' ? 'The wiki lists \u201c{wikiItem}\u201d, which GearScape could not match to an item.'
-      : '{wikiItem} was not found in your synced bank, and GearScape knows no stand-in for it there.'} The free slot holds more healing: {chosen}.`,
+      : params.why === 'unmatched' ? 'The wiki lists \u201c{wikiItem}\u201d, which PvMCore could not match to an item.'
+      : '{wikiItem} was not found in your synced bank, and PvMCore knows no stand-in for it there.'} The free slot holds more healing: {chosen}.`,
 );
 // The next of a class where what stands before it has run out, or is held too little of.
 const subShort = refusing(
@@ -387,10 +387,10 @@ const switchesOverflow = refusing(
     const doNot = (count) => counted(count, 'does not', 'do not');
     const switches = (count) => counted(count, 'switch', 'switches');
     if (m === 0) {
-      const which = k === n ? `The {n} ${switches(n)} GearScape adds` : `{k} of the {n} ${switches(n)} GearScape adds`;
+      const which = k === n ? `The {n} ${switches(n)} PvMCore adds` : `{k} of the {n} ${switches(n)} PvMCore adds`;
       return `${which} ${doNot(k)} fit in the 28 slots of the wiki's inventory and ${are(k)} listed below the grid.`;
     }
-    const first = `The {n} ${switches(n)} GearScape adds ${counted(n, 'takes the first slot', 'take the first slots')} of the inventory, so {m} ${counted(m, 'item', 'items')} of the wiki's inventory ${doNot(m)} fit in its 28 slots. ${counted(m, 'It is', 'They are')} listed below the grid.`;
+    const first = `The {n} ${switches(n)} PvMCore adds ${counted(n, 'takes the first slot', 'take the first slots')} of the inventory, so {m} ${counted(m, 'item', 'items')} of the wiki's inventory ${doNot(m)} fit in its 28 slots. ${counted(m, 'It is', 'They are')} listed below the grid.`;
     return has(k) ? `${first} {k} ${switches(k)} ${doNot(k)} fit either and ${are(k)} listed there too.` : first;
   },
 );
@@ -408,7 +408,7 @@ const NEVER_SWAPPED = ' The weapon is never swapped for a cheaper one.';
 // The ammunition a weapon fires under the rule (the stage 3b part 1 plan, D2): held to the limit for
 // a stack of AMMO_STACK of select.js.
 const AMMO_HELD = ' Ammunition is picked so that 100 of it cost {limit} gp or less where such is found.';
-const LOST_FOR_GOOD = 'GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness.';
+const LOST_FOR_GOOD = 'PvMCore never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness.';
 const IN_INVENTORY = 'In your inventory it counts among your most valuable items';
 
 const wildernessBoss = refusing(
@@ -451,10 +451,10 @@ const riskTotal = refusing(keptRefused(KEPT_FORMS), (params) => {
   const most = params.kept === 1 ? 'most valuable item' : '{kept} most valuable items';
   if (params.gp === 0) {
     return params.kept === 0
-      ? "If another player kills you, nothing is lost at GearScape's prices: what you wear and carry here costs 0 gp to lose."
-      : `If another player kills you, nothing is lost at GearScape's prices: the ${most} ${params.kept === 1 ? 'is' : 'are'} kept, and the rest of what you wear and carry here costs 0 gp to lose.`;
+      ? "If another player kills you, nothing is lost at PvMCore's prices: what you wear and carry here costs 0 gp to lose."
+      : `If another player kills you, nothing is lost at PvMCore's prices: the ${most} ${params.kept === 1 ? 'is' : 'are'} kept, and the rest of what you wear and carry here costs 0 gp to lose.`;
   }
-  const lost = "If another player kills you, about {gp} gp is lost at GearScape's prices: everything you wear and carry here";
+  const lost = "If another player kills you, about {gp} gp is lost at PvMCore's prices: everything you wear and carry here";
   return params.kept === 0 ? `${lost}.` : `${lost} but the ${most}.`;
 });
 
@@ -462,8 +462,8 @@ const riskTotal = refusing(keptRefused(KEPT_FORMS), (params) => {
 // version of its page can be traded and has no price in the prices dataset (review, the open
 // wording of task 4); else it cannot be traded. With the game's value where it has one.
 const unknownItem = (params) => {
-  if (params.traded === true) return has(params.value) ? 'GearScape has no price and no wiki rule for it' : 'GearScape has no price, no wiki rule and no value for it';
-  return has(params.value) ? 'it cannot be traded and GearScape has no wiki rule for it' : 'it cannot be traded, and GearScape has neither a wiki rule nor a value for it';
+  if (params.traded === true) return has(params.value) ? 'PvMCore has no price and no wiki rule for it' : 'PvMCore has no price, no wiki rule and no value for it';
+  return has(params.value) ? 'it cannot be traded and PvMCore has no wiki rule for it' : 'it cannot be traded, and PvMCore has neither a wiki rule nor a value for it';
 };
 // The loss line of such an item: in bank mode "Not counted" in the figure; in Recommended mode,
 // which has no figure, what is known of it alone.
@@ -492,7 +492,7 @@ const specialLeft = by('cause', Object.fromEntries(['limit', 'order', 'gone', 'u
   if (cause === 'limit') return `${left} In your inventory ${count} among your most valuable items, and ${one ? 'it costs' : 'each costs'} more than {limit} gp to lose.`;
   if (cause === 'order') return `${left} In your inventory ${count} among your most valuable items, and ${one ? 'it is' : 'each is'} worth nearly as much as an item meant to be kept, so the game might keep it instead.`;
   const them = one ? 'it' : 'them';
-  return `${left} GearScape has no price for ${them}, no wiki rule for what a player kill does to ${them} and no value for ${them} of {limit} gp or less.`;
+  return `${left} PvMCore has no price for ${them}, no wiki rule for what a player kill does to ${them} and no value for ${them} of {limit} gp or less.`;
 }])));
 
 // A gain is said with its bonus, and the item it is measured over only with a gain.
@@ -503,7 +503,7 @@ const riskKept = refusing(
     return has(params.over) && !has(params.gain) ? 'over' : null;
   },
   (params) => {
-    const kept = `Meant to be kept: at GearScape's prices it is ${mostValuable(params)} of this setup.`;
+    const kept = `Meant to be kept: at PvMCore's prices it is ${mostValuable(params)} of this setup.`;
     if (!has(params.gain)) return kept;
     const gain = `{gain}${params.metric === 'magic damage' ? '%' : ''}`;
     return has(params.over)
@@ -532,14 +532,14 @@ const weaponUnkept = refusing(
       return `${unkept} It is worn because this setup needs it, and nothing found for its slot that does the same costs {limit} gp or less to lose. About {gp} gp of the figure is {item}.`;
     }
     if (params.role === 'cheapest') {
-      return "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less to lose, so GearScape picks the one that costs least: {item}. About {gp} gp of the figure is the weapon.";
+      return "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less to lose, so PvMCore picks the one that costs least: {item}. About {gp} gp of the figure is the weapon.";
     }
     if (params.role === 'cheapestFill') {
-      return "Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs {limit} gp or less to lose, so GearScape picks the one that costs least: {item}. About {gp} gp of the figure is the weapon.";
+      return "Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs {limit} gp or less to lose, so PvMCore picks the one that costs least: {item}. About {gp} gp of the figure is the weapon.";
     }
     const weapon = `${unkept} About {gp} gp of the figure is the weapon.`;
     return has(params.cheaper)
-      ? `${weapon} Of the weapons found in your synced bank that this setup can use and that cost {limit} gp or less to lose, GearScape would pick {cheaper} (about {cheaperGp} gp).`
+      ? `${weapon} Of the weapons found in your synced bank that this setup can use and that cost {limit} gp or less to lose, PvMCore would pick {cheaper} (about {cheaperGp} gp).`
       : weapon;
   },
 );
@@ -558,13 +558,13 @@ const invItem = refusing(
     if (has(params.gp)) return `{item} costs about {gp} gp to lose, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`;
     if (params.traded === true) {
       return has(params.value)
-        ? `{item}: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`
-        : '{item}: GearScape has no price, no wiki rule and no value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.';
+        ? `{item}: PvMCore has no price for it and no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`
+        : '{item}: PvMCore has no price, no wiki rule and no value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.';
     }
     if (has(params.value)) {
-      return `{item} cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`;
+      return `{item} cannot be traded, PvMCore has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit of {limit} gp. ${IN_INVENTORY} and can take the place of one that is meant to be kept.`;
     }
-    return '{item} cannot be traded, and GearScape has neither a wiki rule nor a value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.';
+    return '{item} cannot be traded, and PvMCore has neither a wiki rule nor a value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.';
   },
 );
 
@@ -598,7 +598,7 @@ const whyPart = (term, params) => ({
   leads: params.n === 1 ? 'it is needed for 1 other step' : 'it is needed for {n} other steps',
   rate: "the wiki's guide gives about {gp} gp an hour",
   learn: 'it is on the next tier of the Bossing Ladder with a boss you are ready for and have not killed',
-  weight: 'GearScape counts it among the most useful milestones',
+  weight: 'PvMCore counts it among the most useful milestones',
   quick: has(params.length) ? 'it is a {length} quest' : 'it takes little time',
   points: '{need} points take you to the next tier',
 }[term]);
@@ -730,7 +730,7 @@ const CATALOGUE = {
     wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} in {lists} of its other weapon lists.`,
     index: (params) => `${unlisted(params)} Estimated as the strongest {cls} weapon found in your synced bank that this setup can use` +
       ` (attack bonus {a}, strength bonus {s}, speed {t} ${counted(params.t, 'tick', 'ticks')}).`,
-    magicOrder: (params) => `${unlisted(params)} Chosen by GearScape's fixed order of magic weapons.`,
+    magicOrder: (params) => `${unlisted(params)} Chosen by PvMCore's fixed order of magic weapons.`,
     // Said of the items that may fill the slot, not of the whole bank: a piece of a set, task
     // headgear off task and an item of the slot's own wiki list can have more. Magic damage is
     // a percentage.
@@ -861,7 +861,7 @@ const CATALOGUE = {
     (params) => (Object.hasOwn(AMMO_WORDS, params.fires) ? null : 'fires'),
     (params) => `{weapon} fires ${AMMO_WORDS[params.fires]}, and none it can use were found in your synced bank.`,
   )],
-  AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
+  AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'PvMCore has not checked that {weapon} can fire {ammo}.'],
   // A weapon worn as on any table where a weapon row of the task counts and nothing of it was
   // found (the row's MISSING_REQUIRED is among the blockers): it does not harm the monsters.
   WEAPON_CANNOT_HARM: ['RULE', 'warn', 'item against', '', '{item} does not harm {against}.'],
@@ -890,7 +890,7 @@ const CATALOGUE = {
     "The wiki has no gear table for {task}. This is the wiki's general Slayer setup."],
   VARIANT_REQUIRES: ['RULE', 'warn', 'requirement status', '', by('status', {
     unmet: 'This setup needs {requirement}, which your account does not have.',
-    unknown: 'This setup needs {requirement}. GearScape does not know whether your account has it.',
+    unknown: 'This setup needs {requirement}. PvMCore does not know whether your account has it.',
   })],
   // lacks 'ammo': one was found, and nothing it fires.
   LABEL_MISMATCH: ['WIKI', 'warn', 'label', 'lacks', (params) => `The wiki wrote this setup for {label}. ${params.lacks === 'ammo' ? 'None with its ammunition was found in your synced bank.' : NONE_FOUND}`],
@@ -940,7 +940,7 @@ const CATALOGUE = {
     (params) => `The monsters of this task cannot be harmed with ${words}${has(params.except) ? ', except with {except}' : ''}.`,
   ])))],
   SLAYER_UNKNOWN_TASK: ['RULE', 'warn', 'name', '',
-    "GearScape has no data for the task \u201c{name}\u201d. This is the wiki's general Slayer setup."],
+    "PvMCore has no data for the task \u201c{name}\u201d. This is the wiki's general Slayer setup."],
   CROSSCHECK_MISMATCH: ['RULE', 'warn', '', '',
     'The wiki page changed while it was being read. Tabs, notes and inventories are missing until the next refresh.'],
   PAGE_STALE: ['RULE', 'info', 'at', '', 'Wiki page last read {at}.'],
@@ -956,7 +956,7 @@ const CATALOGUE = {
   // wears a complete set the wiki lists for its table; no sentence says the set is worth more.
   SET_TAB: ['RULE', 'info', 'set base', '', 'This setup wears the full {set} set found in your synced bank. The wiki lists its pieces for the {base} setup.'],
   SET_NO_COMPARE: ['RULE', 'info', 'set', '',
-    'GearScape does not calculate damage, so it cannot compare the bonus of the {set} set with the items the set replaces, and does not say which is better.'],
+    'PvMCore does not calculate damage, so it cannot compare the bonus of the {set} set with the items the set replaces, and does not say which is better.'],
   // The effect line of the sets table, as the wiki states it, with the set's page as its source.
   // With `item`, the set's enhancer, what the wiki says of the set worn with it.
   SET_EFFECT: ['WIKI', 'info', 'set effect', 'item', (params) => (has(params.item) ? 'The wiki on the {set} set with the {item}: {effect}' : 'The wiki on the {set} set: {effect}')],
@@ -966,7 +966,7 @@ const CATALOGUE = {
   // `sets` and `tabs`: one set for each tab, in the order the tabs stand.
   SET_OFFERED: ['ACCOUNT', 'info', 'sets tabs', '', setOffered],
   VOID_NOT_LISTED: ['WIKI', 'info', 'activity', '',
-    "The full Void Knight set was found in your synced bank, but none of the wiki's setups for {activity} lists it, so GearScape offers no Void setup here."],
+    "The full Void Knight set was found in your synced bank, but none of the wiki's setups for {activity} lists it, so PvMCore offers no Void setup here."],
   // "Void with switches" (the set alternative plan, 5.7, task 8; §9.12): the setup that wears the
   // Void set with the helm of one style and carries the wiki's own switching inventory. `styles`
   // are the classes it carries switches for (SWITCHES_TAB), or every class whose helm was found,
@@ -1021,8 +1021,8 @@ const CATALOGUE = {
     plus('{item} was not found in your synced bank.', 'price', ' Grand Exchange price: about {price}.')],
   INV_NEEDS_SHIELD: ['WIKI', 'warn', 'chosen', '',
     '{chosen} gives full dragonfire protection only together with an anti-dragon shield or dragonfire shield.'],
-  INV_UNRESOLVED: ['RULE', 'info', 'raw', '', 'The wiki lists \u201c{raw}\u201d. GearScape could not match it to an item.'],
-  INV_GENERIC: ['RULE', 'info', '', '', "GearScape's default list. It is not from the wiki."],
+  INV_UNRESOLVED: ['RULE', 'info', 'raw', '', 'The wiki lists \u201c{raw}\u201d. PvMCore could not match it to an item.'],
+  INV_GENERIC: ['RULE', 'info', '', '', "PvMCore's default list. It is not from the wiki."],
   // The lines of that list. They say what the bank holds of a class and nothing of the wiki,
   // which names no class there. `clsText` is the noun of the class ("food", "prayer restore").
   INV_CLASS_FOUND: ['ACCOUNT', 'info', 'chosen clsText have', '',
@@ -1100,7 +1100,7 @@ const CATALOGUE = {
   SKILL_SWAP: ['WIKI', 'info', 'item held', '', 'Use "Swap" on your {held} to turn it into the {item}.'],
   SKILL_ENERGY: ['RULE', 'info', '', '', 'Carried to restore run energy.'],
   // steps: the steps of GearScape's order the skill has, where it has more than one.
-  SKILL_TABLE: ['RULE', 'info', 'skill', 'steps', plus('The wiki lists these items for {skill} but does not rank them.', 'steps', " GearScape's order: {steps}.")],
+  SKILL_TABLE: ['RULE', 'info', 'skill', 'steps', plus('The wiki lists these items for {skill} but does not rank them.', 'steps', " PvMCore's order: {steps}.")],
   // What the next level of a skill completes, on its page; GOAL_SKILL says the whole list of it.
   SKILL_GOAL: ['ACCOUNT', 'info', 'skill level goal', 'more', refusing(moreRefused, (params) =>
     `{skill} {level} is the last level missing for {goal}${has(params.more) ? ` and {more} more ${counted(params.more, 'step', 'steps')}` : ''}.`)],
@@ -1110,7 +1110,7 @@ const CATALOGUE = {
   // A place whose page has a gear table and no inventory, and one whose page has lost its table.
   // Other goods of the skill in the place of those the wiki packs (skilling.json, the goods of a place).
   SKILL_GOODS: ['WIKI', 'info', 'wikiItem chosen noun', 'left have need', skillGoods],
-  SKILL_PACK: ['RULE', 'info', 'place', '', 'The wiki has no inventory for {place}. GearScape packs what the wiki says to bring.'],
+  SKILL_PACK: ['RULE', 'info', 'place', '', 'The wiki has no inventory for {place}. PvMCore packs what the wiki says to bring.'],
   SKILL_NO_TABLE: ['WIKI', 'info', 'place skill', '', 'The wiki page has no gear table for {place} now. Use the general {skill} setup instead.'],
   SKILL_HOUSE: ['RULE', 'info', '', '', 'An outfit in the costume room of your player-owned house is not part of the sync.'],
   // Without a level the tool is no weapon at all (a Harpoon). worn: what the weapon slot holds in its place.
@@ -1134,8 +1134,8 @@ const CATALOGUE = {
   ROUTE_SUGGESTED: ['RULE', 'info', 'before', 'unread', refusing(
     (params) => (Number.isInteger(params.before) && params.before >= 0 ? null : 'before'),
     (params) => {
-      const checked = params.unread === true ? ' as far as GearScape checks it' : '';
-      const words = params.unread === true ? " The wiki's words below name a requirement GearScape does not check." : '';
+      const checked = params.unread === true ? ' as far as PvMCore checks it' : '';
+      const words = params.unread === true ? " The wiki's words below name a requirement PvMCore does not check." : '';
       if (params.before === 0) return `The wiki lists this way first, and your account can use it${checked}.${words}`;
       const before = params.before === 1
         ? 'The way listed before it is not known to be open to your account.'
@@ -1146,31 +1146,31 @@ const CATALOGUE = {
   ROUTE_NONE_OPEN: ['ACCOUNT', 'warn', '', '', 'No way the wiki lists is known to be open to your account.'],
   // In place of ROUTE_NONE_OPEN where every way of the route is not checked: the gap is
   // GearScape's own (a method it has not checked against the wiki), not the account's.
-  ROUTE_NONE_CHECKED: ['RULE', 'info', '', '', 'GearScape has not yet checked what the ways the wiki lists here need, so it suggests none.'],
+  ROUTE_NONE_CHECKED: ['RULE', 'info', '', '', 'PvMCore has not yet checked what the ways the wiki lists here need, so it suggests none.'],
   // The label of the fold that holds the ways the account cannot use yet.
   ROUTE_LOCKED: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1 ? '1 more way needs an unlock.' : '{n} more ways need unlocks.')],
-  ROUTE_NOT_CHECKED: ['RULE', 'info', '', '', 'GearScape does not know what this way uses, so it is not checked.'],
-  ROUTE_NOT_VALIDATED: ['RULE', 'info', 'method', '', 'GearScape has not checked what {method} needs against the wiki.'],
+  ROUTE_NOT_CHECKED: ['RULE', 'info', '', '', 'PvMCore does not know what this way uses, so it is not checked.'],
+  ROUTE_NOT_VALIDATED: ['RULE', 'info', 'method', '', 'PvMCore has not checked what {method} needs against the wiki.'],
   // A row with destinations whose way names none of them, and no place after the method either
   // (review of 2026-10-15 after Q1, finding 4: the wiki may name one in words GearScape does not
   // read, so the sentence says what GearScape cannot tell, not what the wiki does not say).
-  ROUTE_NO_DESTINATION: ['RULE', 'info', 'method', '', 'GearScape cannot tell which destination of {method} this way uses, so it is not checked.'],
+  ROUTE_NO_DESTINATION: ['RULE', 'info', 'method', '', 'PvMCore cannot tell which destination of {method} this way uses, so it is not checked.'],
   // place: the words a way names right after the method ("to Soul Wars"), no destination of its row.
-  ROUTE_UNKNOWN_DESTINATION: ['RULE', 'info', 'method place', '', 'GearScape does not know {place} as a destination of {method}, so this way is not checked.'],
+  ROUTE_UNKNOWN_DESTINATION: ['RULE', 'info', 'method place', '', 'PvMCore does not know {place} as a destination of {method}, so this way is not checked.'],
   // link: the link as the wiki writes it, which names the row only in another case of a later letter.
-  ROUTE_OTHER_SPELLING: ['RULE', 'info', 'method link', '', 'The wiki links {link} here; GearScape has not checked that it is the page of {method}, so this way is not checked.'],
+  ROUTE_OTHER_SPELLING: ['RULE', 'info', 'method link', '', 'The wiki links {link} here; PvMCore has not checked that it is the page of {method}, so this way is not checked.'],
   ROUTE_ONLY_CONNECTORS: ['RULE', 'info', 'methods', '',
-    'This way names only {methods}, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked.'],
-  ROUTE_CONDITION_NOT_READ: ['RULE', 'info', '', '', 'GearScape cannot read the condition this way begins with, so it is not checked.'],
+    'This way names only {methods}, which need nothing; PvMCore cannot tell what the rest of the way needs, so it is not checked.'],
+  ROUTE_CONDITION_NOT_READ: ['RULE', 'info', '', '', 'PvMCore cannot read the condition this way begins with, so it is not checked.'],
   ROUTE_RUNES: ['RULE', 'info', '', '', 'Runes are not checked.'],
   ROUTE_MARKED: ['ACCOUNT', 'info', 'text', '', '{text}: you said you have this.'],
   // A way, the section's opening words or one of its closing notes, as the wiki writes them.
   ROUTE_WIKI: ['WIKI', 'info', 'text', '', '{text}'],
   ROUTE_NO_SECTION: ['WIKI', 'info', 'page', '', 'The wiki page {page} has no section about getting there.'],
-  ROUTE_PAGE_NOT_HELD: ['RULE', 'info', 'page', '', 'GearScape does not hold the text of the wiki page {page}.'],
-  ROUTE_NO_PAGE: ['RULE', 'info', 'place', '', 'GearScape reads no wiki page about getting to {place}.'],
+  ROUTE_PAGE_NOT_HELD: ['RULE', 'info', 'page', '', 'PvMCore does not hold the text of the wiki page {page}.'],
+  ROUTE_NO_PAGE: ['RULE', 'info', 'place', '', 'PvMCore reads no wiki page about getting to {place}.'],
   // A section about getting there of which GearScape reads no way (a table, say).
-  ROUTE_NOT_READ: ['RULE', 'info', 'page', '', 'GearScape cannot read the ways on the wiki page {page}.'],
+  ROUTE_NOT_READ: ['RULE', 'info', 'page', '', 'PvMCore cannot read the ways on the wiki page {page}.'],
   // methods: the first open method of each step that is no connector, joined with ", then ".
   ROUTE_HINT: ['ACCOUNT', 'info', 'methods place', '', 'Suggested way to {place}: {methods}.'],
   PLACE_ASSIGNED: ['ACCOUNT', 'info', 'area', 'master', (params) => (has(params.master)
@@ -1192,7 +1192,7 @@ const CATALOGUE = {
   PLACE_OUTSIDE_WILDERNESS: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1
     ? '1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task.'
     : '{n} more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task.')],
-  PLACE_NONE: ['WIKI', 'info', 'subject', '', 'The wiki pages GearScape reads name no place for {subject}.'],
+  PLACE_NONE: ['WIKI', 'info', 'subject', '', 'The wiki pages PvMCore reads name no place for {subject}.'],
 
   // 9.10 Wilderness risk: the sentences of the Wilderness spec's section 6, as the Wilderness
   // plan's 5.4 gives them (the forms of its review among them). A limit and a game value are
@@ -1201,7 +1201,7 @@ const CATALOGUE = {
   // place: a skilling place, where nothing is fought.
   WILDERNESS_BOSS: ['WIKI', 'warn', 'zone minLevel', 'maxLevel place', wildernessBoss],
   RISK_MODE: ['RULE', 'info', 'kept limit', 'required', riskMode],
-  RISK_MODE_OFF: ['RULE', 'info', '', '', 'Wilderness risk mode is off, so this setup is picked as GearScape picks it anywhere else.'],
+  RISK_MODE_OFF: ['RULE', 'info', '', '', 'Wilderness risk mode is off, so this setup is picked as PvMCore picks it anywhere else.'],
   RISK_KEPT_RULE: ['WIKI', 'info', 'setting', '', by('setting', [
     [3, 'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die.'],
     [4, 'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die, and 1 more while the Protect Item prayer is active.'],
@@ -1211,7 +1211,7 @@ const CATALOGUE = {
   RISK_TOTAL: ['ESTIMATE', 'warn', 'gp kept', '', riskTotal],
   RISK_EXCLUDES: ['RULE', 'info', '', '',
     'Not in that figure: ammunition, runes, charges stored in items, food and potions, and whatever else is in your inventory.'],
-  RISK_NOT_COUNTED: ['RULE', 'info', 'items', '', 'Also not in that figure, because GearScape has no price and no wiki rule for them: {items}.'],
+  RISK_NOT_COUNTED: ['RULE', 'info', 'items', '', 'Also not in that figure, because PvMCore has no price and no wiki rule for them: {items}.'],
   // figure false: without prices, where no figure stands (review, finding 10).
   RISK_GONE_WORN: ['WIKI', 'warn', 'items', 'figure', goneWorn],
   RISK_CHECK_GAME: ['WIKI', 'warn', '', '',
@@ -1235,16 +1235,16 @@ const CATALOGUE = {
   RISK_WEAPON_UNKEPT: ['RULE', 'warn', 'item gp', 'role limit cheaper cheaperGp', weaponUnkept],
   // withheld: the character has no prices, whatever is downloaded (the plan of the right market, B7).
   RISK_NO_PRICES: ['RULE', 'warn', '', 'withheld', (params) =>
-    `${params.withheld === true ? 'There are no prices for this character' : 'Prices are not downloaded'}, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.`],
+    `${params.withheld === true ? 'There are no prices for this character' : 'Prices are not downloaded'}, so this setup could not be picked for risk. It is the setup PvMCore picks anywhere else.`],
   // 6.2 Per-slot details
   RISK_KEPT: ['ESTIMATE', 'info', 'kept', 'gain metric over', riskKept],
   // also: some item of the setup is meant to be kept; without it (the switch off, or nothing over
   // the limit) "also" would point at items no line marks (review, finding 13).
   RISK_KEPT_FREE: ['ESTIMATE', 'info', 'kept', 'also', refusing(keptRefused(KEPT_SOME),
-    (params) => `At GearScape's prices this is${params.also === true ? ' also' : ''} ${params.kept === 1 ? 'the most valuable item' : 'one of the {kept} most valuable items'} of this setup.`)],
+    (params) => `At PvMCore's prices this is${params.also === true ? ' also' : ''} ${params.kept === 1 ? 'the most valuable item' : 'one of the {kept} most valuable items'} of this setup.`)],
   // plus (review, D27): what is lost with it besides, the Magic shortbow scroll.
   RISK_ASSUMED_VALUE: ['RULE', 'warn', 'item as gp', 'plus', (params) =>
-    `GearScape takes the game to rank {item} by the price of {as}${has(params.plus) ? ' and {plus}' : ''}, about {gp} gp. The wiki does not say so in plain words. Check it in the game.`],
+    `PvMCore takes the game to rank {item} by the price of {as}${has(params.plus) ? ' and {plus}' : ''}, about {gp} gp. The wiki does not say so in plain words. Check it in the game.`],
   // The form price is RISK_LOSS_PRICE (review, finding 10): a loss at GearScape's prices is no wiki fact.
   RISK_LOSS: ['WIKI', 'info', 'basis', 'gp to plus', by('basis', {
     repair: 'If it is not kept: the wiki says it breaks and costs {gp} gp to repair.',
@@ -1282,30 +1282,30 @@ const CATALOGUE = {
     perdu: '{item}: about {gp} gp to replace when it is not kept, more than your limit of {limit} gp.',
   })],
   SKIP_RISK_GONE: ['WIKI', 'info', 'item', '',
-    '{item}: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment. GearScape does not count on it being kept.'],
+    '{item}: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment. PvMCore does not count on it being kept.'],
   // traded: it can be traded and has no price (unknownItem()).
   SKIP_RISK_UNKNOWN: ['RULE', 'info', 'item', 'value traded', (params) => {
     if (params.traded === true) {
       return has(params.value)
-        ? '{item}: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
-        : '{item}: GearScape has no price, no wiki rule and no value for it.';
+        ? '{item}: PvMCore has no price for it and no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
+        : '{item}: PvMCore has no price, no wiki rule and no value for it.';
     }
     return has(params.value)
-      ? '{item}: it cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
-      : '{item}: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.';
+      ? '{item}: it cannot be traded, PvMCore has no wiki rule for what a player kill does to it, and the game values it at {value} gp, more than your limit.'
+      : '{item}: it cannot be traded, and PvMCore has neither a wiki rule nor a value for it.';
   }],
   SKIP_RISK_ORDER: ['RULE', 'info', 'item keeper', '',
     '{item}: it is worth nearly as much as {keeper}, which is meant to be kept. The game might keep it instead.'],
-  SKIP_RISK_SET: ['RULE', 'info', 'item set', '', '{item}: part of the {set} set. GearScape wears no set in a Wilderness setup.'],
+  SKIP_RISK_SET: ['RULE', 'info', 'item set', '', '{item}: part of the {set} set. PvMCore wears no set in a Wilderness setup.'],
   // Review of the built work, finding 11: a fill under the limit that lowers one of the first two
   // bonuses the setup is compared by. Magic damage is a percentage.
   SKIP_RISK_LOWERS: ['RULE', 'info', 'item metric value', '', (params) =>
-    `{item}: it lowers your {metric} ({value}${params.metric === 'magic damage' ? '%' : ''}). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.`],
+    `{item}: it lowers your {metric} ({value}${params.metric === 'magic damage' ? '%' : ''}). PvMCore fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.`],
   // The stage 3b part 1 plan, 5.1 (D2): ammunition a weapon fires, passed over for the price of a
   // stack; gp, that price; without it GearScape has none.
   SKIP_RISK_AMMO: ['RULE', 'info', 'item stack limit', 'gp', (params) => (has(params.gp)
     ? '{item}: {stack} of them cost about {gp} gp, more than your limit of {limit} gp.'
-    : '{item}: GearScape has no price for it, so it cannot tell whether {stack} of them cost {limit} gp or less.')],
+    : '{item}: PvMCore has no price for it, so it cannot tell whether {stack} of them cost {limit} gp or less.')],
   // 6.5 Warnings on a picked item
   RISK_ETHER: ['WIKI', 'warn', 'weapon', '',
     'The wiki says the revenant ether in {weapon} is always lost when you die in the Wilderness, also when the weapon is kept.'],
@@ -1327,14 +1327,14 @@ const CATALOGUE = {
       const base = `Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk${stack}.`;
       const cheaper = has(params.cheaper) ? " The wiki's choices for this slot of which {stack} cost {limit} gp or less: {cheaper}." : '';
       const over = params.over !== true ? ''
-        : params.fill === true ? " None of the wiki's ammunition for this setup was found in your synced bank, and no ammunition found that the weapon fires costs {limit} gp or less for {stack}, so GearScape picks the one that costs least."
-          : " No ammunition of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less for {stack}, so GearScape picks the one that costs least.";
+        : params.fill === true ? " None of the wiki's ammunition for this setup was found in your synced bank, and no ammunition found that the weapon fires costs {limit} gp or less for {stack}, so PvMCore picks the one that costs least."
+          : " No ammunition of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less for {stack}, so PvMCore picks the one that costs least.";
       return `${base}${cheaper}${over}`;
     },
   )],
   // The stage 3b part 1 plan, 5.1 (D2): what the weapon fires has no price.
   RISK_AMMO_NO_PRICE: ['RULE', 'info', 'item stack limit', '',
-    'Not in the figure: GearScape has no price for {item}, so it could not hold this ammunition to your limit of {limit} gp for {stack}.'],
+    'Not in the figure: PvMCore has no price for {item}, so it could not hold this ammunition to your limit of {limit} gp for {stack}.'],
   // Review of the built work, finding 7: an item of the death table's alwaysLost that is no weapon
   // (the Bracelet of ethereum, its page's line 41, the spec's evidence I22).
   RISK_ALWAYS_LOST: ['WIKI', 'warn', 'item', '',
@@ -1356,7 +1356,7 @@ const CATALOGUE = {
     // are worn over the limit, and with the switch off the setup is the one of anywhere else. The
     // stage 3b part 1 plan, D1 and D2: the weapon only while something is kept, and ammunition by
     // the price of 100.
-    limit: 'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
+    limit: 'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. PvMCore then also leaves out what the wiki says is lost for good.',
   })],
 
   // 9.11 Progress: the sentences of goals and requirements (the stage 3b part 1 plan, 5.8). The
@@ -1371,12 +1371,12 @@ const CATALOGUE = {
     : 'Needed for {n} other steps, among them {items}.')],
   GOAL_REWARDS: ['WIKI', 'info', 'items', '', 'The wiki lists as rewards: {items}.'],
   GOAL_ORDER: ['ESTIMATE', 'info', '', '',
-    "Ordered by GearScape's estimate of how much each step leads to, how close your account is to it and how long it takes; the first ten hold at most three steps of one kind. A step whose requirements are not all met, or that the sync cannot say whether you have done, never stands under Do now."],
+    "Ordered by PvMCore's estimate of how much each step leads to, how close your account is to it and how long it takes; the first ten hold at most three steps of one kind. A step whose requirements are not all met, or that the sync cannot say whether you have done, never stands under Do now."],
   GOAL_STATE_UNKNOWN: ['ACCOUNT', 'info', 'kind', '', by('kind', STATE_UNKNOWN)],
   // form terms: the parts of the score, in the order of WHY_TERMS; capped: the cap of three moved
   // it past the first ten; seat: it was kept among them for its kind (`seat` 'diary' or 'ca').
   GOAL_WHY: ['ESTIMATE', 'info', 'form', 'terms n gp length need seat', goalWhy],
-  GOAL_SOFT: ['RULE', 'info', 'items', 'more', withMore('GearScape counts these as advice, not as requirements: ', '.')],
+  GOAL_SOFT: ['RULE', 'info', 'items', 'more', withMore('PvMCore counts these as advice, not as requirements: ', '.')],
   GOAL_SLAYER: ['ACCOUNT', 'info', 'name', 'amount', (params) =>
     `You are on ${articleOf(params.name)}{name} task${has(params.amount) ? ', {amount} left' : ''}. It stands first while it lasts.`],
   // items: the steps the level completes; confirm: what only the user can confirm of them.
@@ -1384,7 +1384,7 @@ const CATALOGUE = {
     `With {skill} {level}, nothing would be missing any more for {items}${has(params.more) ? ', and {more} more' : ''}${has(params.confirm) ? ', apart from what only you can confirm: {confirm}' : ''}.`)],
   GOAL_XP: ['ACCOUNT', 'info', 'xp skill level', '', '{xp} {skill} experience to go to level {level}.'],
   GOAL_CA_POINTS: ['ACCOUNT', 'info', 'points need tier', '', 'You have {points} Combat Achievement points, {need} short of the {tier} tier.'],
-  GOAL_NONE: ['ACCOUNT', 'info', '', '', 'There is nothing to suggest right now: every step GearScape follows is done, or its requirements are not known.'],
+  GOAL_NONE: ['ACCOUNT', 'info', '', '', 'There is nothing to suggest right now: every step PvMCore follows is done, or its requirements are not known.'],
   REQ_MARKED: ['ACCOUNT', 'info', 'text', '', '{text}: you marked this as done.'],
   REQ_BOOSTABLE: ['WIKI', 'info', 'skill boostable', '', by('boostable', [
     [true, 'The wiki says {skill} may be boosted for this.'],
@@ -1424,10 +1424,10 @@ const CATALOGUE = {
   DIARY_UNKNOWN: ['ACCOUNT', 'warn', '', '',
     'Which diary tiers are done is not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark a tier you have done.'],
   DIARY_TIERS_ONLY: ['RULE', 'info', '', '',
-    'The Account Data Exporter sends which tiers are done, not which tasks, so GearScape shows what each tier needs and not the tasks you have done.'],
+    'The Account Data Exporter sends which tiers are done, not which tasks, so PvMCore shows what each tier needs and not the tasks you have done.'],
   DIARY_LEVELS_NOTE: ['WIKI', 'info', '', '', "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements."],
   DIARY_CLOSEST: ['ESTIMATE', 'info', '', '',
-    "Closest for your account by GearScape's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known."],
+    "Closest for your account by PvMCore's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known."],
   DIARY_GAP: ['ACCOUNT', 'info', 'quests levels skills other unknown', 'xp', diaryGap],
   // tiers: the names of the earlier tiers ("Easy", "Medium") the sync says are not done.
   DIARY_PREVIOUS: ['ACCOUNT', 'info', 'tiers', '', 'Earlier tiers of this area not done yet: {tiers}.'],
@@ -1439,11 +1439,11 @@ const CATALOGUE = {
   CA_TASK: ['WIKI', 'info', 'name tier', 'task', plus('{name} ({tier})', 'task', ': {task}')],
   CA_TASK_DONE: ['ACCOUNT', 'info', '', 'done', caTaskDone],
   CA_TASKS_OFF: ['RULE', 'warn', '', '',
-    "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and GearScape shows which tasks are left."],
+    "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and PvMCore shows which tasks are left."],
   CA_POINTS: ['ACCOUNT', 'info', 'points', '', (params) => `You have {points} Combat Achievement ${counted(params.points, 'point', 'points')}.`],
   CA_NEXT: ['ACCOUNT', 'info', 'need tier', '', '{need} more for the {tier} tier.'],
   CA_ALL: ['ACCOUNT', 'info', '', '', 'Every tier is reached.'],
-  CA_THRESHOLD_UNKNOWN: ['RULE', 'info', 'tier', '', 'GearScape could not read from the wiki how many points the {tier} tier needs.'],
+  CA_THRESHOLD_UNKNOWN: ['RULE', 'info', 'tier', '', 'PvMCore could not read from the wiki how many points the {tier} tier needs.'],
   CA_POINTS_RULE: ['WIKI', 'info', 'easy medium hard elite master grandmaster', '',
     'The wiki gives each task points by its tier: Easy {easy}, Medium {medium}, Hard {hard}, Elite {elite}, Master {master}, Grandmaster {grandmaster}.'],
   // n: the open tasks of a group, at least 1; points: what they are worth together.
@@ -1457,9 +1457,9 @@ const CATALOGUE = {
   CA_COMPLETION: ['WIKI', 'info', 'pct', '', 'The wiki says {pct}% of the players it counts have done this task.'],
   CA_ORDER: ['RULE', 'info', 'order', '', by('order', {
     completion: "Most commonly completed first, by the wiki's figures.",
-    tier: "Easiest tier first, then in the wiki's order: GearScape has no figure of how often players complete these tasks.",
+    tier: "Easiest tier first, then in the wiki's order: PvMCore has no figure of how often players complete these tasks.",
   })],
-  CA_NO_SETUP: ['RULE', 'info', 'monster', '', 'GearScape has no setup for {monster}.'],
+  CA_NO_SETUP: ['RULE', 'info', 'monster', '', 'PvMCore has no setup for {monster}.'],
   // how: what says the account has the milestone (D18): an item found, what gives it done (a quest,
   // or its requirements where it has no item of its own), a Slayer reward bought, or the user's mark.
   MILESTONE_HAVE: ['ACCOUNT', 'info', 'how', '', by('how', {
@@ -1508,7 +1508,7 @@ const CATALOGUE = {
   // The text is generic (no gear word) because a skilling boss reaches prepared with no gear to judge.
   FOCUS_PREPARED: ['RULE', 'info', '', '', "You're ready — nothing left to prepare."],
   FOCUS_COMPLETED: ['RULE', 'info', '', '', 'Done.'],
-  FOCUS_OPTIONAL_PREMIUM: ['RULE', 'info', '', '', 'Full equipment suggestions are part of GearScape Premium.'],
+  FOCUS_OPTIONAL_PREMIUM: ['RULE', 'info', '', '', 'Full equipment suggestions are part of PvMCore Premium.'],
   FOCUS_GONE: ['RULE', 'info', '', '', 'This focus is no longer available. Choose a new one.'],
   // A goal that meets every requirement but has not been started (goal-only; distinct from prepared).
   FOCUS_READY: ['RULE', 'info', '', '', "You meet every requirement — ready to start."],

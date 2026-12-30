@@ -182,7 +182,7 @@ describe('the page of an item', () => {
     const over = { readAgo: 9 * DAY };
     expect(gearPage('dragon claws', over).item.advice.missing).toContain('Your bank was last read 9 days ago.');
     expect(count(plain(render('dragon claws', over)), 'Your bank was last read')).toBe(1);
-    expect(textOf(render('dragon claws', over), 'gear-short')).toContain('What GearScape does not know GearScape knows of no RuneLite setup with it.');
+    expect(textOf(render('dragon claws', over), 'gear-short')).toContain('What PvMCore does not know PvMCore knows of no RuneLite setup with it.');
   });
 
   it('of an ironman has its value and its use alone', () => {
@@ -194,7 +194,7 @@ describe('the page of an item', () => {
 });
 
 describe('its use', () => {
-  it('keeps worn, brought to a fight and lying in the bank apart, with the days GearScape watched', () => {
+  it('keeps worn, brought to a fight and lying in the bank apart, with the days PvMCore watched', () => {
     const whip = textOf(render('abyssal whip'), 'gear-use-card');
     expect(whip).toContain('Last worn Today');
     expect(whip).toContain('Days worn 21 of 41 watched');
@@ -216,9 +216,9 @@ describe('its use', () => {
   });
 
   it('says in a whole sentence why it is not known', () => {
-    const MADE_FOR = "It's made for the Wilderness, and GearScape doesn't look there.";
+    const MADE_FOR = "It's made for the Wilderness, and PvMCore doesn't look there.";
     expect(textOf(render('webweaver bow', { access: 'free' }), 'gear-use-card')).toContain(MADE_FOR);
-    expect(textOf(render('abyssal whip', { use: null, unread: ['use'] }), 'gear-use-card')).toContain('GearScape could not read the days you used your gear.');
+    expect(textOf(render('abyssal whip', { use: null, unread: ['use'] }), 'gear-use-card')).toContain('PvMCore could not read the days you used your gear.');
     // The assessment right above has it already, as its line or among what is missing; of two copies it speaks of the spare one.
     expect(count(plain(render('webweaver bow')), MADE_FOR)).toBe(1);
     const early = { use: useOf({ [RING]: { first: ago(3) } }) };
@@ -226,12 +226,12 @@ describe('its use', () => {
     expect(textOf(render('webweaver bow', { held: { bank: [[WEBWEAVER, 2]] } }), 'gear-use-card')).toContain(MADE_FOR);
   });
 
-  it('names what needs it from this bank, the setups it is in and where GearScape did not look', () => {
+  it('names what needs it from this bank, the setups it is in and where PvMCore did not look', () => {
     const rapier = textOf(render('ghrazi rapier'), 'gear-use-card');
     expect(rapier).toContain('Vorkath your focus');
     expect(rapier).toContain('Zulrah brought along');
     expect(rapier).toContain('Only bosses and Slayer are looked at, not the Wilderness, skilling, clues or quests.');
-    expect(textOf(render('berserker ring'), 'gear-use-card')).toContain('What needs it Nothing GearScape checked would use it from your bank.');
+    expect(textOf(render('berserker ring'), 'gear-use-card')).toContain('What needs it Nothing PvMCore checked would use it from your bank.');
   });
 
   it('names the RuneLite setups it is in once, here where there is no assessment that does', () => {
@@ -245,7 +245,7 @@ describe('its use', () => {
     const needs = (state, map = null) => textOf(render('berserker ring', { needs: map, states: { month: 'ready', needs: state } }), 'gear-use-card');
     expect(needs('waiting')).toContain('Working out which bosses need it.');
     expect(needs('renewing', new Map())).toContain('Checking again which bosses need it.');
-    expect(needs('renewing', new Map())).not.toContain('Nothing GearScape checked');
+    expect(needs('renewing', new Map())).not.toContain('Nothing PvMCore checked');
     expect(needs('failed')).toContain('It could not be worked out which bosses need it.');
     expect(textOf(render('berserker ring', { access: 'free' }), 'gear-use-card')).not.toMatch(/boss/);
   });
@@ -295,22 +295,22 @@ describe('its purchases and sales', () => {
 
   it('that do not add up to what is there say so', () => {
     const says = (...entries) => textOf(render('dragon arrow', { book: bookOf(...entries) }), 'gear-records-card');
-    expect(says(['buy', ARROW, 5000, 1_850, ago(20)])).toContain("By your records you should have 5,000, but GearScape sees 2,000. The newest ones count. What you have up for sale isn't counted.");
+    expect(says(['buy', ARROW, 5000, 1_850, ago(20)])).toContain("By your records you should have 5,000, but PvMCore sees 2,000. The newest ones count. What you have up for sale isn't counted.");
     // What was sold is not missing: 5,000 bought and 1,000 sold.
-    expect(says(['buy', ARROW, 5000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).toContain('By your records you should have 4,000, but GearScape sees 2,000. The newest ones count.');
+    expect(says(['buy', ARROW, 5000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).toContain('By your records you should have 4,000, but PvMCore sees 2,000. The newest ones count.');
     expect(says(['buy', ARROW, 3000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).not.toContain('By your records');
     // Two bought and one sold, and none left.
     const gone = render('armadyl crossbow', { book: bookOf(['buy', 11785, 2, 30 * M, ago(80)], ['sell', 11785, 1, 34 * M, ago(12)]) });
-    expect(textOf(gone, 'gear-records-card')).toContain("By your records you should have 1, but GearScape sees none. What you have up for sale isn't counted.");
+    expect(textOf(gone, 'gear-records-card')).toContain("By your records you should have 1, but PvMCore sees none. What you have up for sale isn't counted.");
     expect(textOf(render('dragon claws'), 'gear-records-card')).toContain('What you paid is known for 1 of 2.');
     expect(textOf(render('scythe of vitur', { access: 'free' }), 'gear-records-card')).toContain('You recorded this in My Trades. It counts here with premium.');
   });
 
   it('say of what was bought and is not in the bank yet why it does not count', () => {
     const says = (onTheWay, key = 'dragon arrow') => textOf(draw(with_(key, { cost: { onTheWay } })), 'gear-records-card');
-    expect(says(500)).toContain("You bought 500 more that weren't in your bank when GearScape last read it, so they don't count here yet.");
-    expect(says(1)).toContain("You bought 1 more that wasn't in your bank when GearScape last read it, so it doesn't count here yet.");
-    expect(says(1, 'armadyl crossbow')).toContain("You bought 1 that wasn't in your bank when GearScape last read it, so it doesn't count here yet.");
+    expect(says(500)).toContain("You bought 500 more that weren't in your bank when PvMCore last read it, so they don't count here yet.");
+    expect(says(1)).toContain("You bought 1 more that wasn't in your bank when PvMCore last read it, so it doesn't count here yet.");
+    expect(says(1, 'armadyl crossbow')).toContain("You bought 1 that wasn't in your bank when PvMCore last read it, so it doesn't count here yet.");
     expect(says(0)).not.toContain('last read it');
     // 500 more stand in the Grand Exchange, bought today.
     const standing = { ...BOOK, offers: BOOK.offers.map((offer) => (offer.id === 'o2' ? { ...offer, id: 'o9', done: 500, spent: 900_000, at: NOW, lastAt: NOW, inSlot: true } : offer)), entries: bookOf(['buy', ARROW, 2000, 1_850, ago(6)]).entries };
@@ -337,9 +337,9 @@ describe('its purchases and sales', () => {
   });
 });
 
-describe('what GearScape saw and is not sure of', () => {
+describe('what PvMCore saw and is not sure of', () => {
   const SEEN = NOW - 5 * DAY;
-  const NOT_CHECKED = "What GearScape saw in the Grand Exchange hasn't been checked against the game's own list yet.";
+  const NOT_CHECKED = "What PvMCore saw in the Grand Exchange hasn't been checked against the game's own list yet.";
   // A whip for 2M in the first slot, which left it a minute after it was seen. What is different is told by `over`.
   const whipSeen = (id, since, over = {}) => ({ ...offerOf(WHIP, 1, 2 * M, TODAY), id, at: since, lastAt: since, inSlot: false, closedAt: since + MINUTE, ...over });
   const twice = (over) => [whipSeen('a', SEEN, over), whipSeen('b', SEEN + 2 * MINUTE, over)];
@@ -369,8 +369,8 @@ describe('what GearScape saw and is not sure of', () => {
   });
 
   it.each([
-    ['a purchase', {}, 'More may have been bought after GearScape last looked.'],
-    ['a sale', { ...SOLD, tax: 60_000 }, 'More may have been sold after GearScape last looked.'],
+    ['a purchase', {}, 'More may have been bought after PvMCore last looked.'],
+    ['a sale', { ...SOLD, tax: 60_000 }, 'More may have been sold after PvMCore last looked.'],
   ])('says of %s that was running when it was last seen that it may be short, and asks nothing', (_what, over, note) => {
     expect(newest(inBook(running(over)))).toEqual({ isAside: false, isQuestion: false, note, buttons: [LEAVE_OUT] });
     // One that is still in its slot goes on, and GearScape sees it.
@@ -387,7 +387,7 @@ describe('what GearScape saw and is not sure of', () => {
 
   it('says both of one that was written down too and may be short', () => {
     expect(newest(inBook(running({ done: 1 }), { entries: [['buy', WHIP, 1, 2 * M, ago(5)]] }))).toEqual({
-      isAside: true, isQuestion: false, note: 'The same purchase as the one you added, counted once. More may have been bought after GearScape last looked.', buttons: [['Count separately', 'yes'], LEAVE_OUT],
+      isAside: true, isQuestion: false, note: 'The same purchase as the one you added, counted once. More may have been bought after PvMCore last looked.', buttons: [['Count separately', 'yes'], LEAVE_OUT],
     });
   });
 
@@ -469,7 +469,7 @@ describe('what GearScape saw and is not sure of', () => {
 
   it('thirty of the same are asked about once', () => {
     const many = (n) => inBook(Array.from({ length: n + 1 }, (_, i) => whipSeen(`w${i}`, SEEN + i * 2 * MINUTE)));
-    const manyText = (n) => `${n} of these may be there twice. GearScape can't tell the same order given again from one it saw twice.`;
+    const manyText = (n) => `${n} of these may be there twice. PvMCore can't tell the same order given again from one it saw twice.`;
     const markup = render('abyssal whip', many(30));
     expect(count(plain(markup), 'may be there twice')).toBe(1);
     const [hint] = [...markup.matchAll(/<p class="gear-hint">([\s\S]*?)<\/p>/g)].map(([, text]) => plain(text)).filter((text) => text.includes('twice'));
@@ -503,10 +503,10 @@ describe('what GearScape saw and is not sure of', () => {
       const page = gearPage('dragon claws');
       return textOf(draw({ ...page, item: { ...page.item, ...item } }), 'gear-records-card');
     };
-    expect(says({ counts: { bank: 1, exchange: 1 } })).toContain('1 of these you bought after GearScape last read your bank. It counts from the purchase, and your bank confirms it the next time you open it.');
-    expect(says({ counts: { bank: 1, exchange: 2 } })).toContain('2 of these you bought after GearScape last read your bank. They count from the purchase, and your bank confirms them');
+    expect(says({ counts: { bank: 1, exchange: 1 } })).toContain('1 of these you bought after PvMCore last read your bank. It counts from the purchase, and your bank confirms it the next time you open it.');
+    expect(says({ counts: { bank: 1, exchange: 2 } })).toContain('2 of these you bought after PvMCore last read your bank. They count from the purchase, and your bank confirms them');
     const box = { units: 1, at: NOW - 2 * DAY, names: ['tackleBox'] };
-    expect(says({ lessCopy: box })).toMatch(/GearScape last saw inside your tackle box on \d+ \w+\. You sold 1 since, so it is taken off\. Open it once in RuneLite to confirm\./);
+    expect(says({ lessCopy: box })).toMatch(/PvMCore last saw inside your tackle box on \d+ \w+\. You sold 1 since, so it is taken off\. Open it once in RuneLite to confirm\./);
     expect(says({ lessCopy: { ...box, units: 3, names: ['seedVault', 'something new'] } })).toMatch(/inside your seed vault and storage on .* You sold 3 since, so they are taken off\./);
     expect(says({})).not.toMatch(/last read your bank|last saw inside/);
   });
@@ -647,7 +647,7 @@ describe('its price chart', () => {
     // The pickaxe was first seen on 2 Sep, when it stood at 2.5M. Now it is worth 3M.
     const flat = seriesOf(41, 2_500_000, 2_500_000);
     const series = { ...flat, points: flat.points.map((point) => ({ ...point, avgHighPrice: 2_500_000 })) };
-    expect(plain(chart('dragon pickaxe', series))).toContain('Market price since GearScape first saw it on 2 Sep: +500K +20%. Not what you gained: what you paid is unknown.');
+    expect(plain(chart('dragon pickaxe', series))).toContain('Market price since PvMCore first saw it on 2 Sep: +500K +20%. Not what you gained: what you paid is unknown.');
     expect(plain(chart('ghrazi rapier', series))).not.toContain('Market price since');
   });
 
@@ -665,8 +665,8 @@ describe('the assessment', () => {
     expect(short).toContain('role="img" aria-label="For keeping it"');
     expect(card(render('berserker ring'), 'gear-short')).toContain('role="img" aria-label="Against keeping it"');
     const ring = textOf(render('berserker ring'), 'gear-short');
-    expect(ring).toContain("In short Consider selling Not seen in use lately, and GearScape wouldn't pick it for any boss it checked.");
-    expect(ring).toContain('What GearScape does not know GearScape knows of no RuneLite setup with it.');
+    expect(ring).toContain("In short Consider selling Not seen in use lately, and PvMCore wouldn't pick it for any boss it checked.");
+    expect(ring).toContain('What PvMCore does not know PvMCore knows of no RuneLite setup with it.');
     expect(textOf(render('dragon claws'), 'gear-short')).toContain('Review You can wear one. The other is worth 40M.');
     // What it brings and how its price moved speak for nothing, and stand in the figures above.
     expect(ring).not.toMatch(/after tax|before tax|30 days ago/);
@@ -675,9 +675,9 @@ describe('the assessment', () => {
   });
 
   it('is left out for gear that is worth little, with the reason', () => {
-    expect(textOf(render('dragon scimitar'), 'gear-short')).toBe('In short GearScape assesses gear worth 1M or more.');
+    expect(textOf(render('dragon scimitar'), 'gear-short')).toBe('In short PvMCore assesses gear worth 1M or more.');
     expect(textOf(render('barrows gloves'), 'gear-short')).toBe('In short Without a market price there is nothing to assess.');
-    expect(textOf(render('abyssal whip', { use: null, unread: ['use'] }), 'gear-short')).toBe('In short Without the days you used it GearScape makes no assessment.');
+    expect(textOf(render('abyssal whip', { use: null, unread: ['use'] }), 'gear-short')).toBe('In short Without the days you used it PvMCore makes no assessment.');
   });
 
   it('is one line on what premium adds without it', () => {
@@ -738,8 +738,8 @@ describe('records of another market', () => {
   });
 
   it('say so where nobody knows which market it was', () => {
-    expect(notes(render('abyssal whip', withUnknown(whips([900_000, ago(70)]))))).toEqual(["GearScape doesn't know where you bought or sold this, so it isn't counted."]);
-    expect(notes(render('abyssal whip', withUnknown(whips([900_000, ago(70)], [800_000, ago(71)]))))).toEqual(["GearScape doesn't know where you bought or sold 2 of these, so they aren't counted."]);
+    expect(notes(render('abyssal whip', withUnknown(whips([900_000, ago(70)]))))).toEqual(["PvMCore doesn't know where you bought or sold this, so it isn't counted."]);
+    expect(notes(render('abyssal whip', withUnknown(whips([900_000, ago(70)], [800_000, ago(71)]))))).toEqual(["PvMCore doesn't know where you bought or sold 2 of these, so they aren't counted."]);
     expect(render('abyssal whip', withUnknown(whips([900_000, ago(70)])))).not.toContain('Hardcore Worlds');
   });
 
@@ -821,7 +821,7 @@ describe('an item of an account that gets no prices', () => {
     expect(records(markup).map(plain)).toEqual([`${shortDay(ago(60), TODAY)} Bought 1 for 1.2M You added it Remove`]);
     expect(markup).not.toContain('is-aside');
     const text = plain(markup);
-    expect(text).toContain('GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.');
+    expect(text).toContain('PvMCore has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.');
     for (const word of ['could not read', 'market price', 'What needs it', 'Premium adds', "isn't counted", 'No purchase price yet', 'In short']) expect(text, word).not.toContain(word);
   });
 
@@ -851,7 +851,7 @@ describe('an item of an account that gets no prices', () => {
     // Where the marks cannot be read, none can be changed.
     const unread = render('dragon scimitar', withoutPrices('hardcore', { book: null, unread: ['book'] }));
     expect(unread).not.toContain('id="gear-keep"');
-    expect(plain(unread)).toContain('GearScape could not read your purchases and marks.');
+    expect(plain(unread)).toContain('PvMCore could not read your purchases and marks.');
   });
 
   it('is asked for where an ironman plays as well', () => {

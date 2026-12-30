@@ -99,7 +99,7 @@ function layoutOf({ worn, inventory, runes, rest }) {
 }
 
 const spaced = (name) => String(name ?? '').replace(/\s+/g, ' ').trim();
-const named = (name) => spaced(name).slice(0, MAX_NAME).trim() || 'GearScape setup';
+const named = (name) => spaced(name).slice(0, MAX_NAME).trim() || 'PvMCore setup';
 
 // name: what the setup is called. items: what itemsOf() gave. → the text Inventory Setups imports. An
 // item is matched by any of its versions ("f"), a potion by every dose, but what is worn in a setup

@@ -79,7 +79,7 @@ describe.each(NO_PRICES)('a character without prices (%s)', (market, said) => {
     expect(text()).toMatch(said);
     expect(markup()).not.toMatch(/getrade-row|opps-list|data-action="trading-tab"|trading-filters|alert-toggle|trading-intro/);
     expect(text()).not.toMatch(/Best trade|flip|Find trades|Prices and item data/i);
-    expect(text()).toContain('You can still write down your trades here. GearScape counts no profit on them.');
+    expect(text()).toContain('You can still write down your trades here. PvMCore counts no profit on them.');
     expect(markup()).toContain('id="trading-any"');
     expect(geTrading.crumb((await page({ file })).ctx.data, {})).toBeNull();
     expect(text()).not.toMatch(NONSENSE);
@@ -111,7 +111,7 @@ describe.each(NO_PRICES)('a character without prices (%s)', (market, said) => {
     const ledger = traded(traded(emptyLedger(), 'open', { at: NOW - HOUR }), 'done', { at: NOW - 2 * HOUR, itemId: 2, sell: 1200 });
     const { markup, text } = await page({ file, ledger });
     const rows = rowsUnder(markup(), 'Your trades');
-    const where = market === 'hardcore' ? 'Hardcore Worlds' : "GearScape doesn't know where";
+    const where = market === 'hardcore' ? 'Hardcore Worlds' : "PvMCore doesn't know where";
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatch(new RegExp(`^I1 Item 1 ${where} Open 100 for 100,000 gp None yet Go on$`));
     expect(rows[1]).toMatch(new RegExp(`^I2 Item 2 ${where} .* ago 100 for 100,000 gp 100 for 120,000 gp Look$`));
@@ -265,7 +265,7 @@ describe('an answer to the question', () => {
     expect(text()).toMatch(/Unlock|Premium/);
   });
 
-  it('opens the question where GearScape is still waiting, and is forgotten with the account', async () => {
+  it('opens the question where PvMCore is still waiting, and is forgotten with the account', async () => {
     const { act, ctx, markup, api } = await page({ file: playsIn([null]) });
     ctx.data = { ...ctx.data, noPrices: { ...ctx.data.noPrices, ask: 'waiting' } };
     expect(toString(geTrading.render(ctx.data, ctx.state))).toContain('data-action="market-open"');
@@ -345,7 +345,7 @@ describe('trades outside the main game on the page of a main', () => {
   it('open on a page that counts nothing on them', async () => {
     const { act, text } = await page({ file, ledger: both() }, { tradingTab: 'mine' });
     await act('trade-open', { trade: 'h' });
-    expect(text()).toContain('Hardcore Worlds. GearScape counts no profit on this trade.');
+    expect(text()).toContain('Hardcore Worlds. PvMCore counts no profit on this trade.');
     expect(text()).toContain('Sold 100 for 1,000,000 gp before tax');
     expect(text()).not.toMatch(/you earned|tax paid|return/i);
     await act('trading-back');
@@ -360,8 +360,8 @@ describe('trades outside the main game on the page of a main', () => {
       await act('trade-open', { trade: id });
       return text();
     };
-    expect(await pageOf(playsIn([null], ['main', MOVED]), 'h')).toContain("GearScape doesn't know where this was, so it counts no profit on it.");
-    expect(await pageOf(playsIn(['main'], ['hardcore', NOW - MINUTE]), 'm')).toContain('Main game. Its profit is back once GearScape has prices for this character.');
+    expect(await pageOf(playsIn([null], ['main', MOVED]), 'h')).toContain("PvMCore doesn't know where this was, so it counts no profit on it.");
+    expect(await pageOf(playsIn(['main'], ['hardcore', NOW - MINUTE]), 'm')).toContain('Main game. Its profit is back once PvMCore has prices for this character.');
   });
 
   describe('of an unknown market', () => {
@@ -384,7 +384,7 @@ describe('trades outside the main game on the page of a main', () => {
     it('can be said to be of a market, which counts them, and that can be taken back', async () => {
       const made = said(await page({ file: lost, ledger: both() }, { tradingTab: 'mine' }));
       const { act, api, ctx, markup, text } = made;
-      expect(rowsUnder(markup(), TITLE)).toEqual([expect.stringMatching(/Item 1 GearScape doesn't know where Main game Hardcore Worlds /)]);
+      expect(rowsUnder(markup(), TITLE)).toEqual([expect.stringMatching(/Item 1 PvMCore doesn't know where Main game Hardcore Worlds /)]);
       expect(words(markup())).toEqual([['Main game', 'h', 'main', ID], ['Hardcore Worlds', 'h', 'hardcore', ID]]);
       const alone = text().match(/Since the start (\S+)/)[1];
 

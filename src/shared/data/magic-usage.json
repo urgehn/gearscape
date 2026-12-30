@@ -172,7 +172,7 @@
       "spells": [
         { "spell": "shadow-barrage", "role": "an AoE hit on the Sire's spawns that also lowers their Attack", "when": "when the spawns appear, to clear several at once", "required": false, "status": "estimated" }
       ],
-      "notes": ["Migrated note said 'Shadow Barrage to stun'; Shadow Barrage lowers the target's Attack rather than stunning, and is used here for its AoE on the spawns. The exact in-fight purpose is a GearScape estimate."],
+      "notes": ["Migrated note said 'Shadow Barrage to stun'; Shadow Barrage lowers the target's Attack rather than stunning, and is used here for its AoE on the spawns. The exact in-fight purpose is a PvMCore estimate."],
       "migrated": true
     },
     "kril-tsutsaroth": {
@@ -183,7 +183,7 @@
         { "spell": "blood-barrage", "role": "an AoE hit that heals you while you tank the fight", "when": "across the fight to sustain health", "required": false, "status": "estimated" },
         { "spell": "ice-barrage", "role": "an AoE hit that freezes the minions in place", "when": "to hold the minions while you focus K'ril", "required": false, "status": "estimated" }
       ],
-      "notes": ["Migrated note said 'Blood & Ice Barrage'; the per-spell roles here are a GearScape estimate."],
+      "notes": ["Migrated note said 'Blood & Ice Barrage'; the per-spell roles here are a PvMCore estimate."],
       "migrated": true
     },
 
@@ -191,7 +191,7 @@
       "kind": "boss",
       "style": { "value": "magic", "status": "estimated" },
       "notes": [
-        "Scurrius can be fought with Magic. GearScape has no confirmed data on what a Magic setup's rune pouch is for here, so it is left unknown rather than guessed — no specific weapon or spell is claimed. A powered staff (for example a Trident) autocasts its own attack and needs no runes; a rune pouch carried alongside one would be for something this guide cannot yet confirm."
+        "Scurrius can be fought with Magic. PvMCore has no confirmed data on what a Magic setup's rune pouch is for here, so it is left unknown rather than guessed — no specific weapon or spell is claimed. A powered staff (for example a Trident) autocasts its own attack and needs no runes; a rune pouch carried alongside one would be for something this guide cannot yet confirm."
       ]
     },
 

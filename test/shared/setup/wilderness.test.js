@@ -142,7 +142,7 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(detail(slots.hands, 'RISK_KEPT').params).toEqual({ kept: 3, gain: 6, metric: 'strength bonus', over: 'Combat bracelet' });
     expect(detail(slots.weapon, 'RISK_KEPT').params).toEqual({ kept: 3 });
     expect(said(detail(slots.shield, 'RISK_KEPT'))).toBe(
-      "Meant to be kept: at GearScape's prices it is one of the 3 most valuable items of this setup. It gives 6 more strength bonus than Unholy book, which this slot would hold under your limit.",
+      "Meant to be kept: at PvMCore's prices it is one of the 3 most valuable items of this setup. It gives 6 more strength bonus than Unholy book, which this slot would hold under your limit.",
     );
 
     // What is passed over for the limit, and what is lost for good.
@@ -296,7 +296,7 @@ describe('wilderness: the rule at the bosses of the fixtures', () => {
     expect(pickOf(selection, 'body').name).toBe('Masori body (f)');
     expect(selection.risk.keepers).toEqual(['weapon', 'neck', 'body']);
     const set = selection.slots.head.skipped.find((skip) => skip.reason.code === 'SKIP_RISK_SET').reason;
-    expect(said(set)).toMatch(/^Crystal helm: part of the .+ set\. GearScape wears no set in a Wilderness setup\.$/);
+    expect(said(set)).toMatch(/^Crystal helm: part of the .+ set\. PvMCore wears no set in a Wilderness setup\.$/);
     // Without the profile the crystal set is worn.
     expect(today.usedSets.length).toBeGreaterThan(0);
     expect(pickOf(today, 'head').name).toBe('Crystal helm');
@@ -583,7 +583,7 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
     // Beside it, as before, what of the list costs the limit or less for 100, found or not: the
     // Sunlight antler bolts (9,750) and the Runite bolts (8,450).
     expect(warning.params.cheaper).toEqual(['Sunlight antler bolts', 'Runite bolts']);
-    expect(said(warning)).toContain('so GearScape picks the one that costs least.');
+    expect(said(warning)).toContain('so PvMCore picks the one that costs least.');
     // With only the dragon bolts found they are worn all the same, over the limit.
     const only = wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [RUNE_CROSSBOW, DIAMOND_BOLTS_E], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E])), { limit: 10000 }).slots.ammo;
     expect(only.pick.ownedId).toBe(DIAMOND_DRAGON_BOLTS_E);

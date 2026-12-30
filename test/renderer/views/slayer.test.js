@@ -15,7 +15,7 @@ import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, seenIn, se
 // The id of the sample account, which every sample is built for.
 const ACCOUNT = '-1234567890123456789';
 const DASH = formatNumber(null);
-const SETUP_FAILED = 'The setup of this task could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const SETUP_FAILED = 'The setup of this task could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 // The doll adds a class to the panel; in the full list it has none.
 const PANEL = '<div class="setup-panel';
 
@@ -175,7 +175,7 @@ describe('slayer view', () => {
       expect(markup).toContain('<div class="task-name">Moon gnomes</div>');
       expect(markup).toContain('<div class="task-tier">No data for this task</div>');
       expect(markup).toContain(sentence(data.setup.result.notes.find((note) => note.code === 'SLAYER_UNKNOWN_TASK')));
-      expect(markup).toContain('GearScape has no data for the task “Moon gnomes”.');
+      expect(markup).toContain('PvMCore has no data for the task “Moon gnomes”.');
       expect(markup).toContain(PANEL);
       expect(markup).toContain('wiki general');
       // No monsters and no page are known for it.
@@ -351,7 +351,7 @@ describe('slayer view', () => {
       const panel = toString(setupPanel({ ...data.setup, taskSwitch: false }, { now: NOW, expanded: undefined, inventoryTab: undefined, details: false, folds: { setups: true } }));
       expect(markup).toContain(panel);
       expect(picker).toMatch(/data-variant="set:justiciar@Vorkath\/Strategies#g1" aria-pressed="true"><span class="setup-pick-label">Melee · Justiciar<\/span>/);
-      expect(picker).toContain('<span class="setup-pick-word">full set · made by GearScape</span>');
+      expect(picker).toContain('<span class="setup-pick-word">full set · made by PvMCore</span>');
       const helm = data.setup.result.notes.find((note) => note.code === 'SET_TASK_HELM');
       expect(helm.params).toMatchObject({ helmet: 'Slayer helmet (i)' });
       const said = markup.indexOf(escapeHtml(reasonSentence(helm, { now: NOW })));
@@ -737,7 +737,7 @@ describe('slayer view: Getting there', () => {
   it('slayer view: a travel call that throws leaves the setup and shows the notice', async () => {
     const data = slayerSample('travelFailed');
     const markup = render(data);
-    expect(markup).toContain('<div class="note-box">Getting there could not be shown because of an error in GearScape. The rest of the page is not affected.</div>');
+    expect(markup).toContain('<div class="note-box">Getting there could not be shown because of an error in PvMCore. The rest of the page is not affected.</div>');
     expect(markup).toContain(PANEL);
     expect(markup.indexOf('travel-card')).toBeLessThan(markup.indexOf(PANEL));
 

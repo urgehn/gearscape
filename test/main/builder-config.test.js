@@ -8,22 +8,33 @@ const cfg = load(
 );
 
 describe('electron-builder.yml', () => {
-  it('names the product and fixes the app id', () => {
-    expect(cfg.productName).toBe('GearScape');
+  it('names the product PvMCore and fixes the app id', () => {
+    expect(cfg.productName).toBe('PvMCore');
     expect(cfg.appId).toBe('com.gearscape.app');
     expect(cfg.directories.output).toBe('out');
     expect(cfg.asar).toBe(true);
   });
 
+  // The name of the program is also that of the folder it is installed in, and what the installer looks for
+  // to replace. An app that was installed as GearScape would otherwise be left behind next to the new one.
+  it('keeps the program and its folder under the name every installed version has', () => {
+    expect(cfg.win.executableName).toBe('GearScape');
+  });
+
+  // Windows shows a notification under the name of the Start menu shortcut with the app's id. Electron looks
+  // for that shortcut under the product name in the program, and makes a second one where it finds none.
+  it('gives the shortcut the product name, which is the sender of the notifications', () => {
+    expect(cfg.nsis.shortcutName).toBe(cfg.productName);
+  });
+
   it('builds a per-user NSIS installer with a fixed name and keeps user data', () => {
     expect(cfg.win.target).toContain('nsis');
     expect(cfg.win.icon).toBe('assets/icon.ico');
-    expect(cfg.nsis.artifactName).toBe('GearScape-Setup.${ext}');
+    expect(cfg.nsis.artifactName).toBe('PvMCore-Setup.${ext}');
     expect(cfg.nsis.perMachine).toBe(false);
     expect(cfg.nsis.oneClick).toBe(false);
     expect(cfg.nsis.allowToChangeInstallationDirectory).toBe(false);
     expect(cfg.nsis.createDesktopShortcut).toBe(true);
-    expect(cfg.nsis.shortcutName).toBe('GearScape');
     expect(cfg.nsis.runAfterFinish).toBe(true);
     expect(cfg.nsis.deleteAppDataOnUninstall).toBe(false);
   });

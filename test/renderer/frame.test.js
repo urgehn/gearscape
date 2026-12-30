@@ -395,7 +395,7 @@ describe('pageTitle', () => {
     const bosses = view('bosses');
 
     expect(toString(pageTitle(bosses))).toBe('<span class="crumb-here">Bosses</span>');
-    expect(toString(pageTitle(null))).toBe('<span class="crumb-here">GearScape</span>');
+    expect(toString(pageTitle(null))).toBe('<span class="crumb-here">PvMCore</span>');
     expect(toString(pageTitle(bosses, { label: 'Vorkath', back: 'close-boss' }))).toBe(
       '<button type="button" class="crumb-back" data-action="close-boss" aria-label="Back to Bosses">Bosses</button>' +
         '<span class="crumb-sep" aria-hidden="true">›</span><span class="crumb-here">Vorkath</span>',
@@ -440,7 +440,7 @@ describe('sidebarLogo', () => {
     const [mark, wordmark] = imagesOf(logo());
 
     expect(mark).toContain('alt=""');
-    expect(wordmark).toContain('alt="GearScape"');
+    expect(wordmark).toContain('alt="PvMCore"');
   });
 
   it('escapes the addresses of the images', () => {
@@ -574,7 +574,7 @@ describe('accountMenuPanel', () => {
   it('asks in the menu whether to remove an account while the question is open', () => {
     const asking = toString(accountMenuPanel({ data, failed: false, removing: 'a' }));
 
-    expect(asking).toContain('<div class="account-confirm-text" id="menu-confirm-text">Remove <strong>Test Main</strong>? It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, the days you used your gear and the Grand Exchange offers GearScape saw stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.</div>');
+    expect(asking).toContain('<div class="account-confirm-text" id="menu-confirm-text">Remove <strong>Test Main</strong>? It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, the days you used your gear and the Grand Exchange offers PvMCore saw stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.</div>');
     expect(asking).toContain('id="menu-confirm-cancel" data-action="account-remove-cancel" data-id="a"');
     expect(asking).not.toContain('id="menu-use-a"');
     expect(toString(accountMenuPanel({ data, failed: false, removing: null }))).toContain('id="menu-remove-a" data-action="account-remove-ask" data-id="a"');
@@ -782,7 +782,7 @@ describe('updateBanner', () => {
     ['downloading', { updatePercent: 42 }, 'Downloading update 2.4.0.', []],
     ['downloaded', {}, 'Update 2.4.0 is ready.', ['restart-update', 'dismiss-update']],
     ['downloaded', { updateFailedBefore: true }, "Update 2.4.0 couldn't be installed last time.", ['restart-update', 'open-external', 'dismiss-update']],
-    ['error', { updateReason: 'download' }, "Couldn't download update 2.4.0. GearScape will try again by itself.", ['open-external', 'dismiss-update']],
+    ['error', { updateReason: 'download' }, "Couldn't download update 2.4.0. PvMCore will try again by itself.", ['open-external', 'dismiss-update']],
     ['error', { updateReason: 'install' }, "Couldn't install update 2.4.0.", ['open-external', 'dismiss-update']],
   ])('an offer while %s %j', (state, more, words, buttons) => {
     const markup = draw(state, more);
@@ -824,7 +824,7 @@ describe('the page and the updater', () => {
   const url = 'https://github.com/urgehn/gearscape/releases';
   const UP_TO_DATE = "You're up to date.";
   const PREPARING = 'A new update is being prepared. Please check again shortly.';
-  const UNREACHABLE = "Couldn't check GitHub for updates right now. GearScape will try again by itself.";
+  const UNREACHABLE = "Couldn't check GitHub for updates right now. PvMCore will try again by itself.";
   const failedCheck = { state: 'error', reason: 'check', url };
   const failedDownload = { state: 'error', reason: 'download', url };
 
@@ -878,7 +878,7 @@ describe('the page and the updater', () => {
     [failedCheck, { state: 'up-to-date' }, UP_TO_DATE, 'ok'],
     [failedCheck, { state: 'preparing', version: '2.4.2' }, PREPARING, 'ok'],
     [{ state: 'preparing', version: '2.4.2' }, { state: 'up-to-date' }, UP_TO_DATE, 'ok'],
-  ])('an answer on screen follows what GearScape finds out by itself (%j, then %j)', (first, then, words, tone) => {
+  ])('an answer on screen follows what PvMCore finds out by itself (%j, then %j)', (first, then, words, tone) => {
     const app = page();
     app.ask();
     app.hears({ state: 'checking' }, first, then);
@@ -897,7 +897,7 @@ describe('the page and the updater', () => {
   });
 
   // GitHub was reached, and what was being prepared never became an update.
-  it.each([[{ state: 'preparing', version: '2.4.2' }], [{ state: 'up-to-date' }]])('an answer on screen goes when GearScape finds that it does not hold (%j)', (first) => {
+  it.each([[{ state: 'preparing', version: '2.4.2' }], [{ state: 'up-to-date' }]])('an answer on screen goes when PvMCore finds that it does not hold (%j)', (first) => {
     const app = page();
     app.ask();
     app.hears({ state: 'checking' }, first, { ...failedCheck, unfit: true });
@@ -934,7 +934,7 @@ describe('the page and the updater', () => {
   });
 
   it('a download that failed stays told while GitHub cannot be reached, until there is something else to say', () => {
-    const failed = "Couldn't download update 2.4.2. GearScape will try again by itself. Download Dismiss";
+    const failed = "Couldn't download update 2.4.2. PvMCore will try again by itself. Download Dismiss";
     const app = page();
     app.hears({ state: 'update-available', version: '2.4.2' }, failedDownload, failedCheck, failedCheck);
     expect([app.notice(), app.banner()]).toEqual([null, failed]);

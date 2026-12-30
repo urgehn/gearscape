@@ -26,7 +26,7 @@ export function versionLines(installed, build = BUILD) {
   const updated = updatedWords(installed, build.version);
   const built = build.builtAt === null ? null : `Built ${momentWords(build.builtAt)}${build.commit === null ? '' : ` (${build.commit})`}`;
   const said = [updated, built].filter((line) => line !== null);
-  return html`<div class="setting-line"><strong>GearScape ${build.version}</strong>${said.length === 0 ? '' : html`<br>${said.join('. ')}.`}</div>`;
+  return html`<div class="setting-line"><strong>PvMCore ${build.version}</strong>${said.length === 0 ? '' : html`<br>${said.join('. ')}.`}</div>`;
 }
 
 // The versions and what each brought, newest first.
@@ -51,7 +51,7 @@ export function newsCard(settings, build = BUILD, list = releases) {
   const news = newsOf(settings, build, list);
   if (news.length === 0) return '';
   return html`<section class="card news-card" id="app-news">
-    <div class="card-header"><div class="card-title">GearScape is updated to ${build.version}</div><button type="button" class="btn btn-sm" data-action="news-seen">Got it</button></div>
+    <div class="card-header"><div class="card-title">PvMCore is updated to ${build.version}</div><button type="button" class="btn btn-sm" data-action="news-seen">Got it</button></div>
     <ul class="release-changes">${news.flatMap((release) => release.changes).map((change) => html`<li>${change}</li>`)}</ul>
   </section>`;
 }

@@ -33,13 +33,14 @@ import { appEnv, leftovers, notThrowaway } from './update-check/guard.mjs';
 import { openPage } from './update-check/page.mjs';
 import { CHANGES, askedArguments, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from './update-check/profile.mjs';
 import { createReport, markdown, trail } from './update-check/report.mjs';
-import { INSTALLER, channelFileOf, checkInstaller, chooseVersions, feedVersions, isOffered, readChannelFile, updateChannelFor } from './update-check/versions.mjs';
+import { INSTALLER, channelFileOf, checkInstaller, chooseVersions, feedVersions, installerIn, isOffered, productOf, readChannelFile, updateChannelFor } from './update-check/versions.mjs';
 import { sleep, until } from './update-check/wait.mjs';
-import { closeWindow, installedApps, mainProcesses, processes, shootScreen, smokeVerdict, windowTitle, windowsName } from './update-check/windows.mjs';
+import { closeWindow, installedApps, mainProcesses, processes, shootScreen, shortcutsOf, smokeVerdict, windowTitle, windowsName } from './update-check/windows.mjs';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const DEBUG_PORT = 9333;
+const APP_ID = 'com.gearscape.app'; // the appId of electron-builder.yml
 // Fewer entries than this in the navigation is no app with all its views.
 const MIN_VIEWS = 10;
 
@@ -55,7 +56,8 @@ export const CHECKS = Object.freeze([
   { id: 'clicked', what: '"Restart to update" is on the page and is clicked' },
   { id: 'replaced', what: 'The installed app is replaced by the new version' },
   { id: 'restarted', what: 'The app starts again by itself, as the new version' },
-  { id: 'listed', what: 'Windows lists one GearScape, the new version' },
+  { id: 'listed', what: 'Windows lists the app once, as the new version and by its name' },
+  { id: 'sender', what: 'The app has one shortcut in the Start menu, whose name Windows shows as the sender of its notifications' },
   { id: 'closed', what: 'The restarted app ends when its window is closed' },
   { id: 'new-version', what: 'The new version starts and shows its version' },
   { id: 'up-to-date', what: 'The built-in updater of the new version says it is up to date' },
@@ -170,6 +172,7 @@ async function steps({ env, out, report, started }) {
 
   let from;
   let expect;
+  let product; // the name of the new version
   let channel;
   await report.need('versions', () => {
     const chosen = chooseVersions({ releases: JSON.parse(readFileSync(env.RELEASES_FILE, 'utf8')), from: env.UPDATE_FROM, expect: env.UPDATE_EXPECT });
@@ -178,6 +181,7 @@ async function steps({ env, out, report, started }) {
     channel = updateChannelFor(from, expect);
     Object.assign(report.facts, { from, expect, channel });
     started.assets = chosen.from.assets;
+    product = productOf(installerIn(chosen.expect.assets));
     if (built !== null) return `the build of ${built.commit}, which only carries the number ${from}, to the public ${expect}, on the ${channel} channel`;
     return `${from} to ${expect}, on the ${channel} channel`;
   });
@@ -185,7 +189,7 @@ async function steps({ env, out, report, started }) {
   await report.need('installer', async () => {
     const take = built === null ? (name) => get(started.assets[name]) : (name) => readFileSync(path.join(built.folder, name));
     const told = readChannelFile((await take(channelFileOf(from))).toString('utf8'));
-    const bytes = await take(INSTALLER);
+    const bytes = await take(built === null ? installerIn(started.assets) : INSTALLER);
     insist(checkInstaller(bytes, told, from));
     mkdirSync(path.dirname(setup), { recursive: true });
     writeFileSync(setup, bytes);
@@ -214,7 +218,7 @@ async function steps({ env, out, report, started }) {
     const { code } = await runToEnd(setup, ['/S'], { env: cleanEnv, ms: 5 * MINUTE });
     if (code !== 0) throw new Error(`the installer ended with ${code ?? 'nothing, after 5 minutes'}`);
     const found = await installedApps();
-    if (found.length !== 1) throw new Error(`Windows lists ${found.length} installed GearScape`);
+    if (found.length !== 1) throw new Error(`Windows lists ${found.length} installed copies of the app`);
     const [{ name, folder }] = found;
     app = { exe: path.join(folder, 'GearScape.exe'), archive: path.join(folder, 'resources', 'app.asar') };
     started.exe = app.exe;
@@ -370,8 +374,14 @@ async function steps({ env, out, report, started }) {
 
   await report.check('listed', async () => {
     const found = await installedApps();
-    insist(found.length === 1 && found[0].version === expect ? [] : [`Windows lists ${found.map(({ name, version }) => `${name} (${version})`).join(', ') || 'none'}`]);
+    insist(found.length === 1 && found[0].version === expect && found[0].name === `${product} ${expect}` ? [] : [`Windows lists ${found.map(({ name, version }) => `${name} (${version})`).join(', ') || 'none'}`]);
     return `"${found[0].name}", version ${found[0].version}`;
+  });
+
+  await report.check('sender', async () => {
+    const found = await shortcutsOf(APP_ID);
+    insist(found.length === 1 && found[0].name === product && found[0].target.toLowerCase() === app.exe.toLowerCase() ? [] : [`the shortcuts with the id of the app are ${found.map(({ name, target }) => `"${name}" to ${target}`).join(', ') || 'none'}`]);
+    return `"${product}", to ${app.exe}`;
   });
 
   if (restarted === undefined) report.skip('closed', 'there was no restarted app');

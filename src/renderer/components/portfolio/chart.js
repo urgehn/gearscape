@@ -19,7 +19,7 @@ function marketMove(item, points, today) {
   if (item.qty === 0 || item.cost?.known !== 0 || item.sale === null || !item.use?.first) return '';
   const change = moveOf(priceNear(points, item.use.first), { high: item.sale.buyBack, low: item.sale.sell });
   if (change === null) return '';
-  return html`<p class="gear-hint">Market price since GearScape first saw it on ${shortDay(item.use.first, today)}: ${changeValue(change)}. Not what you gained: what you paid is unknown.</p>`;
+  return html`<p class="gear-hint">Market price since PvMCore first saw it on ${shortDay(item.use.first, today)}: ${changeValue(change)}. Not what you gained: what you paid is unknown.</p>`;
 }
 
 // chart: { key, id, lookback, series } of the state, series undefined while it is asked for.

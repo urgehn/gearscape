@@ -304,7 +304,7 @@ describe('render when something is unknown', () => {
   // Whoever opens their bank and logs out then would be told the same again.
   it('says what a bank waits for that was kept out as an old copy', () => {
     const [none, worn] = [[], [{ section: 'equipment', source: 'exporter', at: NOW }]].map((sources) => bankView({ complete: false, sources, slots: slots() }));
-    const COPY = 'Your bank may be from another save, such as a League, so GearScape waits for a new look. Open your bank in RuneLite with GearScape running.';
+    const COPY = 'Your bank may be from another save, such as a League, so PvMCore waits for a new look. Open your bank in RuneLite with PvMCore running.';
     const kept = (view) => watched(view, { keptOut: ['bank'] });
     expect(kept(none)).toBe(`<div class="empty-state"><div class="empty-title">Bank unknown</div><div class="empty-desc">${COPY}</div></div>`);
     expect(kept(worn)).toContain(`<div class="note-box"><strong>Bank unknown.</strong> ${COPY}</div>`);
@@ -317,7 +317,7 @@ describe('render when something is unknown', () => {
     const none = bankView({ gp: null, totalValue: null, complete: false, sources: [], slots: slots() });
     const first = { why: 'first-sight', canClaim: true, isKnown: false, name: 'Test Main' };
     const waiting = (over = {}) => watched(none, { otherSave: first }, over);
-    const [SAID, BUTTON] = ['GearScape hasn&#39;t seen Test Main before and can&#39;t tell whose save this is yet.', 'data-action="gear-own-save"'];
+    const [SAID, BUTTON] = ['PvMCore hasn&#39;t seen Test Main before and can&#39;t tell whose save this is yet.', 'data-action="gear-own-save"'];
     expect(waiting()).toContain(SAID);
     expect(waiting()).toContain(BUTTON);
     expect(waiting()).not.toContain('Bank unknown');
@@ -344,7 +344,7 @@ describe('render when something is unknown', () => {
       const view = noPricesOf(market, { wasLost: true, canSay: ['main'], ...over });
       return bank.render(page({ marketView: view, ...rest }), { now: NOW, accountId: 'hash:next' });
     };
-    const LOST = 'GearScape lost what it knew about where Test Main played. Older trades are listed but not counted.';
+    const LOST = 'PvMCore lost what it knew about where Test Main played. Older trades are listed but not counted.';
     const list = toString(lost());
     expect(count(list, LOST)).toBe(1);
     const [button] = list.match(/<button [^>]*id="market-lost"[^>]*>[^<]*</);

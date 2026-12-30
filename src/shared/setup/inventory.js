@@ -1656,7 +1656,7 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
       const uses = [
         [book.worn.includes(stand.ownedId), 'is worn by the setup on screen'],
         [gear && book.carried.some((entry) => entry?.ownedId === stand.ownedId), 'is carried by the setup on screen'],
-        [against.switched.includes(stand.ownedId), 'is a switch GearScape adds'],
+        [against.switched.includes(stand.ownedId), 'is a switch PvMCore adds'],
         [against.named.includes(stand.ownedId), 'is named by another cell of the grid'],
         [stood.filter((id) => id === stand.ownedId).length > 1, 'stands in for another cell as well'],
       ].filter(([yes]) => yes);
@@ -2025,7 +2025,7 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
   const activity = call?.activity;
   const skilling = activity?.skilling === true || activity?.kind === 'skilling';
   if (skilling || /gauntlet/i.test(String(activity?.id ?? ''))) {
-    for (const [where, , shown] of trip) fault(where, heals(shown.chosen?.id) ? 'food in an inventory of a skilling setup' : 'GearScape packs a slot of a setup that packs no trip');
+    for (const [where, , shown] of trip) fault(where, heals(shown.chosen?.id) ? 'food in an inventory of a skilling setup' : 'PvMCore packs a slot of a setup that packs no trip');
     return;
   }
 

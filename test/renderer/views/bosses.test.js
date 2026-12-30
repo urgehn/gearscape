@@ -496,10 +496,10 @@ describe('bosses view', () => {
     const notice = (errors) => render({ list: bossList({ errors }), setup: null });
 
     expect(notice(2)).toContain(
-      '<div class="note-box">2 bosses could not be shown because of an error in GearScape. The other rows are not affected.</div>',
+      '<div class="note-box">2 bosses could not be shown because of an error in PvMCore. The other rows are not affected.</div>',
     );
     expect(notice(1)).toContain(
-      '<div class="note-box">1 boss could not be shown because of an error in GearScape. The other rows are not affected.</div>',
+      '<div class="note-box">1 boss could not be shown because of an error in PvMCore. The other rows are not affected.</div>',
     );
     expect(notice(0)).not.toContain('could not be shown');
     // The detail says it as well: the boss looked for may be one of them.
@@ -1596,7 +1596,7 @@ describe('bosses view', () => {
       const markup = render({ list: bossList(), setup: null, setupFailed: true }, { open: 'vorkath' });
 
       expect(markup).toContain(
-        '<div class="note-box">The setup of this boss could not be shown because of an error in GearScape. The rest of the page is not affected.</div>',
+        '<div class="note-box">The setup of this boss could not be shown because of an error in PvMCore. The rest of the page is not affected.</div>',
       );
       // The boss itself is on screen, and so is the way back to the list, in the top bar.
       expect(markup).toContain('<h2 class="boss-title">Vorkath</h2>');
@@ -1615,7 +1615,7 @@ describe('bosses view', () => {
       expect(markup).not.toContain(NO_GEAR_TABLE);
     });
 
-    it('bosses view: the page of a boss draws the set tabs of its setup under More setups, the count on their base and the switches GearScape adds', () => {
+    it('bosses view: the page of a boss draws the set tabs of its setup under More setups, the count on their base and the switches PvMCore adds', () => {
       // The set alternative plan, 5.6: the Bosses view draws the one setup panel, so its strip, its
       // count and its marks stand here as setupPanel draws them.
       const state = { open: 'vorkath', shared: { folds: { setups: true } } };
@@ -1623,12 +1623,12 @@ describe('bosses view', () => {
         const markup = render({ list: bossList(), setup }, state);
         expect(markup).toContain(toString(setupPanel(setup, panelState({ now: NOW, ...state }))));
         expect(markup).toContain('<span class="setup-pick-tabs">+2 setups</span>');
-        expect(markup).toContain('<span class="setup-pick-word">full set · made by GearScape</span>');
+        expect(markup).toContain('<span class="setup-pick-word">full set · made by PvMCore</span>');
       }
-      expect(render({ list: bossList(), setup: setupView('setTab') }, { open: 'vorkath' })).toMatch(/data-variant="set:void@Vorkath\/Strategies#g0" aria-pressed="true" title="full set · made by GearScape"/);
+      expect(render({ list: bossList(), setup: setupView('setTab') }, { open: 'vorkath' })).toMatch(/data-variant="set:void@Vorkath\/Strategies#g0" aria-pressed="true" title="full set · made by PvMCore"/);
       // Zulrah's "Void with switches", and a setup of another boss is not drawn.
       const zulrah = render({ list: bossList(), setup: setupView('switchesTab') }, { open: 'zulrah' });
-      expect(zulrah).toMatch(/data-variant="switches:void@Zulrah\/Strategies#g0" aria-pressed="true" title="switches · made by GearScape"/);
+      expect(zulrah).toMatch(/data-variant="switches:void@Zulrah\/Strategies#g0" aria-pressed="true" title="switches · made by PvMCore"/);
       expect(zulrah).toContain('<div class="setup-label">Zulrah (hybrid)</div>');
       expect(render({ list: bossList(), setup: setupView('switchesTab') }, { open: 'vorkath' })).not.toContain('setup-panel');
     });
@@ -2483,7 +2483,7 @@ describe('bosses view: Getting there', () => {
       expect(logged.mock.calls).toEqual([['Getting there for the boss "vorkath" could not be loaded:', failure]]);
 
       const markup = render(data, { open: 'vorkath' });
-      expect(markup).toContain('<section class="card travel-card"><div class="card-header"><div class="card-title">Getting there</div></div><div class="travel-body"><div class="note-box">Getting there could not be shown because of an error in GearScape. The rest of the page is not affected.</div></div></section>');
+      expect(markup).toContain('<section class="card travel-card"><div class="card-header"><div class="card-title">Getting there</div></div><div class="travel-body"><div class="note-box">Getting there could not be shown because of an error in PvMCore. The rest of the page is not affected.</div></div></section>');
       expect(markup).toContain('<div class="card-title">Setup</div>');
       // And the other way round: a setup that throws leaves the ways.
       const other = fakeApi(list, null, {}, TRAVEL());

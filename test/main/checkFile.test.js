@@ -65,7 +65,7 @@ describe('createCheckFile', () => {
   it('offers a name that says no date', async () => {
     const { file, pickFile } = made();
     await file.save({ from: FROM, to: TO });
-    expect(pickFile.mock.calls).toEqual([['gearscape-check.json']]);
+    expect(pickFile.mock.calls).toEqual([['pvmcore-check.json']]);
   });
 
   it('asks for no place when nothing was seen', async () => {

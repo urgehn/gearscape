@@ -522,7 +522,7 @@ describe('the account menu of the head', () => {
 
   it('asks in the menu whether to remove an account while the question is open, also while no account is shown', () => {
     const asking = { shared: { folds: { accounts: true } }, removing: 'rsn:iron tester' };
-    const question = '<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, the days you used your gear and the Grand Exchange offers GearScape saw stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.</div>';
+    const question = '<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, the days you used your gear and the Grand Exchange offers PvMCore saw stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.</div>';
 
     expect(render(accountData(), asking)).toContain(question);
     expect(render(accountData({ active: null, sync: syncState({ activeId: null, reason: 'none' }) }), { removing: 'rsn:iron tester' })).toContain(question);
@@ -705,7 +705,7 @@ describe('render without an account', () => {
     expect(markup).toContain('<div class="card-title">Get connected</div>');
     expect(markup).toContain(
       '<section class="card"><div class="account-menu" role="group" aria-label="Account shown"><div class="account-menu-title">Account shown</div>' +
-        '<div class="account-menu-status">Every account GearScape knows is hidden. Show one again under Manage accounts, or add one by name.</div>' +
+        '<div class="account-menu-status">Every account PvMCore knows is hidden. Show one again under Manage accounts, or add one by name.</div>' +
         '<button type="button" class="link account-menu-manage" id="account-manage" data-action="account-manage">Manage accounts (2 hidden)</button></div></section>',
     );
     // Said once: the card of a first start leaves it to the menu.

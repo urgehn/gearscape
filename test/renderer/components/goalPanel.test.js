@@ -164,7 +164,7 @@ describe('goalPanel', () => {
 
     // Each part that failed says so, and the other stays.
     const noSetup = draw(detail, { setup: null, setupFailed: true, travel }, { travel: travelState });
-    expect(noSetup).toContain('The setup of this step could not be shown because of an error in GearScape.');
+    expect(noSetup).toContain('The setup of this step could not be shown because of an error in PvMCore.');
     expect(noSetup).toContain(way);
     const noWay = draw(detail, { setup, travelFailed: true }, { setup: setupState });
     expect(noWay).toContain(card);

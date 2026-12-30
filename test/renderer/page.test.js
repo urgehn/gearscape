@@ -62,7 +62,7 @@ describe('index.html', () => {
   });
 
   it('opens with the app name', () => {
-    expect(indexHtml).toContain('<title>GearScape</title>');
+    expect(indexHtml).toContain('<title>PvMCore</title>');
   });
 
   // webpack adds its script tag to this file and leaves the rest as it is. It

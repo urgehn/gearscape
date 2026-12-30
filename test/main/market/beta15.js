@@ -44,7 +44,8 @@ function plain(value) {
   if (value === null || typeof value !== 'object') return value;
   return Object.fromEntries(Object.keys(value).filter((key) => !isNew(value, key)).toSorted().map((key) => [key, plain(value[key])]));
 }
-export const nameOf = (answer) => createHash('sha256').update(JSON.stringify(plain(answer)) ?? 'undefined').digest('hex').slice(0, 24);
+// The app was called GearScape then. Its name is all that a text may differ in.
+export const nameOf = (answer) => createHash('sha256').update((JSON.stringify(plain(answer)) ?? 'undefined').replaceAll('PvMCore', 'GearScape')).digest('hex').slice(0, 24);
 
 export function hasNewField(value) {
   if (value instanceof Map || value instanceof Set) return [...value].some(hasNewField);

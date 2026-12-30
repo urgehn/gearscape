@@ -37,7 +37,7 @@ export function alertBanner(alerts, now) {
   return html`<div class="note-box trade-alert-banner" role="status">${tradeAlert(alert, now, html`<div class="trade-alert-actions"><button type="button" class="btn btn-sm btn-primary" data-action="trade-alert-open" data-item="${alert.itemId}">Details</button>${more}<button type="button" class="btn btn-sm" data-action="dismiss-trade-alert">Dismiss</button></div>`)}</div>`;
 }
 
-const EMPTY = 'None since GearScape was started. An alert also shows up here and on top of the page you are on.';
+const EMPTY = 'None since PvMCore was started. An alert also shows up here and on top of the page you are on.';
 export const recentAlerts = (alerts, now) => html`<section class="card getrade-alerts"><h2 class="card-title">Recent alerts</h2>${
   alerts.length === 0 ? html`<p class="getrade-hint">${EMPTY}</p>` : alerts.map((alert) => tradeAlert(alert, now, html`<div class="trade-alert-actions"><button type="button" class="btn btn-sm" id="alert-item-${alert.key}" data-action="trading-pick" data-item="${alert.itemId}">Details</button></div>`))
 }</section>`;

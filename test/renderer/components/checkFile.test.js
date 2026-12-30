@@ -33,7 +33,7 @@ describe('the check file in Settings', () => {
     expect(FOLDS).toContain('check');
     const markup = toString(settingsView.render(settingsData(), { now: NOW }));
     const card = markup.slice(markup.indexOf('id="settings-data"'), markup.indexOf('</section>', markup.indexOf('id="settings-data"')));
-    expect(text(card)).toMatch(/Check GearScape against the game$/);
+    expect(text(card)).toMatch(/Check PvMCore against the game$/);
     expect(card).toContain('id="fold-check"');
     expect(card).not.toContain('save-check-file');
     // Drawn once more while the data is refreshed, it is still there.
@@ -45,10 +45,10 @@ describe('the check file in Settings', () => {
 
   it('says what the file has and what it does not', () => {
     const said = text(draw());
-    expect(said).toContain('Played for a while and want to know if GearScape got your offers right? Save a file of what it saw and compare it with your own list.');
+    expect(said).toContain('Played for a while and want to know if PvMCore got your offers right? Save a file of what it saw and compare it with your own list.');
     expect(said).toContain(
       'It has your Grand Exchange offers between the two times and the gear Bank wrote down from them: item, price, amount, gp and how many minutes in. '
-      + 'It also says when you logged in, when GearScape was closed, if the world was an ordinary or a Hardcore one, and if GearScape took it for your own save. '
+      + 'It also says when you logged in, when PvMCore was closed, if the world was an ordinary or a Hardcore one, and if PvMCore took it for your own save. '
       + "If you played more than one account they are called 1 and 2. Your names, account numbers, experience, world numbers and dates aren't in it. Nothing is sent anywhere.",
     );
     expect(said).toContain('Save a check file');
@@ -86,8 +86,8 @@ describe('the check file in Settings', () => {
 
   it.each([
     [{ saved: true }, 'Saved.'],
-    [{ error: 'nothing-seen' }, 'GearScape saw no offers between those times.'],
-    [{ error: 'not-read' }, "GearScape couldn't read its notes. Try again."],
+    [{ error: 'nothing-seen' }, 'PvMCore saw no offers between those times.'],
+    [{ error: 'not-read' }, "PvMCore couldn't read its notes. Try again."],
     [{ error: 'not-saved' }, "The file couldn't be saved. Try another folder."],
   ])('says what came of it: %j', async (answer, said) => {
     const { ctx } = page(answer);

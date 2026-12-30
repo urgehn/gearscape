@@ -42,11 +42,11 @@ const SHORT_REASONS = Object.freeze({
 
 // Gear GearScape cannot judge, however long it watches.
 const BLIND_REASONS = Object.freeze({
-  spent: "It gets used up, and GearScape can't see what's loaded in a quiver or a blowpipe.",
-  wilderness: "It's made for the Wilderness, and GearScape doesn't look there.",
-  skilling: "It's a skilling tool, and GearScape can't tell when you use one of those.",
+  spent: "It gets used up, and PvMCore can't see what's loaded in a quiver or a blowpipe.",
+  wilderness: "It's made for the Wilderness, and PvMCore doesn't look there.",
+  skilling: "It's a skilling tool, and PvMCore can't tell when you use one of those.",
   collectible: "It's a collector's item, so not wearing it says little.",
-  plain: "It has no combat stats, so GearScape can't tell what you keep it for.",
+  plain: "It has no combat stats, so PvMCore can't tell what you keep it for.",
 });
 
 const newReason = (use, { today, idleDays }) => (use.first === null ? ', nothing noted yet' : ` until ${shortDay(judgedFrom(use, idleDays), today)}`);
@@ -92,17 +92,17 @@ export function useLine(use, { today, idleDays, locations, wornOn }) {
 // Why the use of an item is not known, as a whole sentence; null where it is known. The assessment
 // (shared/portfolio/advice.js) says the same with premium, and a test holds the two together.
 export function useWhy(use, { today, idleDays }) {
-  if (use === null) return 'GearScape could not read the days you used your gear.';
+  if (use === null) return 'PvMCore could not read the days you used your gear.';
   const { state, lacks, first, windowFights } = use;
   if (state !== 'unknown') return null;
   if (Object.hasOwn(BLIND_REASONS, lacks)) return BLIND_REASONS[lacks];
   if (lacks === 'off') return 'Noting which gear you use is turned off.';
   if (lacks === 'new') {
     return first === null
-      ? "GearScape hasn't noted anything about its use yet. That starts when you play with RuneLite and GearScape open."
-      : `GearScape has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(judgedFrom(use, idleDays), today)}.`;
+      ? "PvMCore hasn't noted anything about its use yet. That starts when you play with RuneLite and PvMCore open."
+      : `PvMCore has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(judgedFrom(use, idleDays), today)}.`;
   }
-  if (lacks === 'stopped') return "GearScape hasn't had a full look at what you wear and carry for over a week.";
+  if (lacks === 'stopped') return "PvMCore hasn't had a full look at what you wear and carry for over a week.";
   const fought = `You were seen fighting on ${windowFights === 0 ? 'none' : windowFights} of the last ${idleDays} days`;
   return lacks === 'fights'
     ? `${fought}. It takes at least ${PROOF_DAYS}.`
@@ -131,16 +131,16 @@ export function watchLine({ watch, today, hasWorn }) {
   const blocks = (leftOut ?? []).map((block) => labelOf(BLOCKS, block));
   if (blocks.length > 0) {
     const names = blocks.length === 1 ? blocks[0] : `${blocks.slice(0, -1).join(', ')} and ${blocks.at(-1)}`;
-    return line(`Turn on ${names} in Account Data Exporter, in RuneLite. Without ${blocks.length === 1 ? 'it' : 'them'} GearScape can't note which gear you use.`);
+    return line(`Turn on ${names} in Account Data Exporter, in RuneLite. Without ${blocks.length === 1 ? 'it' : 'them'} PvMCore can't note which gear you use.`);
   }
   if (state === 'never') {
     return hasWorn
-      ? line('GearScape notes which days you use your gear while RuneLite and GearScape are both open. Nothing is noted yet.', { isQuiet: true })
+      ? line('PvMCore notes which days you use your gear while RuneLite and PvMCore are both open. Nothing is noted yet.', { isQuiet: true })
       : line('To see which gear you use, install Account Data Exporter in RuneLite.', { needsPlugin: true });
   }
-  if (state === 'stopped') return line(`GearScape has seen nothing of your gear since ${shortDay(last, today)}. Play with RuneLite and GearScape both open.`);
+  if (state === 'stopped') return line(`PvMCore has seen nothing of your gear since ${shortDay(last, today)}. Play with RuneLite and PvMCore both open.`);
   if (state !== 'started') return null;
-  const began = since === today ? 'GearScape started noting which days you use your gear today.' : `GearScape has noted which days you use your gear since ${shortDay(since, today)}.`;
+  const began = since === today ? 'PvMCore started noting which days you use your gear today.' : `PvMCore has noted which days you use your gear since ${shortDay(since, today)}.`;
   return line(`${began} From ${shortDay(readyOn, today)} it can say what you don't seem to use. ${PROMISE}`, { isQuiet: true });
 }
 
@@ -155,7 +155,7 @@ const PROBLEMS = Object.freeze({
   'no-item': 'This item is not traded on the Grand Exchange, so no price can be recorded for it.',
   'no-data': 'The list of traded items has not been downloaded yet. Check your connection and try again in a moment.',
   full: 'There is no room for more records. Remove old ones first.',
-  'newer-file': 'Your purchases were saved by a newer version of GearScape. Update GearScape to change them.',
+  'newer-file': 'Your purchases were saved by a newer version of PvMCore. Update PvMCore to change them.',
   'not-saved': 'It could not be saved on this computer, so nothing was changed. Try again.',
   'not-now': "That can't be changed right now. Log in with RuneLite open, then try again.",
   ironman: 'This is an ironman account now, so there is nothing to record.',

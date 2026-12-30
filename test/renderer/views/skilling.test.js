@@ -272,10 +272,10 @@ describe('skilling view', () => {
 
     it('skilling view: a skill or a setup that could not be built is a notice, and the rest stays', () => {
       const skill = shown('skillFailed');
-      expect(skill).toContain('This skill could not be shown because of an error in GearScape. The other skills are not affected.');
+      expect(skill).toContain('This skill could not be shown because of an error in PvMCore. The other skills are not affected.');
       expect(skill).toContain('<h2 class="boss-title">Mining</h2>');
       const setup = shown('setupFailed');
-      expect(setup).toContain('The setup of this skill could not be shown because of an error in GearScape. The rest of the page is not affected.');
+      expect(setup).toContain('The setup of this skill could not be shown because of an error in PvMCore. The rest of the page is not affected.');
       expect(inRow(setup)).toHaveLength(5);
       expect(setup).not.toContain(PANEL);
     });

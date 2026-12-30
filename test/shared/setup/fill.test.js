@@ -626,7 +626,7 @@ describe('fillWeapon', () => {
     const magic = fillWeapon([staff, trident], bare());
     expect(magic).toEqual({ row: trident, basis: 'magicOrder', params: {}, others: [staff] });
     expect(reasonSentence(reason('FILL_STAT', { basis: magic.basis, ...magic.params }))).toBe(
-      "Not on the wiki's list for this setup. Chosen by GearScape's fixed order of magic weapons.",
+      "Not on the wiki's list for this setup. Chosen by PvMCore's fixed order of magic weapons.",
     );
   });
 
