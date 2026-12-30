@@ -461,6 +461,19 @@ describe('the order of the list', () => {
     expect(byId(result)[1]).toMatchObject({ score: 0, profitConfidence: { level: 'low' } });
   });
 
+  // Fire rune on 30 December 2026: 5 and 6 gp, sold for 5.64 on average. An average between two prices says that both were
+  // paid, and it was never looked at, though it was among the best trades there were.
+  it('does not take an average less than 1 gp away for another price', () => {
+    const cheap = (low, high) => rank([{ id: 1, low: 5, high: 6, limit: 50_000, avg5m: avg(6, 5, 90_000, 90_000), avg1h: avg(high, low, 1_200_000, 1_200_000) }]).rows[0];
+    const same = cheap(5, 6);
+    expect(same.score).toBeGreaterThan(0);
+    for (const [low, high] of [[4.77, 5.64], [5.3, 6.2], [5.9, 5.1]]) {
+      expect(cheap(low, high).score, `${low} and ${high}`).toBe(same.score);
+      expect(cheap(low, high).profitConfidence.factors).toEqual(same.profitConfidence.factors);
+    }
+    for (const [low, high] of [[5, 5], [6, 7], [6.5, 6], [4, 4.9]]) expect(cheap(low, high).score, `${low} and ${high}`).toBe(0);
+  });
+
   it('charges for tied-up money, so a thin return on a large sum ranks behind a small good one', () => {
     const result = rank([
       { ...base, id: 1, low: 100_000_000, high: 102_150_000, limit: 8, avg5m: avg(102_150_000, 100_000_000, 9, 9), avg1h: avg(102_150_000, 100_000_000, 300, 300) },

@@ -66,6 +66,13 @@ const asGp = (value) => {
 // "nothing traded" count, not "unknown".
 const asCount = (value) => (Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
 
+// `price` held to the average of the last hour, as `worse` has it. Less than 1 gp apart they are the same price: that is the
+// smallest step there is, and an average of 5.64 comes of sales at 5 and at 6.
+function heldTo(price, average, worse) {
+  const hour = priceOrNull(average);
+  return hour === null || Math.abs(hour - price) < 1 ? price : worse(hour);
+}
+
 const nonNegOrNull = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
 
 // Grouped thousands, locale-independent so output is identical on every machine.
@@ -240,7 +247,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
 
   // The ranking key (see the top of the file). A side that has no price of its own in the last hour did
   // not trade in it, and the quantity is then 0.
-  const hourNet = scenarioProfit(Math.max(buyC, Math.ceil(priceOrNull(avg1h?.avgLowPrice) ?? 0)), Math.min(sellC, asGp(avg1h?.avgHighPrice) ?? Infinity), taxed);
+  const hourNet = scenarioProfit(heldTo(buyC, avg1h?.avgLowPrice, (hour) => Math.max(buyC, Math.ceil(hour))), heldTo(sellC, avg1h?.avgHighPrice, (hour) => Math.min(sellC, Math.floor(hour))), taxed);
   const worth = Math.max(0, hourNet - buyC * CAPITAL_COST) * (quantity ?? 0);
   const score = worth * recencyFactor;
 
