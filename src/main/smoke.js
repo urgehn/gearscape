@@ -55,11 +55,12 @@ export const smokeMarket = (env) => (env.GEARSCAPE_SMOKE_MARKET === 'hardcore' ?
 // The file of a seed folder that answers a request of the app itself, or null for one that has no
 // answer. The averaged prices and the price histories are held in memory only, so the profile cannot
 // bring them, and without them GE Trading lists no flip and recommends none. The averages of any past
-// hour, from which Bank reads the change over 30 days, are one file.
-export function smokeAnswerFile(url) {
+// hour, from which Bank reads the change over 30 days, are one file, and those of the last whole hour are the ones of now.
+export function smokeAnswerFile(url, now = Date.now()) {
   const item = /^https:\/\/prices\.runescape\.wiki\/[^?#]*\/timeseries\?id=(\d+)&lookback=\w+$/.exec(url)?.[1];
   if (item !== undefined) return `answers/timeseries-${item}.json`;
-  if (/^https:\/\/prices\.runescape\.wiki\/[^?#]*\/1h\?timestamp=\d+$/.test(url)) return 'answers/1h-past.json';
+  const hour = /^https:\/\/prices\.runescape\.wiki\/[^?#]*\/1h\?timestamp=(\d+)$/.exec(url)?.[1];
+  if (hour !== undefined) return now / 1000 - Number(hour) < 3 * 3600 ? 'answers/1h.json' : 'answers/1h-past.json';
   const name = /^https:\/\/prices\.runescape\.wiki\/[^?#]*\/(5m|1h)$/.exec(url)?.[1];
   return name === undefined ? null : `answers/${name}.json`;
 }

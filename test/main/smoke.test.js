@@ -440,6 +440,10 @@ describe('smokeAnswerFile', () => {
   it('names one file of its own for every past hour', () => {
     const base = 'https://prices.runescape.wiki/api/v2/osrs/1h';
     for (const seconds of [1795629600, 1795658400]) expect(smokeAnswerFile(`${base}?timestamp=${seconds}`)).toBe('answers/1h-past.json');
+    // The last whole hour is the one of now, asked for by its time.
+    const at = 1795660000 * 1000;
+    expect(smokeAnswerFile(`${base}?timestamp=${1795654800}`, at)).toBe('answers/1h.json');
+    expect(smokeAnswerFile(`${base}?timestamp=${1795654800 - 24 * 3600}`, at)).toBe('answers/1h-past.json');
     for (const query of ['?timestamp=', '?timestamp=../x', '?timestamp=1&id=2', '?id=1']) expect(smokeAnswerFile(`${base}${query}`), query).toBeNull();
   });
 });

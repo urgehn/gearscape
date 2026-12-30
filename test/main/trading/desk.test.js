@@ -4,22 +4,22 @@ import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { createDatasets } from '../../../src/main/wiki/index.js';
 import { createTradingDesk } from '../../../src/main/trading/desk.js';
-import { MINUTE, NOW, avg, inputs } from '../../shared/trading/data.js';
+import { MINUTE, NOW, avg, inputs, week } from '../../shared/trading/data.js';
 import { openGate } from '../market/open.js';
 import { ID, holding, playsIn, settle, specs, world } from './world.js';
 
 const HOUR = 60 * MINUTE;
 
 describe('the best trade of the desk', () => {
-  it('is picked from the best rows, each checked once against its last 24 hours', async () => {
+  it('is picked from the best rows, each checked once against its last week', async () => {
     const { desk, asked, timeseries } = world({ items: specs(20) });
     const view = await desk.view(ID);
     expect(view.best).toMatchObject({ state: 'ready', checked: 20, reason: null });
     expect(view.best.best.id).toBe(1);
-    expect(view.best.alternatives).toHaveLength(3);
+    expect(view.best.alternatives).toHaveLength(11);
     expect(view.rows).toHaveLength(20);
     expect(asked()).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
-    expect(timeseries.get).toHaveBeenCalledWith(1, '24h', { maxAgeMs: 10 * MINUTE });
+    expect(timeseries.get).toHaveBeenCalledWith(1, '7d', { maxAgeMs: 20 * MINUTE });
   });
 
   it('asks for nothing more while the averages, the preferences and the open trades stay the same', async () => {
@@ -138,12 +138,12 @@ describe('the best trade of the desk', () => {
     expect((await desk.view(ID)).best.state).toBe('ready');
   });
 
-  it('takes no history for the last day of an item that is too old to be that', async () => {
+  it('takes no history for the last week of an item that lacks its last hours', async () => {
     const { desk, timeseries } = world();
     await desk.view(ID);
     for (const [, lookback, options] of timeseries.held.mock.calls) {
-      expect(lookback).toBe('24h');
-      expect(options.maxAgeMs).toBeLessThanOrEqual(30 * MINUTE);
+      expect(lookback).toBe('7d');
+      expect(options.maxAgeMs).toBeLessThanOrEqual(HOUR);
     }
     expect(timeseries.held).toHaveBeenCalled();
   });
@@ -192,19 +192,18 @@ describe('the best trade of the desk', () => {
   });
 });
 
-// What the player asked for: no best trade that is not worth the time, by default a million.
-describe('the least profit of a trade', () => {
+// What the player asked for: a million by default is what a trade should bring, and the best there are are shown all the same.
+describe('the profit wanted of a trade', () => {
   const least = TRADING_DEFAULTS.minTradeProfit;
   // Trades like the ones above, but of a thousand times the price.
   const dear = (id, units) => ({ id, name: `Dear ${id}`, low: 1_000_000, high: 1_100_000, limit: 100, avg5m: avg(1_100_000, 1_000_000, units, units), avg1h: avg(1_100_000, 1_000_000, units * 12, units * 12) });
 
-  it('keeps small trades from being recommended, asks for no history of them, and says why there is none', async () => {
+  it('keeps no good trade from being checked and shown: it says which ones reach it', async () => {
     const { desk, asked } = world({ items: specs(3), prefs: { minTradeProfit: 100_000_000 } });
-    const { best, rows } = await desk.view(ID);
-    expect(rows).toHaveLength(3);
-    expect(asked()).toEqual([]);
-    expect(best).toMatchObject({ state: 'none', best: null, checked: 0, reason: expect.stringMatching(/^3 flips were looked through, and none can bring the 100M gp/) });
-    expect(await desk.look(ID)).toEqual([]);
+    const { best } = await desk.view(ID);
+    expect(asked()).toEqual([1, 2, 3]);
+    expect(best).toMatchObject({ state: 'ready', best: { id: 1, reaches: false }, checked: 3, reason: null });
+    expect(best.alternatives.map(({ id, reaches }) => [id, reaches])).toEqual([[2, false], [3, false]]);
   });
 
   it('puts the trade that brings the most gp first, not the one with the best return', async () => {
@@ -215,7 +214,7 @@ describe('the least profit of a trade', () => {
     expect(best.best.capital).toBeLessThanOrEqual(300_000_000);
   });
 
-  it('is looked for again as soon as a price that moved brings one within reach', async () => {
+  it('is looked for again as soon as a price that moved leaves a profit', async () => {
     const { desk, data, clock, asked } = world({ items: [{ ...dear(9, 20), high: 1_021_000, past: { low: 1_000_000, high: 1_100_000 } }], prefs: { budget: 300_000_000, minTradeProfit: least } });
     expect((await desk.view(ID)).best.state).toBe('none');
     expect(asked()).toEqual([]);
@@ -225,9 +224,179 @@ describe('the least profit of a trade', () => {
     expect(asked()).toEqual([9]);
   });
 
-  it('holds for one item that is looked up as well', async () => {
+  it('is no reason to call one item bad that is looked up', async () => {
     const { desk } = world({ prefs: { minTradeProfit: 100_000_000 } });
-    expect((await desk.item(ID, 1)).verdict).toMatchObject({ good: false, code: 'least' });
+    expect(await desk.item(ID, 1)).toMatchObject({ verdict: { good: true, code: null }, trade: { reaches: false } });
+  });
+});
+
+// Before, the same first rows were checked over and over, and the rest of the list never.
+describe('the rounds of checks', () => {
+  // The first `bad` of them look best and had no margin until a day ago.
+  const items = (count, bad) => specs(count).map((item, i) => (i < bad ? { ...item, days: week((hour) => (hour < 150 ? avg(1005, 1000, 6000, 6000) : avg(1200, 1000, 6000, 6000))) } : item));
+  const nextRound = ({ clock, data }, ms = 5 * MINUTE) => {
+    clock.now += ms;
+    data['prices-5m'] = { ...data['prices-5m'], fetchedAt: clock.now };
+    const time = clock.now / 1000 - 60;
+    data.prices = { value: Object.fromEntries(Object.entries(data.prices.value).map(([id, entry]) => [id, { ...entry, highTime: time, lowTime: time }])), fetchedAt: clock.now };
+  };
+
+  it('go further down the list each time, past what did not pass, and count all of it', async () => {
+    const at = world({ items: items(80, 36) });
+    expect((await at.desk.view(ID)).best).toMatchObject({ state: 'none', checked: 36, refused: { new: 36 } });
+    expect(at.asked()).toHaveLength(36);
+    nextRound(at);
+    const { best } = await at.desk.view(ID);
+    expect(at.asked().slice(36)).toEqual(Array.from({ length: 36 }, (_, i) => i + 37));
+    expect(best).toMatchObject({ state: 'ready', best: { id: 37 }, checked: 72, refused: { new: 36 } });
+    // Those that passed keep their place, and the rest of the list follows. None is looked for twice in half an hour.
+    nextRound(at);
+    await at.desk.view(ID);
+    expect(at.asked().slice(72)).toEqual(Array.from({ length: 36 }, (_, i) => i + 37));
+  });
+
+  it('look again after half an hour at what did not pass', async () => {
+    const at = world({ items: items(40, 36) });
+    await at.desk.view(ID);
+    nextRound(at);
+    await at.desk.view(ID);
+    expect(at.asked().slice(36)).toEqual([37, 38, 39, 40]);
+    nextRound(at, 31 * MINUTE);
+    await at.desk.view(ID);
+    expect(at.asked().slice(40)).toEqual([37, 38, 39, 40, ...Array.from({ length: 32 }, (_, i) => i + 1)]);
+  });
+
+  it('do not hold a refusal by old prices against an item', async () => {
+    const at = world({ items: items(3, 3) });
+    at.state.stale.add('prices');
+    await at.desk.view(ID);
+    at.state.stale.clear();
+    nextRound(at);
+    await at.desk.view(ID);
+    expect(at.asked()).toEqual([1, 2, 3, 1, 2, 3]);
+  });
+
+  it('start anew for another budget', async () => {
+    const at = world({ items: items(40, 36) });
+    await at.desk.view(ID);
+    at.state.prefs = { ...at.state.prefs, budget: 50_000_000 };
+    expect((await at.desk.view(ID)).best.checked).toBe(36);
+    expect(at.asked().slice(36, 40)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('leave what passed on the page while the next one is on its way, and tell the page when it is through', async () => {
+    const at = world({ hold: true });
+    await at.desk.view(ID);
+    at.release();
+    await settle();
+    expect((await at.desk.view(ID)).best).toMatchObject({ state: 'ready', renewing: false });
+    at.emit.mockClear();
+
+    nextRound(at);
+    expect((await at.desk.view(ID)).best).toMatchObject({ state: 'ready', best: { id: 1 }, renewing: true });
+    at.release();
+    await settle();
+    expect(at.emit).toHaveBeenCalledExactlyOnceWith('trading-checked', { accountId: ID });
+    expect((await at.desk.view(ID)).best).toMatchObject({ state: 'ready', renewing: false });
+  });
+});
+
+// A trade is for hours, and what was recommended this morning may be on its way down by noon.
+describe('what was recommended and falls since', () => {
+  const at = async (over = {}) => {
+    const made = world({ ...over });
+    await made.desk.view(ID);
+    // What it costs now is said by the 5-minute averages and those of the last hour.
+    const put = (name, id, low, high) => { made.data[name] = { value: { ...made.data[name].value, [id]: avg(high, low, 6000, 6000) }, fetchedAt: made.clock.now }; };
+    const price = (id, low, high, ms = 5 * MINUTE) => {
+      made.clock.now += ms;
+      for (const name of ['prices-5m', 'prices-1h']) put(name, id, low, high);
+    };
+    return { ...made, price, put };
+  };
+
+  it('is told with how far, from the price it was recommended at', async () => {
+    const { desk, price, clock } = await at();
+    expect(await desk.sinking(ID)).toEqual([]);
+    price(1, 900, 1080);
+    const found = await desk.sinking(ID);
+    expect(found).toMatchObject([{ id: 1, kind: 'sinking', name: 'Item 1', before: 1100, price: 990, since: NOW }]);
+    expect(found[0].fall).toBeCloseTo(0.1);
+    expect(clock.now).toBeGreaterThan(NOW);
+  });
+
+  it('is measured from the highest price it was recommended at in the last half day', async () => {
+    const { desk, price } = await at();
+    price(1, 965, 1158);
+    await desk.view(ID);
+    // By the lower price it was recommended at last it would be down 4%.
+    price(1, 926, 1112);
+    expect(await desk.sinking(ID)).toMatchObject([{ id: 1, before: 1100, price: 1019, since: NOW }]);
+  });
+
+  // Many an item swings that far within the hour, and was recommended for it.
+  it('is told where five minutes and the last hour both say so, and not where one of them does', async () => {
+    for (const name of ['prices-5m', 'prices-1h']) {
+      const { desk, put } = await at();
+      put(name, 1, 850, 1020);
+      expect(await desk.sinking(ID), name).toEqual([]);
+    }
+    const { desk, put, price } = await at();
+    // Nor from the top of a swing: the hour said 1,100 when these five minutes said 1,200.
+    price(1, 1000, 1200);
+    put('prices-5m', 1, 1000, 1400);
+    const { best, alternatives } = (await desk.view(ID)).best;
+    expect([best, ...alternatives].map(({ id }) => id)).toContain(1);
+    price(1, 935, 1125);
+    expect(await desk.sinking(ID)).toEqual([]);
+  });
+
+  it('is not told for less than 1 gp, which is a large part of a cheap item', async () => {
+    const cheap = { ...specs(1)[0], low: 4, high: 6, limit: 50_000, avg5m: avg(6, 4, 50_000, 50_000), avg1h: avg(6, 4, 600_000, 600_000), days: week(() => avg(6, 4, 600_000, 600_000)) };
+    const { desk, price } = await at({ items: [cheap] });
+    expect((await desk.view(ID)).best.best).toMatchObject({ id: 1 });
+    price(1, 3.6, 5);
+    expect(await desk.sinking(ID)).toEqual([]);
+    price(1, 3, 5);
+    expect(await desk.sinking(ID)).toMatchObject([{ id: 1, before: 5, price: 4 }]);
+  });
+
+  it('is not measured from a price it was recommended at before that', async () => {
+    // Its week goes on, so that it is recommended again in the evening.
+    const days = week(() => avg(1200, 1000, 6000, 6000), NOW + 13 * HOUR);
+    const { desk, price, data, clock } = await at({ items: specs(1).map((item) => ({ ...item, days })) });
+    price(1, 965, 1158, 13 * HOUR);
+    const seconds = Math.floor(clock.now / 1000);
+    data.prices = { value: { 1: { ...data.prices.value[1], highTime: seconds, lowTime: seconds } }, fetchedAt: clock.now };
+    expect((await desk.view(ID)).best.best).toMatchObject({ id: 1 });
+    price(1, 926, 1112);
+    expect(await desk.sinking(ID)).toEqual([]);
+  });
+
+  it('is not told for less than 7%, nor for an item that was never recommended', async () => {
+    const { desk, price } = await at({ items: [...specs(2), { ...specs(3)[2], days: week((hour) => (hour < 150 ? avg(1005, 1000, 6000, 6000) : avg(1200, 1000, 6000, 6000))) }] });
+    price(1, 935, 1125);
+    price(3, 500, 600);
+    expect(await desk.sinking(ID)).toEqual([]);
+  });
+
+  it('is told of an item the player has bought since as well, and of none that was recommended a day ago', async () => {
+    const { desk, price, state } = await at();
+    state.ledger = holding(1);
+    price(1, 900, 1080);
+    expect((await desk.sinking(ID)).map(({ id }) => id)).toEqual([1]);
+    price(1, 900, 1080, 25 * HOUR);
+    expect(await desk.sinking(ID)).toEqual([]);
+  });
+
+  it('is not told while the prices of now are not there, nor to one who may not trade', async () => {
+    const { desk, price, state } = await at();
+    price(1, 900, 1080);
+    state.stale.add('prices-5m');
+    expect(await desk.sinking(ID)).toEqual([]);
+    state.stale.clear();
+    state.unlocked = false;
+    expect(await desk.sinking(ID)).toEqual([]);
   });
 });
 

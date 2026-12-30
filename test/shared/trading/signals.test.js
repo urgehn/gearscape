@@ -410,16 +410,16 @@ describe('the realistic size of a trade', () => {
 
   it('is what the volumes of both sides fill, with the money and the time it takes', () => {
     const row = rowFor();
-    expect(row.quantity).toBe(180);
+    expect(row.quantity).toBe(360);
     expect(row.unitsPerCycle).toBe(10_000);
-    expect(row.capital).toBe(180 * row.buy);
-    expect(row.potentialProfit).toBe(180 * row.netPerUnit);
-    expect(row.hours).toEqual({ buy: 1.5, sell: 1.5 });
+    expect(row.capital).toBe(360 * row.buy);
+    expect(row.potentialProfit).toBe(360 * row.netPerUnit);
+    expect(row.hours).toEqual({ buy: 3, sell: 3 });
   });
 
   it('is half as much where the profit is 1 gp, and says why', () => {
     const row = rowFor({ low: 5, high: 6, avg5m: avg(6, 5, 90, 90), avg1h: avg(6, 5, 1200, 1200) });
-    expect(row).toMatchObject({ netPerUnit: 1, quantity: 90, hours: { buy: 1.5, sell: 1.5 } });
+    expect(row).toMatchObject({ netPerUnit: 1, quantity: 180, hours: { buy: 3, sell: 3 } });
     expect(row.fillConfidence.factors.map(({ text }) => text).join()).toMatch(/only 1 gp/);
     expect(rowFor().fillConfidence.factors.map(({ text }) => text).join()).not.toMatch(/only 1 gp/);
   });
@@ -485,7 +485,7 @@ describe('the tax of an item that has none', () => {
 });
 
 // Two labels: whether there is a profit in it, and whether it can be bought and sold. From the lists of
-// all items alone neither can be high: the item's own last 24 hours have not been looked at.
+// all items alone neither can be high: the item's own last week has not been looked at.
 describe('the two confidence labels of a row', () => {
   const good = { id: 1, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, 90, 90), avg1h: avg(1200, 1000, 1200, 1200) };
   const labels = (over = {}, wanted, extra) => {
@@ -497,7 +497,7 @@ describe('the two confidence labels of a row', () => {
   it('are medium at best, and say what was not checked', () => {
     const result = labels();
     expect(result).toMatchObject({ profit: 'medium', fill: 'medium', both: 'medium' });
-    expect(bad(result)).toMatch(/last 24 hours have not been checked/);
+    expect(bad(result)).toMatch(/last week has not been checked/);
   });
 
   it('say apart what is wrong with the price and what is wrong with the trade', () => {

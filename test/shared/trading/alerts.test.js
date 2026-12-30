@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALERT_DEFAULTS, ALERT_MINUTES, alertOf, alertText, asTold, dropsToTell, isAlertSettings, keepAlertSettings, readAlertSettings, stillTold, tradesToTell } from '../../../src/shared/trading/alerts.js';
+import { ALERT_DEFAULTS, ALERT_MINUTES, WORTH_TELLING, alertOf, alertText, asTold, dropsToTell, isAlertSettings, keepAlertSettings, leastToTell, readAlertSettings, sinkingToTell, stillTold, tradesToTell } from '../../../src/shared/trading/alerts.js';
 
 const HOUR = 60 * 60 * 1000;
 const NOW = 1_800_000_000_000;
@@ -32,6 +32,7 @@ const drop = (id, kind, over = {}) => ({
     : { buy: null, sell: null, netPerUnit: null, quantity: null, capital: null, roi: null, potentialProfit: null, expectedProfit: null }),
   ...over,
 });
+const sinking = (id, over = {}) => ({ id, kind: 'sinking', name: `Item ${id}`, icon: null, before: 1100, price: 990, fall: 0.1, since: NOW - 2 * HOUR, ...over });
 const settings = (over) => ({ ...ALERT_DEFAULTS, enabled: true, ...over });
 const ids = (trades, over, told = {}, now = NOW) => tradesToTell(trades, settings(over), told, now).map(({ id }) => id);
 
@@ -102,6 +103,35 @@ describe('which trades an alert is sent for', () => {
   });
 });
 
+// The million a trade should bring is a goal. Were it the limit of the alerts too, a player would hear of nothing on most days.
+describe('the least profit an alert is sent for', () => {
+  it('is what the player set for the alerts, whatever that is', () => {
+    expect(leastToTell(settings({ minProfit: 30_000 }), 1_000_000)).toBe(30_000);
+    expect(leastToTell(settings({ minProfit: 2_000_000 }), 1_000_000)).toBe(2_000_000);
+  });
+
+  it('is a hundred thousand where they set none, or the profit wanted of a trade where that is less', () => {
+    expect(WORTH_TELLING).toBe(100_000);
+    expect(leastToTell(settings(), 1_000_000)).toBe(100_000);
+    expect(leastToTell(settings(), 20_000)).toBe(20_000);
+    expect(leastToTell(settings(), 0)).toBe(0);
+  });
+});
+
+describe('which recommended items an alert is sent for when they fall', () => {
+  const tell = (found, over, told = {}, now = NOW) => sinkingToTell(found, settings(over), told, now).map(({ id }) => id);
+
+  it('each one once, also where falls in general are not wanted, and none while alerts are off', () => {
+    expect(tell([sinking(1), sinking(2)])).toEqual([1, 2]);
+    expect(tell([sinking(1)], { drops: false })).toEqual([1]);
+    expect(tell([sinking(1)], { enabled: false })).toEqual([]);
+    const told = asTold({}, sinking(1), NOW);
+    expect(tell([sinking(1, { fall: 0.3 })], {}, stillTold(told, [sinking(1)]), NOW + 40 * HOUR)).toEqual([]);
+    expect(tell([sinking(1)], {}, stillTold(told, []), NOW + 4 * HOUR - 1)).toEqual([]);
+    expect(tell([sinking(1)], {}, stillTold(told, []), NOW + 4 * HOUR)).toEqual([1]);
+  });
+});
+
 describe('which falls an alert is sent for', () => {
   const told = (kind, over = {}) => ({ 1: { kind, at: NOW, gone: false, ...over } });
   const tell = (drops, over, before = {}, now = NOW) => dropsToTell(drops, settings(over), before, now).map(({ id, kind }) => `${id} ${kind}`);
@@ -154,6 +184,17 @@ describe('the words of an alert', () => {
     expect(`${title} ${body.replace('Not a reason to buy', '')}`).not.toMatch(/buy|sell|profit|expected|ROI/i);
   });
 
+  it('warn of a recommended item that falls, without a word on what it can bring', () => {
+    const { title, body } = alertText(sinking(1));
+    expect(title).toBe('Item 1 is down 10% since it was recommended');
+    expect(body.split('\n')).toEqual(['From about 1,100 to 990 gp.', 'The plan you were shown no longer holds. Look at the item before you buy more of it, or sell what you have.']);
+    expect(alertText(sinking(1, { before: 5.5, price: 4.5, fall: 0.18 })).body).toContain('From about 5.5 to 4.5 gp.');
+    expect(alertOf(sinking(1), NOW)).toEqual({
+      key: `sinking-1-${NOW}`, kind: 'sinking', itemId: 1, name: 'Item 1', icon: null, at: NOW, title, reason: 'From about 1,100 to 990 gp. The plan you were shown no longer holds. Look at the item before you buy more of it, or sell what you have.',
+      buy: null, sell: null, netPerUnit: null, quantity: null, capital: null, expectedProfit: null, potentialProfit: null, roi: null, volumePerHour: null, riskLevel: null,
+    });
+  });
+
   it('call a price that has steadied a possible buy, with what it can bring and what to count on', () => {
     const { title, body } = alertText(drop(1, 'steady'));
     expect(title).toBe('Item 1 has steadied after falling 15%');
@@ -174,7 +215,7 @@ describe('the words of an alert', () => {
   });
 
   it('never call a trade safe or certain', () => {
-    for (const subject of [trade(1), drop(1, 'falling'), drop(1, 'steady')]) {
+    for (const subject of [trade(1), drop(1, 'falling'), drop(1, 'steady'), sinking(1)]) {
       const { title, body } = alertText(subject);
       expect(`${title} ${body}`).not.toMatch(/guarantee|safe|certain|sure/i);
     }

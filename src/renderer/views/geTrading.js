@@ -1,4 +1,4 @@
-// GE Trading view: three tabs. Find trades has the best trade right now on top, and under it all the flips
+// GE Trading view: three tabs. Find trades has the best trade right now on top, the other good ones and those to stay away from, and under them all the flips
 // the engine found, with why each is there and what to be wary of; My trades has what the player wrote
 // down of their own trades; Alerts has when to be told of a trade. The page of one item, or of one
 // recorded trade, stands in place of a tab. The parts are in components/trading; this file loads what they
@@ -50,7 +50,7 @@ const MAX_STACK = 2147483647;
 // max is the largest number that is taken; a larger one is stored as max.
 const FILTERS = Object.freeze([
   Object.freeze({ input: 'trading-budget', field: 'budget', label: 'Budget (gp)', max: MAX_STACK }),
-  Object.freeze({ input: 'trading-min-trade-profit', field: 'minTradeProfit', label: 'Min expected profit per trade (gp)', max: MAX_STACK }),
+  Object.freeze({ input: 'trading-min-trade-profit', field: 'minTradeProfit', label: 'Profit you want per trade (gp)', max: MAX_STACK }),
   Object.freeze({ input: 'trading-min-profit', field: 'minProfit', label: 'Min net profit per item (gp)', max: MAX_STACK }),
   Object.freeze({ input: 'trading-min-roi', field: 'minRoi', label: 'Min ROI (%)', max: 1000, scale: 100 }),
   Object.freeze({ input: 'trading-min-volume', field: 'minVolume', label: 'Min hourly volume', max: MAX_STACK }),
@@ -82,7 +82,10 @@ const PAUSED_TITLE = 'Flips are paused';
 const PAUSED_TEXT = 'They come back by themselves once there are current 5-minute averages.';
 // Volume is a stand-in for liquidity: past trades, not what can be bought or sold now.
 const ESTIMATES_TEXT = 'Estimates from past Wiki trade data. Actual fills and prices can differ.';
-const ALL_FLIPS_TEXT = 'A quick estimate of every item. Only the best few are checked against their last 24 hours. The least profit per trade decides what is recommended above, not what is listed here.';
+const ALL_FLIPS_TEXT = 'A quick estimate of every item, and no recommendation: what passed the checks stands above. The profit you want per trade hides nothing. It sorts what is recommended.';
+// The latest prices are fetched every five minutes. Older than this, several tries have failed.
+const OLD_PRICES_MS = 10 * 60 * 1000;
+const OLD_PRICES_TITLE = 'The latest prices are too old to trust';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
 const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Loosen the filters or try another risk level, then look again.';
 
@@ -169,12 +172,12 @@ function chartBody(chart, now) {
 
 // Two table rows: the numbers, and under them why the item is listed and what to watch out for. The
 // open row has a third, its chart.
-function rowOf({ row, rank }, { asOf, now, chart, best }) {
+function rowOf({ row, rank }, { asOf, now, chart, best, against }) {
   const open = chart?.id === row.id;
   const charted = open ? html`<tr class="getrade-chart"><td></td><td colspan="${COLUMNS - 1}"><div id="trading-chart">${chartBody(chart, now)}</div></td></tr>` : '';
   const top = best.has(row.id);
   const caveats = row.caveats.length === 0 ? '' : html`<div class="getrade-caveats"><span class="getrade-watch-out">Watch out</span> ${row.caveats.join(' · ')}</div>`;
-  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}"${top ? html` title="Recommended above"` : ''}>#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${row.volumeHigh === null ? 'Unknown' : html`${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}`}</td><td>${tradeAge(row, asOf, now)}</td><td>${levelBadge(best.get(row.id) ?? row.confidence)}</td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
+  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}"${top ? html` title="Recommended above"` : ''}>#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${row.volumeHigh === null ? 'Unknown' : html`${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}`}</td><td>${tradeAge(row, asOf, now)}</td><td>${Object.hasOwn(against, row.id) ? html`<span class="badge badge-muted" title="${against[row.id]}">Did not pass</span>` : levelBadge(best.get(row.id) ?? row.confidence)}</td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
 }
 
 const head = (outdated) => html`<thead><tr><th title="Best first. Items without recent 5-minute averages of their own come last">Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / sells in the last hour, a rough guide from past trades: not order-book depth, not a live quote and not a guarantee an order fills">Traded per hour${outdated ? html` <span class="chip chip-old">Out of date</span>` : ''}</th><th title="The older of the last buy and the last sell">Last trade</th><th title="Reflects liquidity, freshness and margin. Low where an item has no recent 5-minute averages of its own. An estimate, not a promise of profit">Confidence</th></tr></thead>`;
@@ -191,7 +194,7 @@ function listOf(data, state) {
     return volumesMissing(data) ? '' : emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
   }
   const more = found > shown.length ? html`<div class="getrade-more">Showing ${formatNumber(shown.length)} of ${formatNumber(found)}. Search by name to find another item.</div>` : '';
-  return html`<div class="getrade-table" data-sideways><table class="data-table">${head(volumesOutdated(data))}${shown.map((entry) => rowOf(entry, { asOf: data.asOf, now: state.now, chart: state.chart, best: recommended(data) }))}</table></div>${more}`;
+  return html`<div class="getrade-table" data-sideways><table class="data-table">${head(volumesOutdated(data))}${shown.map((entry) => rowOf(entry, { asOf: data.asOf, now: state.now, chart: state.chart, best: recommended(data), against: data.best?.against ?? {} }))}</table></div>${more}`;
 }
 
 // --- The top of the page ------------------------------------------------------------------------
@@ -250,7 +253,7 @@ function controls(data, state) {
 
 // What to know before reading the list. While the flips are paused that is all there is to say: the
 // other two speak of the figures in the table.
-function notes(data) {
+function notes(data, now) {
   if (isPaused(data)) {
     const [title, text] = AVERAGES_NOTES[averagesState(data)];
     return note(title, `${text} ${AVERAGES_WHY}`);
@@ -259,13 +262,15 @@ function notes(data) {
     const text = [...(volumesFailed(data) ? [VOLUMES_FAILED_TEXT] : []), VOLUMES_MISSING_TEXT, ...(volumesFiltered(data) ? [VOLUMES_FILTER_TEXT] : [])];
     return note(volumesFailed(data) ? VOLUMES_FAILED_TITLE : VOLUMES_LOADING_TITLE, text.join(' '));
   }
-  return volumesOutdated(data) ? note(VOLUMES_STALE_TITLE, VOLUMES_STALE_TEXT) : '';
+  const { fetchedAt, stale } = data.prices;
+  const old = stale === true && now - fetchedAt >= OLD_PRICES_MS ? note(OLD_PRICES_TITLE, `GearScape got them ${formatAge(fetchedAt, now)} and tries again by itself. Do not buy or sell by them until then.`) : '';
+  return html`${old}${volumesOutdated(data) ? note(VOLUMES_STALE_TITLE, VOLUMES_STALE_TEXT) : ''}`;
 }
 
 // What to do now comes first; the figures behind it and the whole list are below.
 function findTrades(data, state) {
   if (!Number.isFinite(data.prices?.fetchedAt) || data.mappingMissing === true) return emptyState(NO_DATA_TITLE, NO_DATA_TEXT);
-  return html`${notes(data)}${bestTrade(data, state)}<div><h2 class="section-title getrade-heading">All flips</h2><p class="getrade-estimates">${ALL_FLIPS_TEXT}</p></div>${summary(data, state.now)}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div>`;
+  return html`${notes(data, state.now)}${bestTrade(data, state)}<div><h2 class="section-title getrade-heading">All flips</h2><p class="getrade-estimates">${ALL_FLIPS_TEXT}</p></div>${summary(data, state.now)}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div>`;
 }
 
 // --- The parts of the page ----------------------------------------------------------------------
@@ -284,7 +289,7 @@ function body(data, state) {
   const trade = openTradeOf(data, state);
   if (trade !== undefined) return tradePage(trade, state, data.trades.marketView);
   if (tabOf(state) === 'mine') return myTrades(data.trades, state);
-  if (tabOf(state) === 'alerts') return html`${alertSettings(readAlertSettings({ tradingAlerts: data.alerts }), state)}${recentAlerts(data.recentAlerts ?? [], state.now)}`;
+  if (tabOf(state) === 'alerts') return html`${alertSettings(readAlertSettings({ tradingAlerts: data.alerts }), (data.prefs ?? TRADING_DEFAULTS).minTradeProfit, state)}${recentAlerts(data.recentAlerts ?? [], state.now)}`;
   return findTrades(data, state);
 }
 

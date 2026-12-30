@@ -7,7 +7,7 @@ import geTrading from '../../../src/renderer/views/geTrading.js';
 import { ALERT_DEFAULTS, alertOf } from '../../../src/shared/trading/alerts.js';
 import { addFill } from '../../../src/shared/trading/ledger.js';
 import { ID, holding, specs, world } from '../../main/trading/world.js';
-import { MINUTE, NOW } from '../../shared/trading/data.js';
+import { MINUTE, NOW, avg, week } from '../../shared/trading/data.js';
 import { fakeContext } from './samples.js';
 
 const draw = (data, state = {}) => toString(geTrading.render(data, { now: NOW, ...state }));
@@ -62,7 +62,7 @@ describe('the best trade', () => {
     const { ctx, text, markup } = await page({ items: specs(6) });
     const { best } = ctx.data.best;
     const said = text();
-    expect(said).toContain('Best trade right now');
+    expect(said).toContain('Best opportunity');
     expect(said).toContain('Item 1');
     expect(said).toContain(`Buy up to ${best.quantity.toLocaleString('en-US')} at ${best.buy.toLocaleString('en-US')} gp or less each`);
     expect(said).toContain(`Sell them at ${best.sell.toLocaleString('en-US')} gp each`);
@@ -74,9 +74,82 @@ describe('the best trade', () => {
     for (const line of [...best.why, ...best.risks, ...best.profitConfidence.factors.map((each) => each.text)]) expect(said).toContain(line);
     expect(said).toMatch(/Last bought .* ago, last sold .* ago/);
     expect(said).toContain('not a promise');
-    // It stands above the list, and up to three others under it.
-    expect(markup().indexOf('Best trade right now')).toBeLessThan(markup().indexOf('id="opps-list"'));
-    expect(buttons(markup(), 'trading-start')).toHaveLength(4);
+    // It stands above the list, and the other good ones under it.
+    expect(markup().indexOf('Best opportunity')).toBeLessThan(markup().indexOf('id="opps-list"'));
+    expect(buttons(markup(), 'trading-start')).toHaveLength(6);
+  });
+
+  it('tells of every other one all there is to know for putting in the offers', async () => {
+    const { ctx, markup } = await page({ items: specs(3) });
+    const [trade] = ctx.data.best.alternatives;
+    const card = textOf(markup().match(/<article class="card getrade-other">.*?<\/article>/s)[0]);
+    const number = (value) => value.toLocaleString('en-US');
+    for (const part of [
+      'Item 2', `Buy up to ${number(trade.quantity)} at ${number(trade.buy)} gp or less each`, `Sell them at ${number(trade.sell)} gp each`,
+      'Expected profit about', 'after tax', 'Per hour about', 'Money tied up', 'Time 3 h to buy, 3 h to sell', 'Buy limit 10,000 every 4 hours', 'Risk Low', trade.riskLevel.why,
+    ]) expect(card).toContain(part);
+  });
+
+  // The page the player complained of: 3,199 flips, and an empty box since none reached a million.
+  describe('and the profit wanted of a trade', () => {
+    const sections = (markup) => [...markup.matchAll(/<h2 class="(?:card-title|section-title getrade-heading)"[^>]*>([^<]*)</g)].map(([, title]) => title).filter((title) => title !== 'How GE Trading works');
+    const inSection = (markup, title) => [...(markup.split(`>${title}<`)[1] ?? '').split('<h2')[0].matchAll(/<h3 class="getrade-best-name">([^<]*)</g)].map(([, name]) => name);
+
+    it('puts those that reach it under their own heading and shows the rest all the same', async () => {
+      const { ctx, markup } = await page({ items: specs(4) });
+      const goal = (ctx.data.best.alternatives[0].expectedProfit + ctx.data.best.alternatives[1].expectedProfit) / 2;
+      const { markup: drawn, text } = await page({ items: specs(4), prefs: { minTradeProfit: goal } }).then(({ ctx: { markup: made } }) => ({ markup: made, text: textOf(made) }));
+      expect(sections(drawn)).toEqual(['Best opportunity', 'Higher profit opportunities', 'Other opportunities', 'All flips']);
+      expect(inSection(drawn, 'Higher profit opportunities')).toEqual(['Item 2']);
+      expect(inSection(drawn, 'Other opportunities')).toEqual(['Item 3', 'Item 4']);
+      expect(text).toMatch(/Expected to bring at least the [\d.]+K gp you want from a trade/);
+      expect(markup()).toContain('Best opportunity');
+    });
+
+    it('says so where none reaches it, and what the most is, with the best one on top', async () => {
+      const { text, markup, ctx } = await page({ items: specs(2), prefs: { minTradeProfit: 100_000_000 } });
+      expect(ctx.data.best.best.reaches).toBe(false);
+      expect(sections(markup())).toEqual(['Best opportunity', 'Higher profit opportunities', 'Other opportunities', 'All flips']);
+      expect(inSection(markup(), 'Higher profit opportunities')).toEqual([]);
+      expect(text()).toMatch(/None right now\. No trade that passes the checks is expected to bring the 100M gp you want\. The most is about [\d.]+[KM]? gp, from Item 1\./);
+      expect(buttons(markup(), 'trading-start')).toHaveLength(2);
+    });
+
+    it('does not repeat the best one where it is the only one that reaches it', async () => {
+      const { ctx } = await page({ items: specs(2) });
+      const { best, alternatives } = ctx.data.best;
+      const markup = draw({ ...ctx.data, prefs: { ...ctx.data.prefs, minTradeProfit: 1000 }, best: { ...ctx.data.best, best: { ...best, reaches: true }, alternatives: alternatives.map((trade) => ({ ...trade, reaches: false })) } });
+      expect(inSection(markup, 'Higher profit opportunities')).toEqual([]);
+      expect(textOf(markup)).toContain('Only the one above right now.');
+    });
+  });
+
+  it('names the ones to stay away from last, with what they promise on paper and why not', async () => {
+    const new_ = { ...specs(4)[3], days: week((i) => (i < 150 ? avg(1005, 1000, 6000, 6000) : avg(1200, 1000, 6000, 6000))) };
+    const { ctx, text, markup } = await page({ items: [...specs(3), new_] });
+    expect(ctx.data.best.avoid).toMatchObject([{ id: 4 }]);
+    const said = text();
+    expect(said).toContain('Not recommended');
+    expect(said).toMatch(/Item 4 [\d.]+K on paper Its margin is new: for most of the last week there was no profit in it\./);
+    expect(markup().indexOf('Not recommended')).toBeGreaterThan(markup().indexOf('Other opportunities'));
+    expect(buttons(markup(), 'trading-start').some((tag) => tag.includes('data-item="4"'))).toBe(false);
+  });
+
+  it('says how much of the list was looked at, and that the rest follows', async () => {
+    const { text, ctx } = await page({ items: specs(50) });
+    expect(ctx.data.best.checked).toBe(36);
+    expect(text()).toContain('36 of 50 flips checked against their last week so far. The next ones follow every few minutes.');
+    expect(textOf(draw({ ...ctx.data, best: { ...ctx.data.best, renewing: true } }))).toContain('Checking the next ones now.');
+    const all = await page({ items: specs(5) });
+    expect(all.text()).toContain('All 5 flips checked against their last week.');
+  });
+
+  it('warns where the latest prices are too old to go by', async () => {
+    const { ctx } = await page();
+    const aged = (minutes, stale = true) => textOf(draw({ ...ctx.data, prices: { fetchedAt: NOW - minutes * MINUTE, stale } }));
+    expect(aged(23)).toContain('The latest prices are too old to trust. GearScape got them 23 min ago');
+    // One that is being fetched anew right now is no reason for a warning.
+    for (const fine of [aged(6), aged(4, false)]) expect(fine).not.toContain('too old to trust');
   });
 
   it('says a thing that speaks against it once', async () => {
@@ -88,10 +161,10 @@ describe('the best trade', () => {
   it('says there is none and why, and crowns nothing', async () => {
     const { ctx, text, markup } = await page({ items: specs(3).map((item) => ({ ...item, high: 1001, low: 1000, avg5m: { ...item.avg5m, avgHighPrice: 1040 }, avg1h: { ...item.avg1h, avgHighPrice: 1040 } })) });
     expect(ctx.data.best.state).toBe('none');
-    expect(text()).toContain('No sufficiently profitable trades right now');
+    expect(text()).toContain('No trade passes the checks right now');
     expect(text()).toContain(ctx.data.best.reason);
     expect(buttons(markup(), 'trading-start')).toEqual([]);
-    expect(markup()).not.toMatch(/Best trade right now|is-top/);
+    expect(markup()).not.toMatch(/getrade-best-title|is-top/);
   });
 
   it('says so while it is checking, and is loaded again once it is through', async () => {
@@ -103,9 +176,9 @@ describe('the best trade', () => {
 
   it('says so where the check could not be done, and keeps quiet while flips are paused', async () => {
     const made = await page();
-    expect(draw({ ...made.ctx.data, best: { state: 'unavailable', best: null, alternatives: [], reason: 'No history.' } })).toContain('No history.');
-    const paused = draw({ ...made.ctx.data, averages: { fetchedAt: null }, rows: [], best: { state: 'paused', best: null, alternatives: [], reason: null } });
-    expect(paused).not.toMatch(/No sufficiently profitable trades|Best trade right now|Checking the best/);
+    expect(draw({ ...made.ctx.data, best: { state: 'unavailable', best: null, alternatives: [], avoid: [], checked: 0, renewing: false, reason: 'No history.' } })).toContain('No history.');
+    const paused = draw({ ...made.ctx.data, averages: { fetchedAt: null }, rows: [], best: { state: 'paused', best: null, alternatives: [], avoid: [], checked: 0, renewing: false, reason: null } });
+    expect(paused).not.toMatch(/No trade passes|getrade-best-title|Checking the best/);
     expect(paused).toContain('Flips are paused');
   });
 
@@ -122,22 +195,33 @@ describe('the best trade', () => {
   });
 
   it('gives a recommended item one confidence, whether it is read above or in the list', async () => {
-    const { ctx } = await page({ items: specs(8) });
+    const { ctx } = await page({ items: specs(20) });
     const { best } = ctx.data.best;
     const badgeOf = (markup, id) => markup.match(new RegExp(`data-item="${id}"><td>.*?</tr>`))[0].match(/<span class="badge badge-(?:green|orange|muted)">(\w+)<\/span><\/td><\/tr>$/)[1];
     for (const level of ['High', 'Medium']) {
       const markup = draw({ ...ctx.data, best: { ...ctx.data.best, best: { ...best, confidence: level.toLowerCase() } } });
       expect(badgeOf(markup, best.id)).toBe(level);
     }
-    const other = ctx.data.rows.find(({ id }) => id === 8);
-    expect(badgeOf(draw({ ...ctx.data, rows: [{ ...other, confidence: 'low' }] }), 8)).toBe('Low');
+    const other = ctx.data.rows.find(({ id }) => id === 20);
+    expect(badgeOf(draw({ ...ctx.data, rows: [{ ...other, confidence: 'low' }] }), 20)).toBe('Low');
   });
 
-  it('says of the list that only the best few of it were checked, also where none is shown above', async () => {
+  // Otherwise the first of the list reads "Medium" there and "Not recommended" above it.
+  it('says in the list too which ones did not pass, and why', async () => {
+    const { ctx } = await page({ items: specs(20) });
+    const row = ctx.data.rows[0];
+    const [none, { best: other }] = [{ state: 'none', reason: 'Nothing.' }, ctx.data.best];
+    expect(other.id).toBe(row.id);
+    const cell = (best) => draw({ ...ctx.data, best: { ...ctx.data.best, ...none, best: null, alternatives: [], ...best } }).match(new RegExp(`data-item="${row.id}"><td>.*?</tr>`))[0].match(/<td>((?:(?!<td>).)*)<\/td><\/tr>$/)[1];
+    expect(cell({ against: { [row.id]: 'Its price is falling.' } })).toBe('<span class="badge badge-muted" title="Its price is falling.">Did not pass</span>');
+    expect(cell({ against: {} })).toMatch(/High|Medium/);
+  });
+
+  it('says of the list that it is no recommendation, also where none is shown above', async () => {
     const { ctx } = await page();
-    for (const best of [ctx.data.best, { state: 'none', best: null, alternatives: [], reason: 'Nothing.' }]) {
+    for (const best of [ctx.data.best, { state: 'none', best: null, alternatives: [], avoid: [], checked: 0, renewing: false, reason: 'Nothing.' }]) {
       const said = textOf(draw({ ...ctx.data, best }));
-      expect(said).toContain('Only the best few are checked against their last 24 hours.');
+      expect(said).toContain('A quick estimate of every item, and no recommendation');
       expect(said).not.toContain('trades above');
     }
   });
@@ -188,6 +272,12 @@ describe('starting a trade', () => {
     await act('trading-pick', { item: '1' });
     expect(text()).toMatch(/Expected profit about -/);
     expect(text()).not.toContain('What such trades left on average');
+  });
+
+  it('says of a good trade that it brings less than the player wants of one', async () => {
+    const { act, text } = await page({ prefs: { minTradeProfit: 100_000_000 } });
+    await act('trading-pick', { item: '1' });
+    expect(text()).toContain('This trade passes every check. It is expected to bring less than the 100M gp you want from a trade.');
   });
 
   it('finds any item by name, the last search alone', async () => {
@@ -338,7 +428,7 @@ describe('starting a trade', () => {
     expect(text()).toContain('There is no room for more trades');
     api.geTrading.start.mockResolvedValueOnce(null);
     await act('trading-start', { item: '1' });
-    expect(text()).toContain('Best trade right now');
+    expect(text()).toContain('Best opportunity');
     expect(text()).not.toContain('no room');
   });
 });
@@ -764,7 +854,9 @@ describe('the alerts that were sent', () => {
   });
 
   it('stand on the page of their item, told apart from the verdict on a flip, and a trade starts from the plan of a possible buy', async () => {
-    const { desk, ctx, text, act, state } = await page({ prefs: { minTradeProfit: 100_000_000 } });
+    // As a flip there is nothing in it: its margin is of today.
+    const [first, second] = specs(2);
+    const { desk, ctx, text, act, state } = await page({ items: [first, { ...second, days: week((i) => (i < 150 ? avg(1005, 1000, 6000, 6000) : avg(1200, 1000, 6000, 6000))) }] });
     desk.noteAlert(ID, alertOf(steady, NOW - MINUTE));
     await act('trading-pick', { item: '2' });
     expect(text()).toContain('Item 2 has steadied after falling 15%');
@@ -773,6 +865,16 @@ describe('the alerts that were sent', () => {
     await act('trading-start', { item: '2' });
     expect(state.ledger.trades[0]).toMatchObject({ itemId: 2, plan: { buy: 1010, sell: 1290, quantity: 300 } });
     expect(ctx.data.trades.open).toHaveLength(1);
+  });
+});
+
+describe('the warning that a recommended item falls', () => {
+  it('stands on the page of its item, and is no way to a trade of its own', async () => {
+    const { desk, text, act } = await page({ items: specs(2) });
+    desk.noteAlert(ID, alertOf({ id: 2, kind: 'sinking', name: 'Item 2', icon: null, before: 1100, price: 990, fall: 0.1, since: NOW }, NOW - MINUTE));
+    await act('trading-pick', { item: '2' });
+    expect(text()).toContain('Item 2 is down 10% since it was recommended');
+    expect(text()).not.toContain('That is another matter than a price that fell');
   });
 });
 
@@ -819,7 +921,7 @@ describe('the smoke steps', () => {
   it('report a run that recommends nothing, and a part that does not come up', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { ctx, state } = await running({ items: specs(2), prefs: { budget: 5000 } });
-    ctx.data = { ...ctx.data, best: { state: 'none', best: null, alternatives: [], reason: 'Nothing today.' } };
+    ctx.data = { ...ctx.data, best: { state: 'none', best: null, alternatives: [], avoid: [], checked: 0, renewing: false, reason: 'Nothing today.' } };
     ctx.reload = vi.fn(async () => {});
     await geTrading.smoke(() => ctx);
     expect(said.mock.calls.map(([text]) => text)).toEqual(['The smoke steps of GE Trading failed: no trade is recommended (none: Nothing today.)']);

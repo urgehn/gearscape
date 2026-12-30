@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTradeAlerts } from '../../../src/main/trading/alerts.js';
 import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
+import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 
 const MINUTE = 60_000;
 const START = 1_800_000_000_000;
@@ -14,18 +15,21 @@ const drop = (id, kind = 'falling') => ({
     : { buy: null, sell: null, netPerUnit: null, quantity: null, capital: null, roi: null, potentialProfit: null, expectedProfit: null }),
 });
 
-function world({ settings = {}, trades = [trade(1)], fallen = [], activeId = 'hash:1', market = 'main', without = [] } = {}) {
+const sinks = (id) => ({ id, kind: 'sinking', name: `Item ${id}`, icon: null, before: 1100, price: 990, fall: 0.1, since: START });
+
+function world({ settings = {}, trades = [trade(1)], fallen = [], sinking = [], goal, activeId = 'hash:1', market = 'main', without = [] } = {}) {
   const clock = { now: START };
-  const state = { tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minutes: 15, ...settings }, trades, fallen, activeId, market: { 'hash:1': market, 'hash:2': market }, stamp: 'p1' };
+  const state = { tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minutes: 15, ...settings }, tradingPrefs: { ...TRADING_DEFAULTS, ...(goal !== undefined && { minTradeProfit: goal }) }, trades, fallen, sinking, activeId, market: { 'hash:1': market, 'hash:2': market }, stamp: 'p1' };
   let tick = null;
   const setIntervalImpl = vi.fn((run, ms) => { tick = { run, ms }; return 7; });
   const clearIntervalImpl = vi.fn();
   const look = vi.fn(async () => state.trades);
   const drops = vi.fn(async () => state.fallen);
+  const sinkingNow = vi.fn(async () => state.sinking);
   const notify = vi.fn(async () => true);
   const onAlert = vi.fn();
   const parts = {
-    settings: { get: () => ({ tradingAlerts: state.tradingAlerts }) }, activeId: () => state.activeId, look, drops, notify, onAlert,
+    settings: { get: () => ({ tradingAlerts: state.tradingAlerts, tradingPrefs: state.tradingPrefs }) }, activeId: () => state.activeId, look, sinking: sinkingNow, drops, notify, onAlert,
     marketOf: (id) => state.market[id], stampOf: () => state.stamp,
     now: () => clock.now, setIntervalImpl, clearIntervalImpl,
   };
@@ -144,7 +148,7 @@ describe('trade alerts', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it.each(['marketOf', 'stampOf', 'drops', 'onAlert'])('cannot be made without %s', (name) => {
+  it.each(['marketOf', 'stampOf', 'sinking', 'drops', 'onAlert'])('cannot be made without %s', (name) => {
     expect(() => world({ without: [name] })).toThrow(TypeError);
   });
 
@@ -225,6 +229,23 @@ describe('trade alerts', () => {
     expect(told().map((title) => title.slice(0, 6))).toEqual(['Item 3', 'Item 5', 'Item 1']);
     await pass(15);
     expect(told().slice(3).map((title) => title.slice(0, 6))).toEqual(['Item 4', 'Item 2']);
+  });
+
+  it('tell of a good trade that brings less than the million wanted of one, but of no small one', async () => {
+    const { alerts, told, pass } = world({ trades: [trade(1, { expectedProfit: 177_000 }), trade(2, { expectedProfit: 50_000 })], goal: 1_000_000 });
+    alerts.start();
+    await pass(40);
+    expect(told()).toEqual(['Item 1: about 177K gp expected']);
+  });
+
+  it('warn at once of every recommended item that falls, on top of the rest, once each and not as a fall as well', async () => {
+    const { alerts, told, pass, onAlert } = world({ trades: [trade(1)], fallen: [drop(3)], sinking: [sinks(3), sinks(4)], settings: { drops: true } });
+    alerts.start();
+    await pass(1);
+    expect(told()).toEqual(['Item 1: about 100K gp expected', 'Item 3 is down 10% since it was recommended', 'Item 4 is down 10% since it was recommended']);
+    expect(onAlert).toHaveBeenLastCalledWith('hash:1', expect.objectContaining({ kind: 'sinking', itemId: 4 }));
+    await pass(30);
+    expect(told()).toHaveLength(3);
   });
 
   it('do not look for falls where the player wants none', async () => {

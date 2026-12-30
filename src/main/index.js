@@ -371,6 +371,7 @@ async function createServices() {
     marketOf: markets.marketOf,
     stampOf: markets.stampOf,
     look: engines.trading.look,
+    sinking: engines.trading.sinking,
     drops: engines.trading.drops,
     notify: notifierFor('trading-open'),
     onAlert: (accountId, alert) => {

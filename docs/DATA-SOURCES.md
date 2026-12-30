@@ -70,9 +70,17 @@ A new source, a new field, collecting by a program, or a use that differs in sub
 | Status | **Knowingly accepted by the owner, legally unsettled.** Accepted for GE Trading in December 2026 and for Investment Research on 26 December 2026. Not cleared with those who run the service. |
 | What is fetched | Current prices and the list of items, averages over five minutes and over one hour, and the price history of single items, from the real-time price service of the Old School RuneScape Wiki, which Weird Gloop runs. |
 | How it is kept | Current prices and the list of items: one copy on disk each, overwritten. The averages, those of an hour of the day before and of 30 days before among them: in memory only. Price histories: in memory, for at most 50 items. Nothing is recorded over time, and nothing is passed on. |
-| When it is fetched | When a page needs it, and for the trade alerts, which are on unless the player turns them off: every 15 minutes, or as the player sets, while GearScape runs, for an account of the main market with premium. A look fetches what the GE Trading page fetches, with the hours of the day before, the histories of at most eight items that fell, and the picture of an item an alert is about, which is held in memory. What a look found is gone when GearScape closes. |
+| When it is fetched | When a page needs it, and for the trade alerts, which are on unless the player turns them off: every 15 minutes, or as the player sets, while GearScape runs, for an account of the main market with premium. A look fetches what the GE Trading page fetches, with the hours of the day before, the histories of at most eight items that fell and of the items checked for a flip (at most 36 at a time), and the picture of an item an alert is about, which is held in memory. What a look found is gone when GearScape closes. |
 | The terms | Commercial use is not confirmed by those who run the service. |
 | The bounds | Recording market data over time is not accepted and is not built. The acceptance covers this price service only. It does not cover Jagex' own price feed or any other source. |
+
+### What the check of GE Trading rests on
+
+GE Trading recommends an item only if the same trade would have worked in most tries over the item's last week. How strict that check is (`src/shared/trading/rules.js` and `confidence.js`) was set by walking it forward over the real prices of the week to 30 December 2026: at ten moments it was given only what was known by then, and its trades were followed for the next twelve hours. Of 849 checks 210 led to a trade. They were expected to bring 4.40M gp and brought 4.24M. 158 of them bought something, and nine in ten of those made a profit. The worst lost 50K.
+
+What that does not show: it is one week of one market, mostly of the same cheap items, and the limits were chosen with that week in view. The averages of an hour are no order book, so nobody knows whether an offer at that price would have been met. The figures are no promise, and the app makes none.
+
+Trades that are held for a day or longer did worse in the same test and are not recommended.
 
 ## Rules that are not risks
 
