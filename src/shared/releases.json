@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.4.2-beta.19",
+    "date": "2026-12-31",
+    "changes": [
+      "GE Trading now follows your trades by itself. Buy and sell in the game, and it sees through RuneLite how many are bought, how many are left and what you earned after tax. Start trade and everything you had to type in are gone.",
+      "When you put in an offer for the item it recommends, the trade moves to Your trades right now and the next opportunity takes its place. The alert that told you to buy it goes away too.",
+      "My trades fills itself: every purchase and sale with the price you really paid, what you have left and how its price has moved, and the profit of each item and in all. Trades you wrote down before are still there.",
+      "PvMCore only sees what happens while it and RuneLite are open, or what still stands in a slot when you open them again. When it doesn't know what something cost you, it says so and leaves it out of the profit."
+    ]
+  },
+  {
     "version": "2.4.2-beta.18",
     "date": "2026-12-31",
     "changes": [

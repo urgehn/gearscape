@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/urgehn/gearscape/releases/download/v2.4.2-beta.18/PvMCore-Setup.exe"><img alt="Download PvMCore for Windows" src="https://img.shields.io/badge/Download%20PvMCore-Windows%2010%2F11-d8b45a?style=for-the-badge"></a>
+  <a href="https://github.com/urgehn/gearscape/releases/download/v2.4.2-beta.19/PvMCore-Setup.exe"><img alt="Download PvMCore for Windows" src="https://img.shields.io/badge/Download%20PvMCore-Windows%2010%2F11-d8b45a?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 ## Get started
 
-1. [Download the installer](https://github.com/urgehn/gearscape/releases/download/v2.4.2-beta.18/PvMCore-Setup.exe) and run it. It isn't code-signed, so Windows may warn you: click **More info**, then **Run anyway**.
+1. [Download the installer](https://github.com/urgehn/gearscape/releases/download/v2.4.2-beta.19/PvMCore-Setup.exe) and run it. It isn't code-signed, so Windows may warn you: click **More info**, then **Run anyway**.
 2. Install **Account Data Exporter** from the [Plugin Hub](https://runelite.net/plugin-hub) in RuneLite, and log in to the game.
 3. Open PvMCore. Your account is there. From now on the app updates itself.
 
