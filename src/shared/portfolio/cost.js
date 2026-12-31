@@ -30,6 +30,7 @@ const isSale = ({ side }) => side === 'sell';
 //   onTheWay: how many of those it stands for are on their way: in the Grand Exchange still, as far as is known.
 //   notYet: how many of these are surely not among the owned ones yet.
 //   ownedThen, ofOwned: how many were owned when it was typed, and of how many of these it gives the price.
+//   settled: what a trade with an account of its own has done with already, see positionOf().
 // market: which one the record is of. What is worked out here is of the main game alone.
 
 const dayAt = (ms) => {
@@ -41,7 +42,7 @@ function rowOf(kind, { id, side, itemId, quantity, price, tax, counted }, { trad
   return {
     kind, id, tradeId, side, itemId, quantity, price, total, tax, day, at,
     counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0, notYet: 0, ownedThen: 0, ofOwned: 0,
-    market: 'main', key: [kind, tradeId, id].join(' '), ...rest,
+    settled: { units: 0, gp: 0 }, market: 'main', key: [kind, tradeId, id].join(' '), ...rest,
   };
 }
 
@@ -162,6 +163,15 @@ const offerPairs = (offers, records) => offers.flatMap((row) => {
     }));
 });
 
+// What is settled of an offer goes along with the units that count in the record from now on.
+function passOnSettled(row, record) {
+  const units = row.settled.units - row.counts;
+  if (units <= 0) return;
+  const gp = shareOf(row.settled.gp, units, row.settled.units);
+  row.settled = { units: row.counts, gp: row.settled.gp - gp };
+  record.settled = { units: record.settled.units + units, gp: record.settled.gp + gp };
+}
+
 // Lets the units of an offer go with the units of the records, each once. What is left of it counts as its own. A record
 // whose price is too far apart to be sure is only noted.
 function matchOffers(offers, records) {
@@ -178,6 +188,7 @@ function matchOffers(offers, records) {
     taken.set(record, (taken.get(record) ?? 0) + units);
     row.counts -= units;
     row.same ??= record.kind;
+    passOnSettled(row, record);
     if (row.isOnTheWay) record.onTheWay += units;
     if (row.isNotYet) record.notYet += units;
   }
@@ -197,8 +208,12 @@ function matchAll(typed, trades, offers) {
 
 // --- what counts, in the order of its time ------------------------------------------------------
 
-// Its own part of the gp of a row: paid for a purchase, brought in after tax by a sale.
-const ownPart = (row) => ({ row, units: row.counts, gp: shareOf(row.total - row.tax, row.counts, row.quantity) });
+// Its own part of the gp of a row, without what is settled: paid for a purchase, brought in after tax by a sale.
+function ownPart(row) {
+  const units = row.counts - row.settled.units;
+  const gpOf = (count) => shareOf(row.total - row.tax, count, row.quantity);
+  return { row, units, gp: isSale(row) ? gpOf(Math.max(0, units)) : gpOf(row.counts) - row.settled.gp };
+}
 
 // What a trade still holds, at its average cost and at the times of its newest purchases that add up to it: what it
 // sold were the ones before them. buys: the rows of its purchases.
@@ -338,6 +353,8 @@ export const uncountedRows = ({ entries, offers, trades, bankAt }) =>
 // owned: how many of it there are now. bankAt: when the bank was last read, null where that is not known. heldSince: the
 // day it was first seen on the account (`first` of useOf() in use.js), null where that is not known. isFollowed: whether `owned` has
 // what was bought in it already (stock.js). aside: rows of uncountedRows(), which are in the history and nowhere else.
+// settled: Map(id of an entry or an offer → { units, gp }), what a trade with an account of its own has done with (trading/deals.js): how many
+// it sold of a purchase and what those cost, or how many a sale has of it and what they earned. The rest goes by the average.
 //   known, missing: of how many owned ones the records tell the cost, and of how many not. onTheWay, unaccounted: how
 //     many more were bought than are owned or were sold: those that are not in the bank yet, and those that are gone.
 //   cost, average: of the known ones; null where there is none. average is not rounded.
@@ -347,19 +364,22 @@ export const uncountedRows = ({ entries, offers, trades, bankAt }) =>
 //   firstBought, lastBought, sources: of the purchases that make up the known ones.
 //   history: every record, the newest first and the undated last. counts: how many of it count as its own, as the
 //     others stand in the record named in `same`. near: there is a record that may be the same one.
-export function positionOf({ entries, offers, trades, owned, bankAt, heldSince, isFollowed = false, aside = [] }) {
+export function positionOf({ entries, offers, trades, owned, bankAt, heldSince, isFollowed = false, aside = [], settled = new Map() }) {
   const typed = entries.map(typedRow);
   const seen = offers.map(offerRow({ bankAt, heldSince, isFollowed }));
   const traded = trades.map((trade) => ({ figures: tradeFigures(trade), ...fillsOf(trade) }));
   const fills = traded.flatMap(({ buys, sells }) => [buys, sells]);
+  for (const row of [...typed, ...seen]) row.settled = settled.get(row.id) ?? row.settled;
   matchAll(typed, fills, seen);
 
-  const own = [...typed, ...seen].filter(({ counts }) => counts > 0).map(ownPart).flatMap(splitPart);
+  const own = [...typed, ...seen].map(ownPart).filter(({ units }) => units > 0).flatMap(splitPart);
   const held = traded.flatMap(({ figures, buys }) => heldParts(figures, buys)).flatMap(splitPart);
   const parts = [...pricedLater(own, fills.flat()), ...held];
   const unitsFrom = (first) => parts.reduce((sum, { units, place }) => sum + (place >= first ? units : 0), 0);
   const all = pool(parts.toSorted(byEntry));
   for (const [row, { units, gp }] of all.earned) Object.assign(row, { earned: gp, earnedOn: units });
+  const done = [...typed, ...seen].filter((row) => isSale(row) && row.settled.units > 0);
+  for (const row of done) Object.assign(row, { earned: (row.earned ?? 0) + row.settled.gp, earnedOn: Math.min(row.counts, (row.earnedOn ?? 0) + row.settled.units) });
 
   // Also where fewer are recorded than are owned: the owned ones may have no record at all, and what is surely not
   // among them yet says nothing of their price.
@@ -370,6 +390,7 @@ export function positionOf({ entries, offers, trades, owned, bankAt, heldSince, 
   const days = rows.map(({ day }) => day).filter((day) => day !== null).sort();
   const earned = traded.filter(({ figures }) => figures.sold > 0).map(({ figures }) => figures.realized);
   if (all.realized !== null) earned.push(all.realized);
+  earned.push(...done.map((row) => row.settled.gp));
 
   return {
     known,

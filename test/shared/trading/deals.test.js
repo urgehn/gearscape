@@ -262,6 +262,82 @@ describe('what was written down by hand before', () => {
   });
 });
 
+// Such a trade has its own account, as it had before PvMCore followed the Grand Exchange, and as Bank has it still.
+describe('a trade that was written down by hand, beside other purchases of the item', () => {
+  const DAY = 24 * HOUR;
+  const THEN = NOW - 6 * HOUR;
+  // Three Abyssal whips, bought and sold in two goes. Tax: 27,000 on the first and 2 x 26,980 on the others.
+  const WHIPS = [['buy', 3, 1_199_000], ['sell', 1, 1_350_000], ['sell', 2, 1_349_000]];
+  const PROFIT = 370_040;
+  // Two more, bought weeks before for more than those three were sold for.
+  const typed = (over) => ({ id: 'e1', side: 'buy', itemId: WHIP, quantity: 2, price: 1_650_000, day: '2026-11-02', tax: 0, recordedAt: NOW - 20 * DAY, ofOwned: 0, ownedThen: 0, counted: 'auto', ...over });
+  const older = [[NOW - 50 * DAY, [buy(WHIP, 2, 2, 1_650_000)]], [NOW - 50 * DAY + MINUTE, []], [NOW - 50 * DAY + 2 * MINUTE, []]];
+  // The three as the slots showed them.
+  const seenToo = [
+    [THEN, [buy(WHIP, 3, 3, 1_199_000)]], [THEN + MINUTE, [sell(WHIP, 1, 1, 1_350_000)]], [THEN + 2 * MINUTE, []], [THEN + 3 * MINUTE, [sell(WHIP, 2, 2, 1_349_000)]],
+  ];
+  function handWritten(fills) {
+    let ledger = startTrade(emptyLedger(), { itemId: WHIP, name: 'Abyssal whip', icon: null, exempt: false, plan: null }, { now: THEN, id: 't1' }).ledger;
+    fills.forEach(([side, quantity, price], i) => {
+      ledger = addFill(ledger, 't1', side, { quantity, price }, { now: THEN + i * MINUTE, id: `f${i + 1}` }).ledger;
+    });
+    return ledger.trades;
+  }
+  const inBank = ({ entries, offers }, trades, owned) => positionOf({ entries, offers, trades, owned, bankAt: NOW, heldSince: null });
+  const OTHERS = [
+    ['typed in Bank', { ...emptyBook(), entries: [typed()] }],
+    ['seen by PvMCore', bookAfter(older)],
+  ];
+
+  it.each([['no others', emptyBook()], ...OTHERS])('keeps its profit, with %s', (_, book) => {
+    const trades = handWritten(WHIPS);
+    const { deals, log } = deal(book, { trades });
+    expect(deals[0]).toMatchObject({ sold: 3, soldUnknown: 0, realized: PROFIT });
+    expect(dealStatistics(deals, NOW).realized.all).toBe(PROFIT);
+    // 1,350,000 - 27,000 - 1,199,000, and twice 1,349,000 - 26,980 - 1,199,000.
+    expect(log.filter(({ side }) => side === 'sell').map(({ earned, earnedOn }) => [earned, earnedOn])).toEqual([[246_040, 2], [124_000, 1]]);
+    expect(inBank(book, trades, deals[0].held).realized).toBe(PROFIT);
+  });
+
+  it.each(OTHERS)('leaves the others at what they cost, %s', (_, book) => {
+    const trades = handWritten(WHIPS);
+    const [whips] = deal(book, { trades }).deals;
+    expect(whips).toMatchObject({ bought: 5, sold: 3, held: 2, cost: 3_300_000, average: 1_650_000 });
+    expect(inBank(book, trades, 2)).toMatchObject({ known: 2, cost: 3_300_000 });
+  });
+
+  it('keeps it too where PvMCore saw the same purchase and the same sales', () => {
+    const { deals, log } = deal(bookAfter([...older, ...seenToo]), { trades: handWritten(WHIPS) });
+    expect(deals[0]).toMatchObject({ bought: 5, sold: 3, held: 2, cost: 3_300_000, soldUnknown: 0, realized: PROFIT });
+    expect(log.map(({ side, quantity, source, earned }) => [side, quantity, source, earned])).toEqual([
+      ['sell', 2, 'seen', 246_040], ['sell', 1, 'seen', 124_000], ['buy', 3, 'seen', null], ['buy', 2, 'seen', null],
+    ]);
+  });
+
+  it('keeps it where only the purchase was seen, and typed in Bank as well', () => {
+    const book = { ...bookAfter([...older, seenToo[0]]), entries: [typed({ id: 'e2', quantity: 3, price: 1_199_000, day: dayOf(THEN) })] };
+    expect(deal(book, { trades: handWritten(WHIPS) }).deals[0]).toMatchObject({ bought: 5, sold: 3, held: 2, cost: 3_300_000, soldUnknown: 0, realized: PROFIT });
+  });
+
+  it('hands on what is left of it at the average of its own purchases', () => {
+    const trades = handWritten([['buy', 1, 1_000_000], ['buy', 1, 1_200_000], ['sell', 1, 1_300_000]]);
+    const own = 1_300_000 - sellTax(1_300_000) - 1_100_000;
+    const book = bookAfter(older);
+    expect(deal(book, { trades }).deals[0]).toMatchObject({ held: 3, cost: 3_300_000 + 1_100_000, realized: own });
+    expect(inBank(book, trades, 3)).toMatchObject({ known: 3, cost: 3_300_000 + 1_100_000, realized: own });
+    // A sale PvMCore sees later is no part of that trade: it goes by the average of all that is there.
+    const later = bookAfter([[NOW - HOUR, [sell(WHIP, 3, 3, 1_500_000)]]], book);
+    expect(deal(later, { trades }).deals[0]).toMatchObject({ held: 0, realized: own + 3 * (1_500_000 - sellTax(1_500_000)) - 4_400_000 });
+  });
+
+  it('changes nothing of what PvMCore follows by itself: those go by the average of all purchases', () => {
+    const book = bookAfter([...older, ...seenToo]);
+    const pooled = 3 * 1_349_000 + 1000 - 27_000 - 2 * 26_980 - (6_897_000 - 2 * 1_379_400);
+    expect(deal(book).deals[0]).toMatchObject({ bought: 5, sold: 3, held: 2, cost: 2 * 1_379_400, realized: pooled });
+    expect(inBank(book, [], 2)).toMatchObject({ realized: pooled, cost: 2 * 1_379_400 });
+  });
+});
+
 describe('what was typed in Bank', () => {
   it('gives a sale its cost, and is no trade by itself', () => {
     const entry = { id: 'e1', side: 'buy', itemId: WHIP, quantity: 1, price: 1000, day: dayOf(NOW - 90 * 24 * HOUR), tax: 0, recordedAt: NOW - 2 * HOUR, ofOwned: 1, ownedThen: 1, counted: 'auto' };
