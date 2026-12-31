@@ -64,7 +64,7 @@ describe('what the answer holds, and for whom', () => {
     });
     expect(Object.keys(items['abyssal whip'].cost)).toEqual(COST_KEYS);
     expect(items['abyssal whip'].month).toEqual({ gp: -500_000, share: -0.25, tone: 'down' });
-    expect(items['abyssal whip'].advice).toEqual({ state: 'keep', about: 1, line: 'You had it on when GearScape last looked.' });
+    expect(items['abyssal whip'].advice).toEqual({ state: 'keep', about: 1, line: 'You had it on when PvMCore last looked.' });
     expect(items['barrows gloves']).toMatchObject({ itemId: GLOVES, value: null, high: null, bought: null, month: null, advice: null });
   });
 
@@ -270,7 +270,7 @@ describe('gear that was not seen in use', () => {
   const held = { bank: [[CLAWS], [ARROW, 1000], [WEBWEAVER], [PICKAXE], [SCIMITAR]], inventory: [], equipment: [] };
   const use = usedOf({ [CLAWS]: {}, [ARROW]: {}, [WEBWEAVER]: {}, [PICKAXE]: {}, [SCIMITAR]: {} });
 
-  it('is neither ammunition nor gear that is used where GearScape does not look, and that says why', () => {
+  it('is neither ammunition nor gear that is used where PvMCore does not look, and that says why', () => {
     const { items, totals } = viewOf(held, { use });
 
     expect(items['dragon claws'].use).toMatchObject({ state: 'idle', lacks: null });
@@ -334,8 +334,8 @@ describe('worth a look', () => {
     const view = viewOf(held, { use, needs: new Map([['ghrazi rapier', [need]]]) });
 
     expect(view.look).toEqual([
-      { key: 'dragon claws', why: "Not seen in use lately, and GearScape wouldn't pick it for any boss it checked." },
-      { key: 'berserker ring', why: "Not seen in use lately, and GearScape wouldn't pick it for any boss it checked." },
+      { key: 'dragon claws', why: "Not seen in use lately, and PvMCore wouldn't pick it for any boss it checked." },
+      { key: 'berserker ring', why: "Not seen in use lately, and PvMCore wouldn't pick it for any boss it checked." },
       { key: 'scythe of vitur', why: 'You can wear one. The other is worth 500M.' },
       { key: 'ghrazi rapier', why: "Not seen in use lately, but you'd wear it for Zulrah." },
     ]);
@@ -364,16 +364,16 @@ describe('worth a look', () => {
   it('without premium is valuable gear that was not seen in use, the dearest first, in the words of what was seen', () => {
     const noted = { ...use, items: { ...use.items, [RAPIER]: { ...use.items[RAPIER], worn: [ago(35)] }, [RING]: { ...use.items[RING], worn: [ago(38)], carried: [ago(33)] } } };
     expect(viewOf(held, { use: noted, access: 'free' }).look).toEqual([
-      { key: 'scythe of vitur', why: 'Not seen in use on any of the 41 days GearScape watched since 16 Nov 2026.' },
+      { key: 'scythe of vitur', why: 'Not seen in use on any of the 41 days PvMCore watched since 16 Nov 2026.' },
       { key: 'ghrazi rapier', why: 'Last seen worn on 21 Nov 2026.' },
-      { key: 'dragon claws', why: 'Not seen in use on any of the 41 days GearScape watched since 16 Nov 2026.' },
+      { key: 'dragon claws', why: 'Not seen in use on any of the 41 days PvMCore watched since 16 Nov 2026.' },
       { key: 'berserker ring', why: 'Last seen with you in a fight on 23 Nov 2026.' },
     ]);
   });
 
-  it('without premium counts from when GearScape watched, where the gear was there before', () => {
+  it('without premium counts from when PvMCore watched, where the gear was there before', () => {
     const early = { ...use, items: { ...use.items, [SCYTHE]: { ...use.items[SCYTHE], first: ago(60) } } };
-    expect(viewOf(held, { use: early, access: 'free' }).look[0]).toEqual({ key: 'scythe of vitur', why: 'Not seen in use on any of the 41 days GearScape watched since 16 Nov 2026.' });
+    expect(viewOf(held, { use: early, access: 'free' }).look[0]).toEqual({ key: 'scythe of vitur', why: 'Not seen in use on any of the 41 days PvMCore watched since 16 Nov 2026.' });
   });
 
   it('leaves out without premium too what the player keeps', () => {
@@ -478,7 +478,7 @@ describe('what is no longer there', () => {
     expect(names(viewOf(none, { book: setCounted({ ...bookOf(), offers: [offer] }, 'o1', 'no').book }))).toEqual(['Ghrazi rapier']);
   });
 
-  it('is not said of gear that may lie where GearScape has not looked, unless the records say that it was sold', () => {
+  it('is not said of gear that may lie where PvMCore has not looked, unless the records say that it was sold', () => {
     const book = bookOf(['buy', RAPIER, 1, 90 * M, ago(90)], ['sell', RAPIER, 1, 100 * M, ago(20)], ['buy', RING, 1, 3 * M, ago(80)], ['buy', CLAWS, 2, 40 * M, ago(80)]);
     const view = viewOf({ inventory: [], equipment: [[CLAWS]] }, { book });
 
@@ -511,7 +511,7 @@ describe('one item', () => {
       chart: { itemId: SCYTHE_EMPTY, lookback: '6m' }, // bought 30 days ago, a day more than the last 30 days are sure to hold
     });
     expect(item.advice).toMatchObject({ ...advice, missing: expect.arrayContaining(['Callisto could not be checked.']) });
-    expect(item.advice.reasons).toContainEqual({ good: true, text: 'From your bank, GearScape would wear it for Zulrah.' });
+    expect(item.advice.reasons).toContainEqual({ good: true, text: 'From your bank, PvMCore would wear it for Zulrah.' });
   });
 
   it('shows the price since it was first seen where no purchase is known, by its own id', () => {

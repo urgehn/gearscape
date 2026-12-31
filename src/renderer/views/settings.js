@@ -42,7 +42,7 @@ const HIDDEN_TEXT = 'A hidden account is left out of the account menu, is never 
 const ACCOUNTS_HEAD = '[id="settings-accounts-title"]';
 // Shown when the main process refused to hide accounts. It keeps at most 500 hidden (settings.js)
 // and refuses a change past that as a whole.
-const HIDE_REFUSED_TEXT = 'Nothing was hidden: GearScape keeps at most 500 hidden accounts. Show some of them again first.';
+const HIDE_REFUSED_TEXT = 'Nothing was hidden: PvMCore keeps at most 500 hidden accounts. Show some of them again first.';
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -50,7 +50,7 @@ const isId = (value) => typeof value === 'string' && value !== '';
 
 const SLAYER_AUTO_OPEN_TEXT =
   'With the Account Data Exporter plugin a new task is seen within seconds and the view opens by itself. ' +
-  "A task read from RuneLite's own settings can be up to five minutes old, so GearScape then shows a banner and leaves the view alone.";
+  "A task read from RuneLite's own settings can be up to five minutes old, so PvMCore then shows a banner and leaves the view alone.";
 
 function statusLine(ok, text) {
   return html`<li class="${ok ? 'status-ok' : 'status-missing'}">${text}</li>`;
@@ -313,7 +313,7 @@ function hiddenList(hidden) {
 // A box per account: ticked, the account is shown; not ticked, it is hidden. The account on
 // screen says so.
 function accountBoxes(known, activeId) {
-  return html`<fieldset class="settings-account-checks"><legend class="settings-sub">Show in GearScape</legend><ul class="settings-account-grid">${known.map(
+  return html`<fieldset class="settings-account-checks"><legend class="settings-sub">Show in PvMCore</legend><ul class="settings-account-grid">${known.map(
     (account) =>
       html`<li><label class="option"><input type="checkbox" id="settings-shown-${idPart(account.id)}" data-action="account-shown" data-id="${account.id}" data-shown="${account.hidden ? 'false' : 'true'}"${
         account.hidden ? '' : html` checked`
@@ -333,7 +333,7 @@ function accountsSection(data, state) {
   const activeId = shown.some((account) => account.id === data.sync?.activeId) ? data.sync.activeId : null;
   return html`<section class="card" id="settings-accounts">
     <div class="card-header" id="settings-accounts-title" tabindex="-1"><div class="card-title">Accounts</div></div>
-    <div class="settings-accounts-line"><span>${shown.length} of ${known.length} ${known.length === 1 ? 'account' : 'accounts'} shown in GearScape</span>${
+    <div class="settings-accounts-line"><span>${shown.length} of ${known.length} ${known.length === 1 ? 'account' : 'accounts'} shown in PvMCore</span>${
       activeId !== null && shown.length > 1
         ? html`<button type="button" class="btn btn-sm" id="settings-hide-others" data-action="accounts-hide-others">Hide all except the current one</button>`
         : ''

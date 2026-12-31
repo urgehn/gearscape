@@ -49,12 +49,12 @@ export function limits(view, state) {
   const [minValue, ...moves] = FIELDS.map((field) => (premium || !field.isAlert ? typedField(field, settings, state) : ''));
   const days = html`<label class="gear-field">Not seen in use after<select class="input-full" id="gear-idle-days" data-input="gear-idle-days">${IDLE_DAYS.map((count) => html`<option value="${count}"${count === settings.idleDays ? html` selected` : ''}>${count} days</option>`)}</select></label>`;
   const alerts = premium
-    ? html`<div class="gear-limit-group"><h3 class="gear-sub">Alerts</h3><p class="gear-hint">A Windows notification while GearScape runs, at most once a day. Prices are compared with those of 30 days ago.</p><div class="gear-checks">${check('gear-alerts', 'Tell me about my gear', settings.alerts)}</div><div class="gear-checks">${[
+    ? html`<div class="gear-limit-group"><h3 class="gear-sub">Alerts</h3><p class="gear-hint">A Windows notification while PvMCore runs, at most once a day. Prices are compared with those of 30 days ago.</p><div class="gear-checks">${check('gear-alerts', 'Tell me about my gear', settings.alerts)}</div><div class="gear-checks">${[
       check('gear-alert-drop', 'When a price fell', settings.alertDrop),
       check('gear-alert-rise', 'When a price rose', settings.alertRise),
       check('gear-alert-unused', "When valuable gear isn't seen in use", settings.alertUnused),
     ]}</div><div class="gear-form">${moves}</div></div>`
     : '';
-  const body = html`<div class="gear-limit-group"><div class="gear-checks">${check('gear-watch', 'Note which days I use my gear', settings.watch)}</div><p class="gear-hint">GearScape looks at what you wear, and at what you carry in a fight. Of your gear it notes the days only, on this computer.</p><div class="gear-form">${minValue}${days}</div></div>${alerts}<div>${button('gear-limits-apply', 'Apply', { small: true, primary: true })}</div>`;
+  const body = html`<div class="gear-limit-group"><div class="gear-checks">${check('gear-watch', 'Note which days I use my gear', settings.watch)}</div><p class="gear-hint">PvMCore looks at what you wear, and at what you carry in a fight. Of your gear it notes the days only, on this computer.</p><div class="gear-form">${minValue}${days}</div></div>${alerts}<div>${button('gear-limits-apply', 'Apply', { small: true, primary: true })}</div>`;
   return fold('gearLimits', limitsLabel(view), foldOpen(state, 'gearLimits'), html`<div class="card gear-limits">${body}</div>`, 'gear-fold');
 }

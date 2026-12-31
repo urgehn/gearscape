@@ -218,7 +218,7 @@ describe('quests view', () => {
     const failed = { accountId: ACCOUNT, quest: QUEST_PAGES.quest };
     const data = await quests.load(fakeApi({ goal: new Error('no page') }), failed);
     expect(data).toMatchObject({ detail: null, detailFailed: true });
-    expect(render(data, failed)).toContain('<div class="note-box">This page could not be shown because of an error in GearScape. The rest of the view is not affected.</div>');
+    expect(render(data, failed)).toContain('<div class="note-box">This page could not be shown because of an error in PvMCore. The rest of the view is not affected.</div>');
     expect(render(data, failed)).toContain('class="card quest-list"');
     expect(error).toHaveBeenCalledTimes(1);
     // An id of another form is never asked for, and the Combat Achievements tab opens no page.

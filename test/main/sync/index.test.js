@@ -2950,7 +2950,7 @@ describe('onSnapshot', () => {
     });
 
     // The answer knows what was gained since the file was last read, and the last file is from just before the logout.
-    it.each([[false], [true]])('records the evenings after one where the hiscores were asked during the logout (GearScape started anew each time: %s)', async (restart) => {
+    it.each([[false], [true]])('records the evenings after one where the hiscores were asked during the logout (PvMCore started anew each time: %s)', async (restart) => {
       const me = await player();
       await me.open();
       await me.evening(1000);
@@ -3144,7 +3144,7 @@ describe('onSnapshot', () => {
       const LEAGUE = { attack: 160 * M, cooking: 20 * M };
 
       // One evening of a League has cost it two months of purchases.
-      it.each([[false], [true]])('refuses the evenings of a League and loses nothing of the account (GearScape started anew each time: %s)', async (restart) => {
+      it.each([[false], [true]])('refuses the evenings of a League and loses nothing of the account (PvMCore started anew each time: %s)', async (restart) => {
         const me = await known();
         await me.evenings([1, 2, 3], { restart });
         const bought = [1, 2, 3];
@@ -3568,13 +3568,13 @@ describe('hidden and removed accounts', () => {
     await app.settings.set({ hiddenAccountIds: others });
     const from = app.events.length;
 
-    await expect(app.sync.hide([IRON_ID, LEGACY_ID])).rejects.toThrow('GearScape keeps at most 500 hidden accounts');
+    await expect(app.sync.hide([IRON_ID, LEGACY_ID])).rejects.toThrow('PvMCore keeps at most 500 hidden accounts');
     expect(app.settings.get()).toMatchObject({ selectedAccountId: IRON_ID, hiddenAccountIds: others, hiddenAccountNames: {} });
     expect(app.events.slice(from)).toEqual([]);
 
     // One more fits; the one after it does not, and its snapshot stays.
     expect(await app.sync.hide(IRON_ID)).toMatchObject({ activeId: MAIN_ID });
-    await expect(app.sync.remove(LEGACY_ID)).rejects.toThrow('GearScape keeps at most 500 hidden accounts');
+    await expect(app.sync.remove(LEGACY_ID)).rejects.toThrow('PvMCore keeps at most 500 hidden accounts');
     expect(app.store.get(LEGACY_ID)).not.toBeNull();
     expect(await exists(accountFile('rsn_legacy_one.json'))).toBe(true);
     expect(app.settings.get().hiddenAccountIds).toHaveLength(500);

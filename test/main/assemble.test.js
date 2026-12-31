@@ -290,7 +290,7 @@ describe('the file for a test against the game', () => {
     await walks(T0, { offers: [buying()], bank: [WHIP] });
     expect(await asking()).toEqual({ saved: true });
     const [name, [where, file]] = saved;
-    expect([name, where, file.version]).toEqual(['gearscape-check.json', place, '2.4.2-beta.16']);
+    expect([name, where, file.version]).toEqual(['pvmcore-check.json', place, '2.4.2-beta.16']);
     expect(file.readings[0]).toMatchObject({ account: 1, world: 'ordinary', taken: 'yes' });
     expect(file.records).toHaveLength(1);
     expect(file.records[0]).toMatchObject({ account: 1, item: 'Abyssal whip' });

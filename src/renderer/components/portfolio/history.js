@@ -61,7 +61,7 @@ function sharing(row, history, isAsked) {
   if (isTwin(row) && row.same === null) return { text: isDoubted ? twinText(row) : null, isQuestion: isDoubted, buttons: [['Leave out', 'no'], ['Count both', 'yes']] };
   const other = RECORDED[otherOf(row, history)];
   // It was still running when it was last seen, and is not in its slot any more.
-  const short = row.state === 'missing' ? `More may have been ${row.side === 'buy' ? 'bought' : 'sold'} after GearScape last looked.` : null;
+  const short = row.state === 'missing' ? `More may have been ${row.side === 'buy' ? 'bought' : 'sold'} after PvMCore last looked.` : null;
   if (row.same !== null) {
     const rest = row.counts > 0 ? `${formatNumber(row.quantity - row.counts)} of these are the same as ${other}. The other ${formatNumber(row.counts)} count too.` : `The same ${thing} as ${other}, counted once.`;
     const more = isDoubted ? twinText(row) : short;
@@ -154,10 +154,10 @@ function remarks({ cost, qty, counts, lessCopy }, { today }) {
   const { known, unaccounted, onTheWay, inTrades } = cost;
   const bought = counts?.exchange ?? 0;
   return [
-    bought > 0 && `${formatNumber(bought)} of these you bought after GearScape last read your bank. ${bought === 1 ? 'It counts' : 'They count'} from the purchase, and your bank confirms ${bought === 1 ? 'it' : 'them'} the next time you open it.`,
-    lessCopy !== null && `GearScape last saw inside your ${containersText(lessCopy.names)} on ${shortDay(dayOf(lessCopy.at), today)}. You sold ${formatNumber(lessCopy.units)} since, so ${lessCopy.units === 1 ? 'it is' : 'they are'} taken off. Open it once in RuneLite to confirm.`,
-    onTheWay > 0 && `You bought ${formatNumber(onTheWay)}${qty > 0 ? ' more' : ''} that ${onTheWay === 1 ? "wasn't" : "weren't"} in your bank when GearScape last read it, so ${onTheWay === 1 ? "it doesn't" : "they don't"} count here yet.`,
-    unaccounted > 0 && `By your records you should have ${formatNumber(known + unaccounted)}, but GearScape sees ${qty === 0 ? 'none' : `${formatNumber(qty)}. The newest ones count`}. What you have up for sale isn't counted.`,
+    bought > 0 && `${formatNumber(bought)} of these you bought after PvMCore last read your bank. ${bought === 1 ? 'It counts' : 'They count'} from the purchase, and your bank confirms ${bought === 1 ? 'it' : 'them'} the next time you open it.`,
+    lessCopy !== null && `PvMCore last saw inside your ${containersText(lessCopy.names)} on ${shortDay(dayOf(lessCopy.at), today)}. You sold ${formatNumber(lessCopy.units)} since, so ${lessCopy.units === 1 ? 'it is' : 'they are'} taken off. Open it once in RuneLite to confirm.`,
+    onTheWay > 0 && `You bought ${formatNumber(onTheWay)}${qty > 0 ? ' more' : ''} that ${onTheWay === 1 ? "wasn't" : "weren't"} in your bank when PvMCore last read it, so ${onTheWay === 1 ? "it doesn't" : "they don't"} count here yet.`,
+    unaccounted > 0 && `By your records you should have ${formatNumber(known + unaccounted)}, but PvMCore sees ${qty === 0 ? 'none' : `${formatNumber(qty)}. The newest ones count`}. What you have up for sale isn't counted.`,
     known > 0 && known < qty && `What you paid is known for ${formatNumber(known)} of ${formatNumber(qty)}.`,
     inTrades && 'You recorded this in My Trades. It counts here with premium.',
   ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);
@@ -166,8 +166,8 @@ function remarks({ cost, qty, counts, lessCopy }, { today }) {
 // How sure GearScape is of what it saw, above the list of it.
 function seenText(history, twins) {
   return [
-    history.some(({ kind }) => kind === 'offer') && "What GearScape saw in the Grand Exchange hasn't been checked against the game's own list yet.",
-    twins > TWINS_ASKED && `${formatNumber(twins)} of these may be there twice. GearScape can't tell the same order given again from one it saw twice.`,
+    history.some(({ kind }) => kind === 'offer') && "What PvMCore saw in the Grand Exchange hasn't been checked against the game's own list yet.",
+    twins > TWINS_ASKED && `${formatNumber(twins)} of these may be there twice. PvMCore can't tell the same order given again from one it saw twice.`,
   ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);
 }
 
@@ -177,8 +177,8 @@ function asideText(rows) {
   return [
     hardcore === 1 && "1 of these isn't counted, because it wasn't in the main game.",
     hardcore > 1 && `${formatNumber(hardcore)} of these aren't counted, because they weren't in the main game.`,
-    unknown === 1 && "GearScape doesn't know where you bought or sold this, so it isn't counted.",
-    unknown > 1 && `GearScape doesn't know where you bought or sold ${formatNumber(unknown)} of these, so they aren't counted.`,
+    unknown === 1 && "PvMCore doesn't know where you bought or sold this, so it isn't counted.",
+    unknown > 1 && `PvMCore doesn't know where you bought or sold ${formatNumber(unknown)} of these, so they aren't counted.`,
   ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);
 }
 
@@ -196,7 +196,7 @@ function costMarks({ cost, mark, qty, history }) {
 export function recordsCard(view, item, state) {
   if (view.ironman) return '';
   const head = html`<h2 class="card-title" id="gear-records" tabindex="-1">Purchases and sales</h2>`;
-  if (!canReadBook(view, item)) return html`<section class="card gear-records-card">${head}<p class="gear-hint">GearScape could not read your purchases and marks.</p></section>`;
+  if (!canReadBook(view, item)) return html`<section class="card gear-records-card">${head}<p class="gear-hint">PvMCore could not read your purchases and marks.</p></section>`;
   const { key } = item;
   const hasPrices = !isWithoutPrices(view);
   // The market the character plays in goes without saying.

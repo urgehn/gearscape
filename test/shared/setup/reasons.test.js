@@ -431,7 +431,7 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'magicOrder' },
-    "Not on the wiki's list for this setup. Chosen by GearScape's fixed order of magic weapons.",
+    "Not on the wiki's list for this setup. Chosen by PvMCore's fixed order of magic weapons.",
   ],
   [
     'FILL_STAT',
@@ -479,7 +479,7 @@ const SENTENCES = [
   [
     'FILL_STAT',
     { basis: 'magicOrder', noList: true },
-    "The wiki lists no weapon for this setup. Chosen by GearScape's fixed order of magic weapons.",
+    "The wiki lists no weapon for this setup. Chosen by PvMCore's fixed order of magic weapons.",
   ],
   ['REQUIRED', { against: 'Vorkath', strength: 'required' }, 'Required against Vorkath.'],
   ['REQUIRED', { against: 'Vorkath', strength: 'strong' }, 'Strongly recommended against Vorkath.'],
@@ -674,7 +674,7 @@ const SENTENCES = [
   [
     'AMMO_TIER_UNVERIFIED',
     { ammo: 'Dragon bolts', weapon: 'Rune crossbow' },
-    'GearScape has not checked that Rune crossbow can fire Dragon bolts.',
+    'PvMCore has not checked that Rune crossbow can fire Dragon bolts.',
   ],
   // 9.5
   [
@@ -748,7 +748,7 @@ const SENTENCES = [
   [
     'VARIANT_REQUIRES',
     { requirement: 'Dragon Slayer II', status: 'unknown' },
-    'This setup needs Dragon Slayer II. GearScape does not know whether your account has it.',
+    'This setup needs Dragon Slayer II. PvMCore does not know whether your account has it.',
   ],
   [
     'LABEL_MISMATCH',
@@ -931,7 +931,7 @@ const SENTENCES = [
   [
     'SLAYER_UNKNOWN_TASK',
     { name: 'Frost nagua' },
-    "GearScape has no data for the task \u201cFrost nagua\u201d. This is the wiki's general Slayer setup.",
+    "PvMCore has no data for the task \u201cFrost nagua\u201d. This is the wiki's general Slayer setup.",
   ],
   [
     'CROSSCHECK_MISMATCH',
@@ -956,7 +956,7 @@ const SENTENCES = [
   [
     'SET_NO_COMPARE',
     { set: 'Void Knight' },
-    'GearScape does not calculate damage, so it cannot compare the bonus of the Void Knight set with the items the set replaces, and does not say which is better.',
+    'PvMCore does not calculate damage, so it cannot compare the bonus of the Void Knight set with the items the set replaces, and does not say which is better.',
   ],
   [
     'SET_EFFECT',
@@ -991,7 +991,7 @@ const SENTENCES = [
   [
     'VOID_NOT_LISTED',
     { activity: 'Chambers of Xeric' },
-    "The full Void Knight set was found in your synced bank, but none of the wiki's setups for Chambers of Xeric lists it, so GearScape offers no Void setup here.",
+    "The full Void Knight set was found in your synced bank, but none of the wiki's setups for Chambers of Xeric lists it, so PvMCore offers no Void setup here.",
   ],
   // The set alternative plan, 5.7, task 8 (§9.12): "Void with switches", every form.
   [
@@ -1012,38 +1012,38 @@ const SENTENCES = [
   [
     'SWITCHES_OVERFLOW',
     { n: 3, m: 3 },
-    "The 3 switches GearScape adds take the first slots of the inventory, so 3 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid.",
+    "The 3 switches PvMCore adds take the first slots of the inventory, so 3 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid.",
   ],
   [
     'SWITCHES_OVERFLOW',
     { n: 1, m: 1 },
-    "The 1 switch GearScape adds takes the first slot of the inventory, so 1 item of the wiki's inventory does not fit in its 28 slots. It is listed below the grid.",
+    "The 1 switch PvMCore adds takes the first slot of the inventory, so 1 item of the wiki's inventory does not fit in its 28 slots. It is listed below the grid.",
   ],
   [
     'SWITCHES_OVERFLOW',
     { n: 3, m: 2, k: 1 },
-    "The 3 switches GearScape adds take the first slots of the inventory, so 2 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid. 1 switch does not fit either and is listed there too.",
+    "The 3 switches PvMCore adds take the first slots of the inventory, so 2 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid. 1 switch does not fit either and is listed there too.",
   ],
   [
     'SWITCHES_OVERFLOW',
     { n: 3, m: 1, k: 2 },
-    "The 3 switches GearScape adds take the first slots of the inventory, so 1 item of the wiki's inventory does not fit in its 28 slots. It is listed below the grid. 2 switches do not fit either and are listed there too.",
+    "The 3 switches PvMCore adds take the first slots of the inventory, so 1 item of the wiki's inventory does not fit in its 28 slots. It is listed below the grid. 2 switches do not fit either and are listed there too.",
   ],
   // No wiki item gave up its slot: the sentence is of the switches alone.
   [
     'SWITCHES_OVERFLOW',
     { n: 2, m: 0, k: 2 },
-    "The 2 switches GearScape adds do not fit in the 28 slots of the wiki's inventory and are listed below the grid.",
+    "The 2 switches PvMCore adds do not fit in the 28 slots of the wiki's inventory and are listed below the grid.",
   ],
   [
     'SWITCHES_OVERFLOW',
     { n: 1, m: 0, k: 1 },
-    "The 1 switch GearScape adds does not fit in the 28 slots of the wiki's inventory and is listed below the grid.",
+    "The 1 switch PvMCore adds does not fit in the 28 slots of the wiki's inventory and is listed below the grid.",
   ],
   [
     'SWITCHES_OVERFLOW',
     { n: 3, m: 0, k: 1 },
-    "1 of the 3 switches GearScape adds does not fit in the 28 slots of the wiki's inventory and is listed below the grid.",
+    "1 of the 3 switches PvMCore adds does not fit in the 28 slots of the wiki's inventory and is listed below the grid.",
   ],
   [
     'SWITCH_MISSING',
@@ -1131,7 +1131,7 @@ const SENTENCES = [
   [
     'INV_SWITCH_ROLE',
     { wikiItem: 'Ancestral hat', chosen: "Ahrim's hood", kind: 'bank', slot: 'head', cls: 'magic' },
-    "Ancestral hat was not found in your synced bank. Ahrim's hood stands in as the magic helm switch: it is the best one found in your synced bank, by GearScape's estimate.",
+    "Ancestral hat was not found in your synced bank. Ahrim's hood stands in as the magic helm switch: it is the best one found in your synced bank, by PvMCore's estimate.",
   ],
   [
     'INV_SWITCH_ROLE',
@@ -1195,11 +1195,11 @@ const SENTENCES = [
   ['INV_SPARE', { wikiItem: 'Scorching bow', chosen: 'Shark', why: 'worn', by: 'Twisted bow' }, 'This setup wears Twisted bow, which does the job of Scorching bow. The free slot holds more healing: Shark.'],
   ['INV_SPARE', { wikiItem: 'Zaryte crossbow', chosen: 'Shark', why: 'grid', by: 'Toxic blowpipe' }, 'Toxic blowpipe is packed already and does the job of Zaryte crossbow. The free slot holds more healing: Shark.'],
   ['INV_SPARE', { wikiItem: 'Purple sweets', chosen: 'Shark', why: 'short', have: 3, need: 10 }, 'The wiki packs 10 Purple sweets, and 3 were found in your synced bank. The free slot holds more healing: Shark.'],
-  ['INV_SPARE', { wikiItem: 'Guthix rest', chosen: 'Shark', why: 'none' }, 'Guthix rest was not found in your synced bank, and GearScape knows no stand-in for it there. The free slot holds more healing: Shark.'],
+  ['INV_SPARE', { wikiItem: 'Guthix rest', chosen: 'Shark', why: 'none' }, 'Guthix rest was not found in your synced bank, and PvMCore knows no stand-in for it there. The free slot holds more healing: Shark.'],
   [
     'INV_SPARE',
     { wikiItem: 'Dwarven rock cake (cool)', chosen: 'Shark', why: 'unmatched' },
-    'The wiki lists \u201cDwarven rock cake (cool)\u201d, which GearScape could not match to an item. The free slot holds more healing: Shark.',
+    'The wiki lists \u201cDwarven rock cake (cool)\u201d, which PvMCore could not match to an item. The free slot holds more healing: Shark.',
   ],
   // The set alternative plan, 5.7 (task 8): a switch GearScape adds, by its part.
   [
@@ -1258,9 +1258,9 @@ const SENTENCES = [
   [
     'INV_UNRESOLVED',
     { raw: 'Thralls runes' },
-    'The wiki lists \u201cThralls runes\u201d. GearScape could not match it to an item.',
+    'The wiki lists \u201cThralls runes\u201d. PvMCore could not match it to an item.',
   ],
-  ['INV_GENERIC', {}, "GearScape's default list. It is not from the wiki."],
+  ['INV_GENERIC', {}, "PvMCore's default list. It is not from the wiki."],
   ['INV_CLASS_FOUND', { chosen: 'Shark', clsText: 'food', have: 200 }, 'Shark is the best food found in your synced bank (200).'],
   ['INV_CLASS_FOUND', { chosen: 'Lobster', clsText: 'food', have: 1204 }, 'Lobster is the best food found in your synced bank (1,204).'],
   ['INV_CLASS_NONE', { clsText: 'prayer restore' }, 'No prayer restore was found in your synced bank.'],
@@ -1300,7 +1300,7 @@ const SENTENCES = [
   ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Rune pouch', by: 'Divine rune pouch', how: 'grid' }, 'Divine rune pouch is packed already and does the job of Rune pouch. Food from your synced bank.'],
   ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Toxic blowpipe' }, 'The job of Toxic blowpipe is done already. Food from your synced bank.'],
   ['TRIP_SLOT', { what: 'restore', why: 'short', item: 'Saradomin brew' }, 'Your synced bank holds no more Saradomin brew. A prayer restore from your synced bank.'],
-  ['TRIP_SLOT', { what: 'food', why: 'unmatched', item: 'Dwarven rock cake (cool)' }, 'The wiki lists \u201cDwarven rock cake (cool)\u201d, which GearScape could not match to an item. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'unmatched', item: 'Dwarven rock cake (cool)' }, 'The wiki lists \u201cDwarven rock cake (cool)\u201d, which PvMCore could not match to an item. Food from your synced bank.'],
   // 9.7
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
@@ -1377,7 +1377,7 @@ const SENTENCES = [
   ['SKILL_SWAP', { item: "Amy's saw (off-hand)", held: "Amy's saw" }, 'Use "Swap" on your Amy\'s saw to turn it into the Amy\'s saw (off-hand).'],
   ['SKILL_ENERGY', {}, 'Carried to restore run energy.'],
   ['SKILL_NONE', { skill: 'Sailing' }, "The wiki's list of skilling equipment has nothing for Sailing."],
-  ['SKILL_PACK', { place: 'Blast mine' }, 'The wiki has no inventory for Blast mine. GearScape packs what the wiki says to bring.'],
+  ['SKILL_PACK', { place: 'Blast mine' }, 'The wiki has no inventory for Blast mine. PvMCore packs what the wiki says to bring.'],
   [
     'SKILL_GOODS',
     { wikiItem: 'Superior dragon bones', chosen: 'Dragon bones', noun: 'bones' },
@@ -1392,10 +1392,10 @@ const SENTENCES = [
   [
     'SKILL_TABLE',
     { skill: 'Mining', steps: ['tool', 'outfit', 'single items', 'Graceful'] },
-    "The wiki lists these items for Mining but does not rank them. GearScape's order: tool, outfit, single items, then Graceful.",
+    "The wiki lists these items for Mining but does not rank them. PvMCore's order: tool, outfit, single items, then Graceful.",
   ],
   ['SKILL_TABLE', { skill: 'Prayer' }, 'The wiki lists these items for Prayer but does not rank them.'],
-  ['SKILL_TABLE', { skill: 'Smithing', steps: ['outfit', 'single items'] }, "The wiki lists these items for Smithing but does not rank them. GearScape's order: outfit, then single items."],
+  ['SKILL_TABLE', { skill: 'Smithing', steps: ['outfit', 'single items'] }, "The wiki lists these items for Smithing but does not rank them. PvMCore's order: outfit, then single items."],
   ['SKILL_GOAL', { skill: 'Mining', level: 75, goal: 'Song of the Elves' }, 'Mining 75 is the last level missing for Song of the Elves.'],
   ['SKILL_GOAL', { skill: 'Mining', level: 75, goal: 'Song of the Elves', more: 1 }, 'Mining 75 is the last level missing for Song of the Elves and 1 more step.'],
   ['SKILL_GOAL', { skill: 'Mining', level: 75, goal: 'Song of the Elves', more: 2 }, 'Mining 75 is the last level missing for Song of the Elves and 2 more steps.'],
@@ -1430,47 +1430,47 @@ const SENTENCES = [
   [
     'ROUTE_SUGGESTED',
     { before: 0, unread: true },
-    "The wiki lists this way first, and your account can use it as far as GearScape checks it. The wiki's words below name a requirement GearScape does not check.",
+    "The wiki lists this way first, and your account can use it as far as PvMCore checks it. The wiki's words below name a requirement PvMCore does not check.",
   ],
   [
     'ROUTE_SUGGESTED',
     { before: 1, unread: true },
-    "The first way on the wiki's list that your account can use as far as GearScape checks it. The way listed before it is not known to be open to your account. The wiki's words below name a requirement GearScape does not check.",
+    "The first way on the wiki's list that your account can use as far as PvMCore checks it. The way listed before it is not known to be open to your account. The wiki's words below name a requirement PvMCore does not check.",
   ],
   ['ROUTE_NONE_OPEN', {}, 'No way the wiki lists is known to be open to your account.'],
-  ['ROUTE_NONE_CHECKED', {}, 'GearScape has not yet checked what the ways the wiki lists here need, so it suggests none.'],
+  ['ROUTE_NONE_CHECKED', {}, 'PvMCore has not yet checked what the ways the wiki lists here need, so it suggests none.'],
   ['ROUTE_LOCKED', { n: 1 }, '1 more way needs an unlock.'],
   ['ROUTE_LOCKED', { n: 2 }, '2 more ways need unlocks.'],
-  ['ROUTE_NOT_CHECKED', {}, 'GearScape does not know what this way uses, so it is not checked.'],
-  ['ROUTE_NOT_VALIDATED', { method: 'Barrows Teleport' }, 'GearScape has not checked what Barrows Teleport needs against the wiki.'],
+  ['ROUTE_NOT_CHECKED', {}, 'PvMCore does not know what this way uses, so it is not checked.'],
+  ['ROUTE_NOT_VALIDATED', { method: 'Barrows Teleport' }, 'PvMCore has not checked what Barrows Teleport needs against the wiki.'],
   [
     'ROUTE_NO_DESTINATION',
     { method: 'Spirit tree' },
-    'GearScape cannot tell which destination of Spirit tree this way uses, so it is not checked.',
+    'PvMCore cannot tell which destination of Spirit tree this way uses, so it is not checked.',
   ],
   [
     'ROUTE_UNKNOWN_DESTINATION',
     { method: 'Minigame Teleport', place: 'Barbarian Assault' },
-    'GearScape does not know Barbarian Assault as a destination of Minigame Teleport, so this way is not checked.',
+    'PvMCore does not know Barbarian Assault as a destination of Minigame Teleport, so this way is not checked.',
   ],
   [
     'ROUTE_OTHER_SPELLING',
     { method: 'Kharyrll Teleport', link: 'Kharyrll teleport' },
-    'The wiki links Kharyrll teleport here; GearScape has not checked that it is the page of Kharyrll Teleport, so this way is not checked.',
+    'The wiki links Kharyrll teleport here; PvMCore has not checked that it is the page of Kharyrll Teleport, so this way is not checked.',
   ],
   [
     'ROUTE_ONLY_CONNECTORS',
     { methods: ['Wilderness obelisk', 'Charter ship'] },
-    'This way names only Wilderness obelisk, Charter ship, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked.',
+    'This way names only Wilderness obelisk, Charter ship, which need nothing; PvMCore cannot tell what the rest of the way needs, so it is not checked.',
   ],
-  ['ROUTE_CONDITION_NOT_READ', {}, 'GearScape cannot read the condition this way begins with, so it is not checked.'],
+  ['ROUTE_CONDITION_NOT_READ', {}, 'PvMCore cannot read the condition this way begins with, so it is not checked.'],
   ['ROUTE_RUNES', {}, 'Runes are not checked.'],
   ['ROUTE_MARKED', { text: 'A jewellery box in your house' }, 'A jewellery box in your house: you said you have this.'],
   ['ROUTE_WIKI', { text: 'Using the fairy ring code BKR and running south-east.' }, 'Using the fairy ring code BKR and running south-east.'],
   ['ROUTE_NO_SECTION', { page: 'Test Cave' }, 'The wiki page Test Cave has no section about getting there.'],
-  ['ROUTE_PAGE_NOT_HELD', { page: 'Vorkath/Strategies' }, 'GearScape does not hold the text of the wiki page Vorkath/Strategies.'],
-  ['ROUTE_NO_PAGE', { place: 'Wilderness (Level 31-35)' }, 'GearScape reads no wiki page about getting to Wilderness (Level 31-35).'],
-  ['ROUTE_NOT_READ', { page: 'Wilderness' }, 'GearScape cannot read the ways on the wiki page Wilderness.'],
+  ['ROUTE_PAGE_NOT_HELD', { page: 'Vorkath/Strategies' }, 'PvMCore does not hold the text of the wiki page Vorkath/Strategies.'],
+  ['ROUTE_NO_PAGE', { place: 'Wilderness (Level 31-35)' }, 'PvMCore reads no wiki page about getting to Wilderness (Level 31-35).'],
+  ['ROUTE_NOT_READ', { page: 'Wilderness' }, 'PvMCore cannot read the ways on the wiki page Wilderness.'],
   // The catalogue joins the methods of ROUTE_HINT itself, step after step.
   [
     'ROUTE_HINT',
@@ -1497,7 +1497,7 @@ const SENTENCES = [
   ['PLACE_FROM_OTHER_MONSTERS', { monster: 'Cockathrice' }, "The wiki names no place for Cockathrice. These are the places of the task's other monsters."],
   ['PLACE_OUTSIDE_WILDERNESS', { n: 1 }, '1 more place the wiki lists for this task does not name the Wilderness. Only kills in the Wilderness count for this task.'],
   ['PLACE_OUTSIDE_WILDERNESS', { n: 3 }, '3 more places the wiki lists for this task do not name the Wilderness. Only kills in the Wilderness count for this task.'],
-  ['PLACE_NONE', { subject: 'Tombs of Amascut' }, 'The wiki pages GearScape reads name no place for Tombs of Amascut.'],
+  ['PLACE_NONE', { subject: 'Tombs of Amascut' }, 'The wiki pages PvMCore reads name no place for Tombs of Amascut.'],
   // 9.10 Wilderness risk: the sentences of section 5.4 of the Wilderness plan, typed from it and from
   // W§6. A limit and a game value are written in full, a price or a loss through formatGp.
   // 6.1 Setup-level notes
@@ -1549,7 +1549,7 @@ const SENTENCES = [
     { kept: 0, limit: 25000, required: ['Slayer helmet (i)', 'Dragonfire shield'] },
     "Picked for risk: nothing is kept with this setting, so everything you wear, apart from Slayer helmet (i), Dragonfire shield, which this setup needs, costs 25,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does. Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.",
   ],
-  ['RISK_MODE_OFF', {}, 'Wilderness risk mode is off, so this setup is picked as GearScape picks it anywhere else.'],
+  ['RISK_MODE_OFF', {}, 'Wilderness risk mode is off, so this setup is picked as PvMCore picks it anywhere else.'],
   ['RISK_KEPT_RULE', { setting: 3 }, 'The wiki says a player who is not skulled keeps the 3 most valuable items they carry when they die.'],
   [
     'RISK_KEPT_RULE',
@@ -1565,26 +1565,26 @@ const SENTENCES = [
   [
     'RISK_TOTAL',
     { gp: 22800, kept: 3 },
-    "If another player kills you, about 22.8K gp is lost at GearScape's prices: everything you wear and carry here but the 3 most valuable items.",
+    "If another player kills you, about 22.8K gp is lost at PvMCore's prices: everything you wear and carry here but the 3 most valuable items.",
   ],
   [
     'RISK_TOTAL',
     { gp: 1650000, kept: 1 },
-    "If another player kills you, about 1.65M gp is lost at GearScape's prices: everything you wear and carry here but the most valuable item.",
+    "If another player kills you, about 1.65M gp is lost at PvMCore's prices: everything you wear and carry here but the most valuable item.",
   ],
-  ['RISK_TOTAL', { gp: 568000, kept: 0 }, "If another player kills you, about 568K gp is lost at GearScape's prices: everything you wear and carry here."],
+  ['RISK_TOTAL', { gp: 568000, kept: 0 }, "If another player kills you, about 568K gp is lost at PvMCore's prices: everything you wear and carry here."],
   // (review of the Wilderness work, finding 13) A figure of 0 gp is said as nothing lost.
   [
     'RISK_TOTAL',
     { gp: 0, kept: 3 },
-    "If another player kills you, nothing is lost at GearScape's prices: the 3 most valuable items are kept, and the rest of what you wear and carry here costs 0 gp to lose.",
+    "If another player kills you, nothing is lost at PvMCore's prices: the 3 most valuable items are kept, and the rest of what you wear and carry here costs 0 gp to lose.",
   ],
   [
     'RISK_TOTAL',
     { gp: 0, kept: 1 },
-    "If another player kills you, nothing is lost at GearScape's prices: the most valuable item is kept, and the rest of what you wear and carry here costs 0 gp to lose.",
+    "If another player kills you, nothing is lost at PvMCore's prices: the most valuable item is kept, and the rest of what you wear and carry here costs 0 gp to lose.",
   ],
-  ['RISK_TOTAL', { gp: 0, kept: 0 }, "If another player kills you, nothing is lost at GearScape's prices: what you wear and carry here costs 0 gp to lose."],
+  ['RISK_TOTAL', { gp: 0, kept: 0 }, "If another player kills you, nothing is lost at PvMCore's prices: what you wear and carry here costs 0 gp to lose."],
   [
     'RISK_EXCLUDES',
     {},
@@ -1593,7 +1593,7 @@ const SENTENCES = [
   [
     'RISK_NOT_COUNTED',
     { items: ['Salve amulet (e)', 'Ferocious gloves'] },
-    'Also not in that figure, because GearScape has no price and no wiki rule for them: Salve amulet (e), Ferocious gloves.',
+    'Also not in that figure, because PvMCore has no price and no wiki rule for them: Salve amulet (e), Ferocious gloves.',
   ],
   [
     'RISK_GONE_WORN',
@@ -1673,17 +1673,17 @@ const SENTENCES = [
   [
     'RISK_SPECIAL_LEFT',
     { items: ['Dragon claws'], cause: 'gone' },
-    'Left in the bank: Dragon claws. GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness.',
+    'Left in the bank: Dragon claws. PvMCore never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness.',
   ],
   [
     'RISK_SPECIAL_LEFT',
     { items: ['Dragon claws'], cause: 'unknown', limit: 10000 },
-    'Left in the bank: Dragon claws. GearScape has no price for it, no wiki rule for what a player kill does to it and no value for it of 10,000 gp or less.',
+    'Left in the bank: Dragon claws. PvMCore has no price for it, no wiki rule for what a player kill does to it and no value for it of 10,000 gp or less.',
   ],
   [
     'RISK_SPECIAL_LEFT',
     { items: ['Dragon claws', 'Voidwaker'], cause: 'unknown', limit: 10000 },
-    'Left in the bank: Dragon claws, Voidwaker. GearScape has no price for them, no wiki rule for what a player kill does to them and no value for them of 10,000 gp or less.',
+    'Left in the bank: Dragon claws, Voidwaker. PvMCore has no price for them, no wiki rule for what a player kill does to them and no value for them of 10,000 gp or less.',
   ],
   [
     'RISK_WEAPON_UNKEPT',
@@ -1694,7 +1694,7 @@ const SENTENCES = [
   [
     'RISK_WEAPON_UNKEPT',
     { item: 'Scythe of Vitur', gp: 1222565500, cheaper: 'Abyssal whip', cheaperGp: 24000, limit: 25000 },
-    'Scythe of Vitur is not among the items kept with this setting. About 1.22B gp of the figure is the weapon. Of the weapons found in your synced bank that this setup can use and that cost 25,000 gp or less to lose, GearScape would pick Abyssal whip (about 24K gp).',
+    'Scythe of Vitur is not among the items kept with this setting. About 1.22B gp of the figure is the weapon. Of the weapons found in your synced bank that this setup can use and that cost 25,000 gp or less to lose, PvMCore would pick Abyssal whip (about 24K gp).',
   ],
   // (review, D26)
   [
@@ -1706,14 +1706,14 @@ const SENTENCES = [
   [
     'RISK_WEAPON_UNKEPT',
     { item: "Iban's staff (u)", gp: 85000, role: 'cheapest', limit: 25000 },
-    "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Iban's staff (u). About 85K gp of the figure is the weapon.",
+    "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so PvMCore picks the one that costs least: Iban's staff (u). About 85K gp of the figure is the weapon.",
   ],
   // The review of the built work of stage 3b part 1, finding 1: at kept 0, no listed weapon found and
   // no fill under the limit, the fill of least loss.
   [
     'RISK_WEAPON_UNKEPT',
     { item: 'Dragon scimitar', gp: 59000, role: 'cheapestFill', limit: 25000 },
-    "Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Dragon scimitar. About 59K gp of the figure is the weapon.",
+    "Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs 25,000 gp or less to lose, so PvMCore picks the one that costs least: Dragon scimitar. About 59K gp of the figure is the weapon.",
   ],
   [
     'FILL_STAT',
@@ -1728,56 +1728,56 @@ const SENTENCES = [
   [
     'RISK_NO_PRICES',
     {},
-    'Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.',
+    'Prices are not downloaded, so this setup could not be picked for risk. It is the setup PvMCore picks anywhere else.',
   ],
   [
     'RISK_NO_PRICES',
     { withheld: true },
-    'There are no prices for this character, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.',
+    'There are no prices for this character, so this setup could not be picked for risk. It is the setup PvMCore picks anywhere else.',
   ],
   // 6.2 Per-slot details
   [
     'RISK_KEPT',
     { kept: 3, gain: 6, metric: 'strength bonus', over: 'Unholy book' },
-    "Meant to be kept: at GearScape's prices it is one of the 3 most valuable items of this setup. It gives 6 more strength bonus than Unholy book, which this slot would hold under your limit.",
+    "Meant to be kept: at PvMCore's prices it is one of the 3 most valuable items of this setup. It gives 6 more strength bonus than Unholy book, which this slot would hold under your limit.",
   ],
   // Magic damage is a percentage.
   [
     'RISK_KEPT',
     { kept: 3, gain: 5, metric: 'magic damage', over: 'Amulet of glory' },
-    "Meant to be kept: at GearScape's prices it is one of the 3 most valuable items of this setup. It gives 5% more magic damage than Amulet of glory, which this slot would hold under your limit.",
+    "Meant to be kept: at PvMCore's prices it is one of the 3 most valuable items of this setup. It gives 5% more magic damage than Amulet of glory, which this slot would hold under your limit.",
   ],
   [
     'RISK_KEPT',
     { kept: 4, gain: 12, metric: 'strength bonus' },
-    "Meant to be kept: at GearScape's prices it is one of the 4 most valuable items of this setup. It gives 12 strength bonus, and nothing found for this slot is under your limit.",
+    "Meant to be kept: at PvMCore's prices it is one of the 4 most valuable items of this setup. It gives 12 strength bonus, and nothing found for this slot is under your limit.",
   ],
-  ['RISK_KEPT', { kept: 3 }, "Meant to be kept: at GearScape's prices it is one of the 3 most valuable items of this setup."],
+  ['RISK_KEPT', { kept: 3 }, "Meant to be kept: at PvMCore's prices it is one of the 3 most valuable items of this setup."],
   [
     'RISK_KEPT',
     { kept: 1, gain: 6, metric: 'strength bonus', over: 'Combat bracelet' },
-    "Meant to be kept: at GearScape's prices it is the most valuable item of this setup. It gives 6 more strength bonus than Combat bracelet, which this slot would hold under your limit.",
+    "Meant to be kept: at PvMCore's prices it is the most valuable item of this setup. It gives 6 more strength bonus than Combat bracelet, which this slot would hold under your limit.",
   ],
   [
     'RISK_KEPT',
     { kept: 1, gain: 1, metric: 'magic damage' },
-    "Meant to be kept: at GearScape's prices it is the most valuable item of this setup. It gives 1% magic damage, and nothing found for this slot is under your limit.",
+    "Meant to be kept: at PvMCore's prices it is the most valuable item of this setup. It gives 1% magic damage, and nothing found for this slot is under your limit.",
   ],
-  ['RISK_KEPT', { kept: 1 }, "Meant to be kept: at GearScape's prices it is the most valuable item of this setup."],
-  ['RISK_KEPT_FREE', { kept: 3, also: true }, "At GearScape's prices this is also one of the 3 most valuable items of this setup."],
-  ['RISK_KEPT_FREE', { kept: 1, also: true }, "At GearScape's prices this is also the most valuable item of this setup."],
+  ['RISK_KEPT', { kept: 1 }, "Meant to be kept: at PvMCore's prices it is the most valuable item of this setup."],
+  ['RISK_KEPT_FREE', { kept: 3, also: true }, "At PvMCore's prices this is also one of the 3 most valuable items of this setup."],
+  ['RISK_KEPT_FREE', { kept: 1, also: true }, "At PvMCore's prices this is also the most valuable item of this setup."],
   // (review of the Wilderness work, finding 13) Where nothing is meant to be kept, no "also".
-  ['RISK_KEPT_FREE', { kept: 3 }, "At GearScape's prices this is one of the 3 most valuable items of this setup."],
+  ['RISK_KEPT_FREE', { kept: 3 }, "At PvMCore's prices this is one of the 3 most valuable items of this setup."],
   [
     'RISK_ASSUMED_VALUE',
     { item: 'Slayer helmet (i)', as: ['Black mask'], gp: 854552.5 },
-    'GearScape takes the game to rank Slayer helmet (i) by the price of Black mask, about 855K gp. The wiki does not say so in plain words. Check it in the game.',
+    'PvMCore takes the game to rank Slayer helmet (i) by the price of Black mask, about 855K gp. The wiki does not say so in plain words. Check it in the game.',
   ],
   // (review, D27)
   [
     'RISK_ASSUMED_VALUE',
     { item: 'Magic shortbow (i)', as: ['Magic shortbow'], gp: 50602.5, plus: 'Magic shortbow scroll' },
-    'GearScape takes the game to rank Magic shortbow (i) by the price of Magic shortbow and Magic shortbow scroll, about 50.6K gp. The wiki does not say so in plain words. Check it in the game.',
+    'PvMCore takes the game to rank Magic shortbow (i) by the price of Magic shortbow and Magic shortbow scroll, about 50.6K gp. The wiki does not say so in plain words. Check it in the game.',
   ],
   ['RISK_LOSS', { basis: 'repair', gp: 150000 }, 'If it is not kept: the wiki says it breaks and costs 150K gp to repair.'],
   [
@@ -1802,14 +1802,14 @@ const SENTENCES = [
   ],
   // (review, finding 10) The form price of RISK_LOSS, a code of its own.
   ['RISK_LOSS_PRICE', { gp: 7400 }, 'If it is not kept: about 7.4K gp.'],
-  ['RISK_LOSS_UNKNOWN', { value: 300 }, 'Not counted: it cannot be traded and GearScape has no wiki rule for it. The game values it at 300 gp.'],
-  ['RISK_LOSS_UNKNOWN', {}, 'Not counted: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
+  ['RISK_LOSS_UNKNOWN', { value: 300 }, 'Not counted: it cannot be traded and PvMCore has no wiki rule for it. The game values it at 300 gp.'],
+  ['RISK_LOSS_UNKNOWN', {}, 'Not counted: it cannot be traded, and PvMCore has neither a wiki rule nor a value for it.'],
   // (review of the Wilderness work, finding 13, and the open wording of task 4) A row of
   // Recommended, which has no figure; an item that can be traded and has no price.
-  ['RISK_LOSS_UNKNOWN', { mode: 'recommended' }, 'It cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
-  ['RISK_LOSS_UNKNOWN', { value: 300, mode: 'recommended' }, 'It cannot be traded and GearScape has no wiki rule for it. The game values it at 300 gp.'],
-  ['RISK_LOSS_UNKNOWN', { value: 300, traded: true }, 'Not counted: GearScape has no price and no wiki rule for it. The game values it at 300 gp.'],
-  ['RISK_LOSS_UNKNOWN', { traded: true, mode: 'recommended' }, 'GearScape has no price, no wiki rule and no value for it.'],
+  ['RISK_LOSS_UNKNOWN', { mode: 'recommended' }, 'It cannot be traded, and PvMCore has neither a wiki rule nor a value for it.'],
+  ['RISK_LOSS_UNKNOWN', { value: 300, mode: 'recommended' }, 'It cannot be traded and PvMCore has no wiki rule for it. The game values it at 300 gp.'],
+  ['RISK_LOSS_UNKNOWN', { value: 300, traded: true }, 'Not counted: PvMCore has no price and no wiki rule for it. The game values it at 300 gp.'],
+  ['RISK_LOSS_UNKNOWN', { traded: true, mode: 'recommended' }, 'PvMCore has no price, no wiki rule and no value for it.'],
   [
     'RISK_BUY',
     { items: ["Black d'hide body", 'Mixed hide top', 'Proselyte hauberk'], prices: [7400, 16400, 7000], limit: 25000 },
@@ -1860,20 +1860,20 @@ const SENTENCES = [
   [
     'SKIP_RISK_GONE',
     { item: 'Fighter torso' },
-    'Fighter torso: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment. GearScape does not count on it being kept.',
+    'Fighter torso: the wiki says it is lost for good when a player kills you above level 20 Wilderness and it is not among the items kept, unless it is locked with a Trouver parchment. PvMCore does not count on it being kept.',
   ],
   [
     'SKIP_RISK_UNKNOWN',
     { item: "Elidinis' ward (f)", value: 5750000 },
-    "Elidinis' ward (f): it cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at 5,750,000 gp, more than your limit.",
+    "Elidinis' ward (f): it cannot be traded, PvMCore has no wiki rule for what a player kill does to it, and the game values it at 5,750,000 gp, more than your limit.",
   ],
-  ['SKIP_RISK_UNKNOWN', { item: 'Ferocious gloves' }, 'Ferocious gloves: it cannot be traded, and GearScape has neither a wiki rule nor a value for it.'],
+  ['SKIP_RISK_UNKNOWN', { item: 'Ferocious gloves' }, 'Ferocious gloves: it cannot be traded, and PvMCore has neither a wiki rule nor a value for it.'],
   [
     'SKIP_RISK_UNKNOWN',
     { item: 'Dragon pickaxe', value: 50000, traded: true },
-    'Dragon pickaxe: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at 50,000 gp, more than your limit.',
+    'Dragon pickaxe: PvMCore has no price for it and no wiki rule for what a player kill does to it, and the game values it at 50,000 gp, more than your limit.',
   ],
-  ['SKIP_RISK_UNKNOWN', { item: 'Dragon pickaxe', traded: true }, 'Dragon pickaxe: GearScape has no price, no wiki rule and no value for it.'],
+  ['SKIP_RISK_UNKNOWN', { item: 'Dragon pickaxe', traded: true }, 'Dragon pickaxe: PvMCore has no price, no wiki rule and no value for it.'],
   [
     'SKIP_RISK_ORDER',
     { item: 'Amulet of fury', keeper: 'Dragon defender' },
@@ -1882,22 +1882,22 @@ const SENTENCES = [
   [
     'SKIP_RISK_SET',
     { item: 'Crystal helm', set: 'Crystal armour' },
-    'Crystal helm: part of the Crystal armour set. GearScape wears no set in a Wilderness setup.',
+    'Crystal helm: part of the Crystal armour set. PvMCore wears no set in a Wilderness setup.',
   ],
   // (review of the built work, finding 11) Magic damage is a percentage.
   [
     'SKIP_RISK_LOWERS',
     { item: "Black d'hide chaps", metric: 'magic attack', value: -10 },
-    "Black d'hide chaps: it lowers your magic attack (-10). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.",
+    "Black d'hide chaps: it lowers your magic attack (-10). PvMCore fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.",
   ],
   [
     'SKIP_RISK_LOWERS',
     { item: 'Verac\'s brassard', metric: 'magic damage', value: -1 },
-    "Verac's brassard: it lowers your magic damage (-1%). GearScape fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.",
+    "Verac's brassard: it lowers your magic damage (-1%). PvMCore fills no slot of a Wilderness setup under your limit with an item that lowers what the setup is worn for.",
   ],
   // The stage 3b part 1 plan, 5.1 (D2).
   ['SKIP_RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: 273400, stack: 100, limit: 25000 }, 'Diamond dragon bolts (e): 100 of them cost about 273K gp, more than your limit of 25,000 gp.'],
-  ['SKIP_RISK_AMMO', { item: 'Test bolts', stack: 100, limit: 25000 }, 'Test bolts: GearScape has no price for it, so it cannot tell whether 100 of them cost 25,000 gp or less.'],
+  ['SKIP_RISK_AMMO', { item: 'Test bolts', stack: 100, limit: 25000 }, 'Test bolts: PvMCore has no price for it, so it cannot tell whether 100 of them cost 25,000 gp or less.'],
   // 6.5 Warnings on a picked item
   [
     'RISK_ETHER',
@@ -1920,23 +1920,23 @@ const SENTENCES = [
   [
     'RISK_AMMO',
     { item: 'Ruby dragon bolts (e)', gp: 2768, stack: 100, stackGp: 276800, limit: 25000, over: true },
-    "Not in the figure: Ruby dragon bolts (e) costs about 2.77K gp each, and what you carry of it is at risk: 100 of them cost about 277K gp. No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so GearScape picks the one that costs least.",
+    "Not in the figure: Ruby dragon bolts (e) costs about 2.77K gp each, and what you carry of it is at risk: 100 of them cost about 277K gp. No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so PvMCore picks the one that costs least.",
   ],
   // The review of the built work, finding 1: the pick a fill, none of the list found.
   [
     'RISK_AMMO',
     { item: 'Dragon arrow', gp: 1100, stack: 100, stackGp: 110000, limit: 25000, over: true, fill: true },
-    "Not in the figure: Dragon arrow costs about 1.1K gp each, and what you carry of it is at risk: 100 of them cost about 110K gp. None of the wiki's ammunition for this setup was found in your synced bank, and no ammunition found that the weapon fires costs 25,000 gp or less for 100, so GearScape picks the one that costs least.",
+    "Not in the figure: Dragon arrow costs about 1.1K gp each, and what you carry of it is at risk: 100 of them cost about 110K gp. None of the wiki's ammunition for this setup was found in your synced bank, and no ammunition found that the weapon fires costs 25,000 gp or less for 100, so PvMCore picks the one that costs least.",
   ],
   [
     'RISK_AMMO',
     { item: 'Diamond dragon bolts (e)', gp: 2730, stack: 100, stackGp: 273000, cheaper: ['Diamond bolts (e)'], prices: [127], limit: 25000, over: true },
-    "Not in the figure: Diamond dragon bolts (e) costs about 2.73K gp each, and what you carry of it is at risk: 100 of them cost about 273K gp. The wiki's choices for this slot of which 100 cost 25,000 gp or less: Diamond bolts (e) (about 127 gp). No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so GearScape picks the one that costs least.",
+    "Not in the figure: Diamond dragon bolts (e) costs about 2.73K gp each, and what you carry of it is at risk: 100 of them cost about 273K gp. The wiki's choices for this slot of which 100 cost 25,000 gp or less: Diamond bolts (e) (about 127 gp). No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so PvMCore picks the one that costs least.",
   ],
   [
     'RISK_AMMO_NO_PRICE',
     { item: 'Test bolts', stack: 100, limit: 25000 },
-    'Not in the figure: GearScape has no price for Test bolts, so it could not hold this ammunition to your limit of 25,000 gp for 100.',
+    'Not in the figure: PvMCore has no price for Test bolts, so it could not hold this ammunition to your limit of 25,000 gp for 100.',
   ],
   // (review of the built work, finding 7)
   [
@@ -1953,27 +1953,27 @@ const SENTENCES = [
   [
     'RISK_INV_ITEM',
     { item: "Elidinis' ward (f)", value: 5750000, limit: 25000 },
-    "Elidinis' ward (f) cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at 5,750,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.",
+    "Elidinis' ward (f) cannot be traded, PvMCore has no wiki rule for what a player kill does to it, and the game values it at 5,750,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.",
   ],
   [
     'RISK_INV_ITEM',
     { item: 'Ferocious gloves', limit: 25000 },
-    'Ferocious gloves cannot be traded, and GearScape has neither a wiki rule nor a value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.',
+    'Ferocious gloves cannot be traded, and PvMCore has neither a wiki rule nor a value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.',
   ],
   [
     'RISK_INV_ITEM',
     { item: 'Dragon pickaxe', value: 50000, limit: 25000, traded: true },
-    'Dragon pickaxe: GearScape has no price for it and no wiki rule for what a player kill does to it, and the game values it at 50,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.',
+    'Dragon pickaxe: PvMCore has no price for it and no wiki rule for what a player kill does to it, and the game values it at 50,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.',
   ],
   [
     'RISK_INV_ITEM',
     { item: 'Dragon pickaxe', limit: 25000, traded: true },
-    'Dragon pickaxe: GearScape has no price, no wiki rule and no value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.',
+    'Dragon pickaxe: PvMCore has no price, no wiki rule and no value for it. In your inventory it may count among your most valuable items and take the place of one that is meant to be kept.',
   ],
   [
     'RISK_INV_ITEM',
     { item: 'Fighter torso', limit: 25000, gone: true },
-    'Fighter torso: GearScape never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness. In your inventory it counts among your most valuable items.',
+    'Fighter torso: PvMCore never brings what the wiki says is lost for good when a player kills you above level 20 Wilderness. In your inventory it counts among your most valuable items.',
   ],
   [
     'RISK_INV_LOOTING_BAG',
@@ -1995,7 +1995,7 @@ const SENTENCES = [
   [
     'RISK_SETTING_HELP',
     { setting: 'limit' },
-    'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. GearScape then also leaves out what the wiki says is lost for good.',
+    'While Wilderness risk mode is on, a Wilderness setup wears nothing that costs more than this to lose and brings no ammunition of which 100 cost more, unless it is one of the items kept, the weapon while at least one item is kept, or something this setup needs that has nothing found under this limit to stand in for it. Lower it to risk less. PvMCore then also leaves out what the wiki says is lost for good.',
   ],
 
   // 9.11 Progress: the sentences of 5.8 of the stage 3b part 1 plan, typed from it.
@@ -2007,7 +2007,7 @@ const SENTENCES = [
   ['GOAL_LEADS_TO', { n: 1, items: ['Piety'] }, 'Needed for 1 other step: Piety.'],
   ['GOAL_LEADS_TO', { n: 5, items: ['Piety', 'Barrows gloves', 'Fire cape'] }, 'Needed for 5 other steps, among them Piety, Barrows gloves, Fire cape.'],
   ['GOAL_REWARDS', { items: ['Western banner 1', 'Antique lamp worth 2,500 experience in any skill of at least level 30'] }, 'The wiki lists as rewards: Western banner 1, Antique lamp worth 2,500 experience in any skill of at least level 30.'],
-  ['GOAL_ORDER', {}, "Ordered by GearScape's estimate of how much each step leads to, how close your account is to it and how long it takes; the first ten hold at most three steps of one kind. A step whose requirements are not all met, or that the sync cannot say whether you have done, never stands under Do now."],
+  ['GOAL_ORDER', {}, "Ordered by PvMCore's estimate of how much each step leads to, how close your account is to it and how long it takes; the first ten hold at most three steps of one kind. A step whose requirements are not all met, or that the sync cannot say whether you have done, never stands under Do now."],
   ['GOAL_STATE_UNKNOWN', { kind: 'quest' }, 'Whether you have done this quest is not known: the sync gives no state for it. Set its state if you know it.'],
   ['GOAL_STATE_UNKNOWN', { kind: 'diary' }, 'Whether this tier is done is not known: the sync gives no diary tiers for this account. Mark it if it is done.'],
   ['GOAL_STATE_UNKNOWN', { kind: 'unlock' }, 'Whether your account has this is not known: the sync does not say. Mark it if you have it.'],
@@ -2015,14 +2015,14 @@ const SENTENCES = [
   ['GOAL_WHY', { form: 'terms', terms: ['met', 'leads'], n: 1 }, 'Stands here because every requirement is met and it is needed for 1 other step.'],
   ['GOAL_WHY', { form: 'terms', terms: ['met', 'rate'], gp: 4000000 }, "Stands here because every requirement is met and the wiki's guide gives about 4M gp an hour."],
   ['GOAL_WHY', { form: 'terms', terms: ['met', 'learn'] }, 'Stands here because every requirement is met and it is on the next tier of the Bossing Ladder with a boss you are ready for and have not killed.'],
-  ['GOAL_WHY', { form: 'terms', terms: ['close', 'weight', 'quick'] }, 'Stands here because most of what it needs is met, GearScape counts it among the most useful milestones and it takes little time.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['close', 'weight', 'quick'] }, 'Stands here because most of what it needs is met, PvMCore counts it among the most useful milestones and it takes little time.'],
   ['GOAL_WHY', { form: 'terms', terms: ['close', 'points'], need: 45 }, 'Stands here because most of what it needs is met and 45 points take you to the next tier.'],
   ['GOAL_WHY', { form: 'terms', terms: ['far'] }, 'Stands here because much of what it needs is not met yet or not known.'],
   ['GOAL_WHY', { form: 'capped' }, 'It would stand higher, but the first ten hold at most three steps of one kind.'],
   ['GOAL_WHY', { form: 'seat', seat: 'diary' }, 'Kept among the first ten so that a diary tier is shown.'],
   ['GOAL_WHY', { form: 'seat', seat: 'ca' }, 'Kept among the first ten so that the next Combat Achievement tier is shown.'],
-  ['GOAL_SOFT', { items: ['Ability to defeat a level 172 Test Monster'] }, 'GearScape counts these as advice, not as requirements: Ability to defeat a level 172 Test Monster.'],
-  ['GOAL_SOFT', { items: ['Attack 70', 'Strength 70', 'Defence 70'], more: 1 }, 'GearScape counts these as advice, not as requirements: Attack 70, Strength 70, Defence 70, and 1 more.'],
+  ['GOAL_SOFT', { items: ['Ability to defeat a level 172 Test Monster'] }, 'PvMCore counts these as advice, not as requirements: Ability to defeat a level 172 Test Monster.'],
+  ['GOAL_SOFT', { items: ['Attack 70', 'Strength 70', 'Defence 70'], more: 1 }, 'PvMCore counts these as advice, not as requirements: Attack 70, Strength 70, Defence 70, and 1 more.'],
   ['GOAL_SLAYER', { name: 'Abyssal Demons', amount: 87 }, 'You are on an Abyssal Demons task, 87 left. It stands first while it lasts.'],
   ['GOAL_SLAYER', { name: 'Blue Dragons' }, 'You are on a Blue Dragons task. It stands first while it lasts.'],
   ['GOAL_SKILL', { skill: 'Agility', level: 70, items: ['Easy Western Provinces Diary'] }, 'With Agility 70, nothing would be missing any more for Easy Western Provinces Diary.'],
@@ -2033,7 +2033,7 @@ const SENTENCES = [
   ],
   ['GOAL_XP', { xp: 123456, skill: 'Agility', level: 70 }, '123,456 Agility experience to go to level 70.'],
   ['GOAL_CA_POINTS', { points: 297, need: 139, tier: 'Hard' }, 'You have 297 Combat Achievement points, 139 short of the Hard tier.'],
-  ['GOAL_NONE', {}, 'There is nothing to suggest right now: every step GearScape follows is done, or its requirements are not known.'],
+  ['GOAL_NONE', {}, 'There is nothing to suggest right now: every step PvMCore follows is done, or its requirements are not known.'],
   ['REQ_MARKED', { text: 'Easy Kourend & Kebos Diary' }, 'Easy Kourend & Kebos Diary: you marked this as done.'],
   ['REQ_BOOSTABLE', { skill: 'Crafting', boostable: true }, 'The wiki says Crafting may be boosted for this.'],
   ['REQ_BOOSTABLE', { skill: 'Ranged', boostable: false }, 'The wiki says Ranged cannot be boosted for this.'],
@@ -2062,8 +2062,8 @@ const SENTENCES = [
   ['QUEST_NOT_IN_GUIDE', {}, "The wiki's Optimal quest guide does not list this quest."],
   ['QUEST_IRONMAN', { text: 'The test ore must be mined by hand.' }, 'For ironmen the wiki notes: The test ore must be mined by hand.'],
   ['DIARY_UNKNOWN', {}, 'Which diary tiers are done is not known: they come from the Account Data Exporter plugin in RuneLite. Until then you can mark a tier you have done.'],
-  ['DIARY_TIERS_ONLY', {}, 'The Account Data Exporter sends which tiers are done, not which tasks, so GearScape shows what each tier needs and not the tasks you have done.'],
-  ['DIARY_CLOSEST', {}, "Closest for your account by GearScape's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known."],
+  ['DIARY_TIERS_ONLY', {}, 'The Account Data Exporter sends which tiers are done, not which tasks, so PvMCore shows what each tier needs and not the tasks you have done.'],
+  ['DIARY_CLOSEST', {}, "Closest for your account by PvMCore's estimate, as in Next steps: the tiers not done that are most nearly met and take least time. A requirement only you can confirm does not keep a tier out; it is shown as not known."],
   ['DIARY_GAP', { quests: 2, levels: 8, skills: 2, other: 0, unknown: 3, xp: 123456 }, 'Still missing: 2 quests, 8 levels across 2 skills, 123,456 experience in all. 3 requirements are not known.'],
   ['DIARY_GAP', { quests: 1, levels: 1, skills: 1, other: 1, unknown: 1 }, 'Still missing: 1 quest, 1 other requirement, 1 level in 1 skill. 1 requirement is not known.'],
   ['DIARY_GAP', { quests: 0, levels: 0, skills: 0, other: 0, unknown: 1 }, 'Nothing known is missing. 1 requirement is not known.'],
@@ -2078,12 +2078,12 @@ const SENTENCES = [
   ['CA_TASK_DONE', { done: true }, 'Done.'],
   ['CA_TASK_DONE', { done: false }, 'Not done yet.'],
   ['CA_TASK_DONE', {}, 'Whether you have done it is not known.'],
-  ['CA_TASKS_OFF', {}, "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and GearScape shows which tasks are left."],
+  ['CA_TASKS_OFF', {}, "The Account Data Exporter sends which Combat Achievement tasks are done only while its option “Combat achievement task list” is on. Turn it on in the plugin's settings in RuneLite, and PvMCore shows which tasks are left."],
   ['CA_POINTS', { points: 259 }, 'You have 259 Combat Achievement points.'],
   ['CA_POINTS', { points: 1 }, 'You have 1 Combat Achievement point.'],
   ['CA_NEXT', { need: 177, tier: 'Hard' }, '177 more for the Hard tier.'],
   ['CA_ALL', {}, 'Every tier is reached.'],
-  ['CA_THRESHOLD_UNKNOWN', { tier: 'Grandmaster' }, 'GearScape could not read from the wiki how many points the Grandmaster tier needs.'],
+  ['CA_THRESHOLD_UNKNOWN', { tier: 'Grandmaster' }, 'PvMCore could not read from the wiki how many points the Grandmaster tier needs.'],
   ['CA_POINTS_RULE', { easy: 1, medium: 2, hard: 3, elite: 4, master: 5, grandmaster: 6 }, 'The wiki gives each task points by its tier: Easy 1, Medium 2, Hard 3, Elite 4, Master 5, Grandmaster 6.'],
   ['CA_GROUP_LEFT', { n: 4, points: 14 }, '4 tasks left here, worth 14 points.'],
   ['CA_GROUP_LEFT', { n: 1, points: 1 }, '1 task left here, worth 1 point.'],
@@ -2091,8 +2091,8 @@ const SENTENCES = [
   ['CA_GROUP_UNKNOWN', { n: 1 }, '1 task here; whether it is done is not known.'],
   ['CA_COMPLETION', { pct: 42.25 }, 'The wiki says 42.3% of the players it counts have done this task.'],
   ['CA_ORDER', { order: 'completion' }, "Most commonly completed first, by the wiki's figures."],
-  ['CA_ORDER', { order: 'tier' }, "Easiest tier first, then in the wiki's order: GearScape has no figure of how often players complete these tasks."],
-  ['CA_NO_SETUP', { monster: 'Test Wyrm' }, 'GearScape has no setup for Test Wyrm.'],
+  ['CA_ORDER', { order: 'tier' }, "Easiest tier first, then in the wiki's order: PvMCore has no figure of how often players complete these tasks."],
+  ['CA_NO_SETUP', { monster: 'Test Wyrm' }, 'PvMCore has no setup for Test Wyrm.'],
   ['MILESTONE_HAVE', { how: 'found' }, 'Found in your synced bank.'],
   ['MILESTONE_HAVE', { how: 'quest' }, 'Your account has done what gives it.'],
   ['MILESTONE_HAVE', { how: 'slayer' }, 'The Slayer reward shop shows it bought.'],
@@ -2135,23 +2135,23 @@ const SENTENCES = [
   [
     'UPGRADE_HIDDEN',
     { unmet: 12, unread: 3 },
-    '12 items are left out because you cannot wear them yet, 3 because GearScape has not read what they need.',
+    '12 items are left out because you cannot wear them yet, 3 because PvMCore has not read what they need.',
   ],
   ['UPGRADE_HIDDEN', { unmet: 1 }, '1 item is left out because you cannot wear it yet.'],
-  ['UPGRADE_HIDDEN', { unread: 1 }, '1 item is left out because GearScape has not read what it needs.'],
+  ['UPGRADE_HIDDEN', { unread: 1 }, '1 item is left out because PvMCore has not read what it needs.'],
   [
     'UPGRADE_HIDDEN',
     { unmet: 2, unread: 1, unknown: 4, noGoal: 1 },
-    '2 items are left out because you cannot wear them yet, 1 because GearScape has not read what it needs, 4 because the sync does not tell whether you can wear them, 1 because it cannot be traded and GearScape has no goal that leads to it.',
+    '2 items are left out because you cannot wear them yet, 1 because PvMCore has not read what it needs, 4 because the sync does not tell whether you can wear them, 1 because it cannot be traded and PvMCore has no goal that leads to it.',
   ],
   [
     'UPGRADE_HIDDEN',
     { noGoal: 46 },
-    '46 items are left out because they cannot be traded and GearScape has no goal that leads to them.',
+    '46 items are left out because they cannot be traded and PvMCore has no goal that leads to them.',
   ],
   // An ironman's: no word of trading.
-  ['UPGRADE_HIDDEN', { noGoal: 3, ironman: true }, '3 items are left out because GearScape has no goal that leads to them.'],
-  ['UPGRADE_HIDDEN', { unmet: 2, noGoal: 1, ironman: true }, '2 items are left out because you cannot wear them yet, 1 because GearScape has no goal that leads to it.'],
+  ['UPGRADE_HIDDEN', { noGoal: 3, ironman: true }, '3 items are left out because PvMCore has no goal that leads to them.'],
+  ['UPGRADE_HIDDEN', { unmet: 2, noGoal: 1, ironman: true }, '2 items are left out because you cannot wear them yet, 1 because PvMCore has no goal that leads to it.'],
   ['UPGRADE_NONE', {}, 'Nothing was found that the wiki lists above your gear and that you can wear now.'],
   // The groups of Next steps under their headings there.
   ['UPGRADE_EARN_STEP', { step: 'now' }, 'Its goal stands in Next steps under Do now.'],
@@ -2162,7 +2162,7 @@ const SENTENCES = [
   ['FOCUS_SETUP_COVERAGE', { filled: 5, listed: 11 }, 'Your synced bank covers 5 of 11 setup slots.'],
   ['FOCUS_PREPARED', {}, "You're ready \u2014 nothing left to prepare."],
   ['FOCUS_COMPLETED', {}, 'Done.'],
-  ['FOCUS_OPTIONAL_PREMIUM', {}, 'Full equipment suggestions are part of GearScape Premium.'],
+  ['FOCUS_OPTIONAL_PREMIUM', {}, 'Full equipment suggestions are part of PvMCore Premium.'],
   ['FOCUS_GONE', {}, 'This focus is no longer available. Choose a new one.'],
   ['FOCUS_READY', {}, 'You meet every requirement \u2014 ready to start.'],
   ['FOCUS_NEEDS_INPUT', {}, 'Needs your answer.'],
@@ -2861,7 +2861,7 @@ describe('reasons: Getting there', () => {
       .toBe('Suggested way to Callisto: Games necklace, then Wilderness obelisk.');
     // The other lists of the section are joined as every list is.
     expect(sentenceOf('ROUTE_ONLY_CONNECTORS', { methods: ['Charter ship'] }))
-      .toBe('This way names only Charter ship, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked.');
+      .toBe('This way names only Charter ship, which need nothing; PvMCore cannot tell what the rest of the way needs, so it is not checked.');
     // before counts ways: a whole number from 0, and 0 is a value.
     expect(() => reason('ROUTE_SUGGESTED', {})).toThrow(TypeError);
     expect(() => reason('ROUTE_SUGGESTED', { before: -1 })).toThrow(RangeError);
@@ -3188,7 +3188,7 @@ describe('reasons: Wilderness risk', () => {
       .toBe('Helm of Neitiznot: about 44.8K gp, more than your limit of 50,000 gp for an item that is not kept.');
     expect(sentenceOf('RISK_LOSS_PRICE', { gp: 6812 })).toBe('If it is not kept: about 6.81K gp.');
     // The game's value of an untradeable item is a figure of the wiki, written in full.
-    expect(sentenceOf('RISK_LOSS_UNKNOWN', { value: 100000 })).toBe('Not counted: it cannot be traded and GearScape has no wiki rule for it. The game values it at 100,000 gp.');
+    expect(sentenceOf('RISK_LOSS_UNKNOWN', { value: 100000 })).toBe('Not counted: it cannot be traded and PvMCore has no wiki rule for it. The game values it at 100,000 gp.');
     expect(sentenceOf('KEEP_EMPTY', { why: 'riskLimit', limit: 10000 })).toContain('your limit of 10,000 gp');
     // A limit, a value, a level or a price that is no number is refused.
     expect(() => reason('RISK_MODE', { kept: 3, limit: '25,000' })).toThrow(TypeError);
@@ -3204,7 +3204,7 @@ describe('reasons: Wilderness risk', () => {
     // forms above; only what the plan adds is spelt out here.
     const AMMO_RULE = ' Ammunition is picked so that 100 of it cost 25,000 gp or less where such is found.';
     expect(sentenceOf('RISK_WEAPON_UNKEPT', { item: 'Abyssal whip', gp: 786126.5, role: 'cheapest', limit: 25000 })).toBe(
-      "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Abyssal whip. About 786K gp of the figure is the weapon.",
+      "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so PvMCore picks the one that costs least: Abyssal whip. About 786K gp of the figure is the weapon.",
     );
     expect(sentenceOf('RISK_MODE', { kept: 0, limit: 25000 })).toBe(
       `Picked for risk: nothing is kept with this setting, so everything you wear costs 25,000 gp or less to lose, the weapon too where one of the wiki's list for this setup is found that does.${AMMO_RULE}`,
@@ -3222,13 +3222,13 @@ describe('reasons: Wilderness risk', () => {
     // says the weapon is never swapped.
     expect(sentenceOf('RISK_MODE', { kept: 0, limit: 25000 })).not.toContain('never swapped');
     const ammoOver = sentenceOf('RISK_AMMO', { item: 'Ruby dragon bolts (e)', gp: 2768, stack: 100, stackGp: 276800, limit: 25000, over: true });
-    expect(ammoOver.endsWith(" No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so GearScape picks the one that costs least.")).toBe(true);
+    expect(ammoOver.endsWith(" No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so PvMCore picks the one that costs least.")).toBe(true);
     expect(sentenceOf('RISK_AMMO_NO_PRICE', { item: 'Test bolts', stack: 100, limit: 25000 }))
-      .toBe('Not in the figure: GearScape has no price for Test bolts, so it could not hold this ammunition to your limit of 25,000 gp for 100.');
+      .toBe('Not in the figure: PvMCore has no price for Test bolts, so it could not hold this ammunition to your limit of 25,000 gp for 100.');
     expect(sentenceOf('SKIP_RISK_AMMO', { item: 'Ruby dragon bolts (e)', gp: 276800, stack: 100, limit: 25000 }))
       .toBe('Ruby dragon bolts (e): 100 of them cost about 277K gp, more than your limit of 25,000 gp.');
     expect(sentenceOf('SKIP_RISK_AMMO', { item: 'Test bolts', stack: 100, limit: 25000 }))
-      .toBe('Test bolts: GearScape has no price for it, so it cannot tell whether 100 of them cost 25,000 gp or less.');
+      .toBe('Test bolts: PvMCore has no price for it, so it cannot tell whether 100 of them cost 25,000 gp or less.');
     // WILDERNESS_TASK: the master where one is given, today's sentence; else the location.
     expect(sentenceOf('WILDERNESS_TASK', { master: 'Krystilia', location: 'Wilderness' })).toBe('Krystilia assigned this task, so it must be done in the Wilderness.');
     expect(sentenceOf('WILDERNESS_TASK', { location: 'Wilderness Slayer Cave' })).toBe('This task is for Wilderness Slayer Cave, so it must be done in the Wilderness.');
@@ -3257,7 +3257,7 @@ describe('reasons: Wilderness risk', () => {
     // Every estimate says it is one.
     const estimates = SENTENCES.filter(([code]) => WILDERNESS_CODES.includes(code) && REASON_CODES[code].provenance === 'ESTIMATE');
     expect([...new Set(estimates.map(([code]) => code))].sort()).toEqual(['RISK_BUY', 'RISK_INV_TOTAL', 'RISK_KEPT', 'RISK_KEPT_FREE', 'RISK_LOSS_PRICE', 'RISK_REQUIRED_BUY', 'RISK_TOTAL']);
-    for (const [code, params] of estimates) expect(sentenceOf(code, params), code).toMatch(/GearScape's prices|\babout\b/);
+    for (const [code, params] of estimates) expect(sentenceOf(code, params), code).toMatch(/PvMCore's prices|\babout\b/);
   });
 
   it('reasons: RISK_PVM_DEATH approach speaks of an instance and of the gravestone bug', () => {
@@ -3418,7 +3418,7 @@ describe('reasons: upgrades', () => {
   });
 
   it('reasons: UPGRADE_HIDDEN leaves out what it has none of, and is refused where nothing is left out', () => {
-    expect(sentenceOf('UPGRADE_HIDDEN', { unmet: 0, unread: 2, unknown: 0, noGoal: 0 })).toBe('2 items are left out because GearScape has not read what they need.');
+    expect(sentenceOf('UPGRADE_HIDDEN', { unmet: 0, unread: 2, unknown: 0, noGoal: 0 })).toBe('2 items are left out because PvMCore has not read what they need.');
     for (const params of [{ unmet: 0 }, { unmet: 0, unread: 0, unknown: 0, noGoal: 0 }, { unmet: -1 }, { unread: 1.5 }]) {
       expect(() => reason('UPGRADE_HIDDEN', params), JSON.stringify(params)).toThrow(RangeError);
     }

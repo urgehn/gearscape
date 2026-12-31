@@ -479,7 +479,7 @@ describe('upgrades: what can be worn', () => {
     const model = await upgradesOf(holding(FILLED), bosses({ neck: ['Amulet of fury', 'Amulet of glory'] }), { wear: { rows: [row] } });
 
     expect(namesOf(model)).toEqual([]);
-    expect(reasonSentence(model.hidden)).toBe('2 items are left out because GearScape has not read what they need.');
+    expect(reasonSentence(model.hidden)).toBe('2 items are left out because PvMCore has not read what they need.');
     expect(reasonSentence(model.none)).toBe('Nothing was found that the wiki lists above your gear and that you can wear now.');
   });
 });
@@ -592,7 +592,7 @@ describe('upgrades: to earn', () => {
     ]);
     // The Dragon gloves, the Avernic defender and the faceguard: a milestone that takes the better item for
     // its own is no way to that item.
-    expect(reasonSentence(model.hidden)).toBe('3 items are left out because they cannot be traded and GearScape has no goal that leads to them.');
+    expect(reasonSentence(model.hidden)).toBe('3 items are left out because they cannot be traded and PvMCore has no goal that leads to them.');
   });
 
   it('what can be earned now stands first, in the order of the groups of Next steps, and says where its goal stands', async () => {
@@ -637,7 +637,7 @@ describe('upgrades: to earn', () => {
     expect(JSON.stringify(model)).not.toMatch(/\bbuy|bought|"price":\d/i);
     // What it leaves out it leaves out for want of a goal: no word of trading, which is no way of his (ruling 5).
     expect(model.hidden.params).toEqual({ noGoal: 3, ironman: true });
-    expect(reasonSentence(model.hidden)).toBe('3 items are left out because GearScape has no goal that leads to them.');
+    expect(reasonSentence(model.hidden)).toBe('3 items are left out because PvMCore has no goal that leads to them.');
   });
 
   it('one goal stands once, with the better of the items it gives', async () => {

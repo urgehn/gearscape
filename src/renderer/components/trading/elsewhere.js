@@ -8,12 +8,12 @@ import { recordMarket } from '../market/question.js';
 import { MARKET_NAMES } from '../market/words.js';
 import { button, gp } from './parts.js';
 
-const UNKNOWN = "GearScape doesn't know where";
+const UNKNOWN = "PvMCore doesn't know where";
 const whereText = (market) => (Object.hasOwn(MARKET_NAMES, market) ? MARKET_NAMES[market] : UNKNOWN);
 
 const NO_PROFIT = Object.freeze({
-  main: 'Main game. Its profit is back once GearScape has prices for this character.',
-  hardcore: 'Hardcore Worlds. GearScape counts no profit on this trade.',
+  main: 'Main game. Its profit is back once PvMCore has prices for this character.',
+  hardcore: 'Hardcore Worlds. PvMCore counts no profit on this trade.',
   unknown: `${UNKNOWN} this was, so it counts no profit on it.`,
 });
 // Why the page of such a trade has no profit. '' for one that has its figures.
@@ -58,7 +58,7 @@ export function elsewhereTrades({ elsewhere, elsewhereCount, noPrices, marketVie
   const isAll = noPrices !== null;
   if (!isAll && elsewhere.length === 0) return '';
   const title = isAll ? 'Your trades' : 'Trades outside the main game';
-  const text = isAll ? 'You can still write down your trades here. GearScape counts no profit on them.' : "These aren't counted in your profit.";
+  const text = isAll ? 'You can still write down your trades here. PvMCore counts no profit on them.' : "These aren't counted in your profit.";
   const rows = elsewhere.length === 0 ? '' : html`<div class="getrade-table" data-sideways><table class="data-table"><thead><tr><th>Item</th><th>Where</th><th>Finished</th><th class="num">Bought</th><th class="num" title="Before tax">Sold</th><th></th></tr></thead><tbody>${elsewhere.map((trade, i) => rowOf(trade, state, marketView, i === state.elsewhereFrom))}</tbody></table></div>`;
   const finished = elsewhere.filter(({ status }) => status !== 'open').length;
   const more = elsewhereCount - elsewhere.length;

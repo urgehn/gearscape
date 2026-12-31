@@ -47,7 +47,7 @@ const PROBLEMS = {
   'no-trade': 'This trade is no longer there.',
   'no-item': 'The item could not be found. Check your connection and try again.',
   full: 'There is no room for more trades or records here. Delete old ones first.',
-  'newer-file': 'These trades were saved by a newer version of GearScape. Update GearScape to change them.',
+  'newer-file': 'These trades were saved by a newer version of PvMCore. Update PvMCore to change them.',
   'not-saved': 'It could not be saved on this computer, so nothing was changed. Try again.',
 };
 export const problemText = (code) => PROBLEMS[code] ?? 'That did not work, and nothing was changed. Try again.';

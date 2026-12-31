@@ -1186,7 +1186,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     // whole inventory where the page has none, and a table of a style the page packs for borrows its grid.
     const packedMelee = of(ofBank('mid'), banshees, 'Melee');
     expect(packedMelee.checklist).toBeNull();
-    expect(packedMelee.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by GearScape', 'gearscape']]);
+    expect(packedMelee.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by PvMCore', 'gearscape']]);
     // Of 25 slots of supplies half are restores (12.5, so 13): the mid bank's 10 Super restores, then 3 Prayer potions.
     expect(packedMelee.inventories[0].trip.added.map((each) => [each.ref.wikiName, each.n, each.what])).toEqual([
       ['Dragon dagger', 1, 'special'], ['Super combat potion', 1, 'boost'], ['Super restore', 10, 'restore'], ['Prayer potion', 3, 'restore'], ['Shark', 12, 'food'],
@@ -1195,7 +1195,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     // The general Ranged table borrows nothing of the Wilderness table off a Wilderness task: its cannon,
     // its antipoison and its seed pod are for that place.
     const ranged = of(ofBank('mid'), banshees, 'Ranged');
-    expect(ranged.inventories.map((each) => [each.label, each.source, each.trip.lines[0]])).toEqual([['Packed by GearScape', 'gearscape', reason('TRIP_NO_WIKI', {})]]);
+    expect(ranged.inventories.map((each) => [each.label, each.source, each.trip.lines[0]])).toEqual([['Packed by PvMCore', 'gearscape', reason('TRIP_NO_WIKI', {})]]);
     expect(ranged.checklist).toBeNull();
 
     for (const mode of ['recommended']) {
@@ -1320,7 +1320,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(checkSetup(listed, ctx, callFor(bare, bare.variants[0]))).toEqual([]);
     const packed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'bank');
     expect(packed.checklist).toBeNull();
-    expect(packed.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by GearScape', 'gearscape']]);
+    expect(packed.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by PvMCore', 'gearscape']]);
     expect(packed.inventories[0].trip.lines[0]).toEqual(reason('TRIP_NO_WIKI', {}));
     expect(checkSetup(packed, ctx, callFor(bare, bare.variants[0]))).toEqual([]);
     // A skilling boss does not: food and a boost for a fight say nothing of catching fish.
@@ -1377,7 +1377,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
       { label: 'Ranged', slots: RANGED },
       { label: 'Ranged (Wilderness Slayer)', slots: RANGED, grids: [{ label: 'Ranged (Wilderness Slayer)', cells: ['Cannon base', 'Royal seed pod', 'Shark'] }] },
     ]);
-    expect(packedFor(general, 'Ranged')).toEqual(['Packed by GearScape']);
+    expect(packedFor(general, 'Ranged')).toEqual(['Packed by PvMCore']);
     expect(packedFor(general, 'Ranged', { wildernessTask: true })).toEqual(['Ranged (Wilderness Slayer)']);
   });
 
@@ -1447,7 +1447,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(of(ofBank('mid'), catalogue.entry('Banshees').activity, 'Melee').notes[0]).toEqual(reason('VARIANT_GENERIC', { task: 'Banshees' }));
   });
 
-  it('buildSetup: an unknown task says that GearScape has no data for it, by its raw name', () => {
+  it('buildSetup: an unknown task says that PvMCore has no data for it, by its raw name', () => {
     const { activity: unknown } = slayerCatalogue().unknown();
     expect(unknown).toMatchObject({ id: 'slayer:unknown', title: 'Unknown task' });
 
@@ -1461,7 +1461,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
       }
     }
     const melee = of(ofBank('mid'), unknown, 'Melee', { unknownName: 'Frost nagua' });
-    expect(sentences([melee.notes[0]])).toEqual(["GearScape has no data for the task “Frost nagua”. This is the wiki's general Slayer setup."]);
+    expect(sentences([melee.notes[0]])).toEqual(["PvMCore has no data for the task “Frost nagua”. This is the wiki's general Slayer setup."]);
     expect(melee.notes[0]).toMatchObject({ severity: 'warn', provenance: 'RULE' });
     // The account is on that task, whatever it is called: the task-only items of the general tables are worn.
     expect(melee.notes).toContainEqual(reason('ON_TASK', { task: 'Frost nagua' }));
@@ -1471,7 +1471,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(melee.required).toEqual([]);
     // From the bank GearScape packs the trip where the list would stand (trip.js).
     expect(melee.checklist).toBeNull();
-    expect(melee.inventories.map((each) => each.label)).toEqual(['Packed by GearScape']);
+    expect(melee.inventories.map((each) => each.label)).toEqual(['Packed by PvMCore']);
 
     // Asked for without a task there is no name to say it with: neither sentence stands.
     const nameless = of(ofBank('mid'), unknown, 'Melee', { onTask: false });

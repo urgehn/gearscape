@@ -224,16 +224,16 @@ describe('the page, with what it is told', () => {
   const textOf = (markup) => toString(markup).replaceAll('&#39;', "'");
   const STATES = [
     ['of the main game', MAIN, {}, null, 'Plays on: Main game, seen in the game'],
-    ['of Hardcore Worlds', HARDCORE, {}, 'GearScape has no prices for Hardcore Worlds yet', 'Plays on: Hardcore Worlds, seen in the game'],
+    ['of Hardcore Worlds', HARDCORE, {}, 'PvMCore has no prices for Hardcore Worlds yet', 'Plays on: Hardcore Worlds, seen in the game'],
     ['chosen by the player', NOW_MAIN, {}, null, 'Plays on: Main game, chosen by you'],
-    ['not known yet', EMPTY, {}, "GearScape doesn't know yet where Test Main plays", 'Plays on: not known'],
+    ['not known yet', EMPTY, {}, "PvMCore doesn't know yet where Test Main plays", 'Plays on: not known'],
     ['asked', EMPTY, { isPlaying: false }, 'Where does Test Main play?', 'Plays on: not known'],
     ['asked of one on the list', EMPTY, { isPlaying: false, listed: true }, "You're listed on the Hardcore Worlds hiscores", 'Plays on: not known'],
-    ['not sure', UNSURE, {}, "There are no prices, because GearScape doesn't know where Test Main plays.", 'Plays on: not known'],
+    ['not sure', UNSURE, {}, "There are no prices, because PvMCore doesn't know where Test Main plays.", 'Plays on: not known'],
     ['moved', MOVED, {}, 'played on Hardcore Worlds and is now on an ordinary world', 'Plays on: not known'],
     ['said the main game', SAID_MAIN, {}, 'You chose the main game for Test Main', 'Plays on: not known'],
     ['said Hardcore Worlds', SAID_HARDCORE, {}, 'You chose Hardcore Worlds for Test Main', 'Plays on: not known'],
-    ['lost its past', LOST_MAIN, {}, null, 'GearScape lost what it knew about where Test Main played'],
+    ['lost its past', LOST_MAIN, {}, null, 'PvMCore lost what it knew about where Test Main played'],
   ];
 
   it.each(STATES)('draws one that is %s', (_state, file, given, question, line) => {

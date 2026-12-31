@@ -16,7 +16,7 @@ import { appEnv, leftovers, notThrowaway } from '../../scripts/update-check/guar
 import { main as giveNumber, numbered } from '../../scripts/update-check/old-version.mjs';
 import { CHANGES, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
 import { createReport, markdown, trail } from '../../scripts/update-check/report.mjs';
-import { channelFileOf, checkInstaller, chooseVersions, compareVersions, feedVersions, isOffered, readChannelFile, updateChannelFor } from '../../scripts/update-check/versions.mjs';
+import { INSTALLER, channelFileOf, checkInstaller, chooseVersions, compareVersions, feedVersions, installerIn, isOffered, productOf, readChannelFile, updateChannelFor } from '../../scripts/update-check/versions.mjs';
 import { mainProcesses, smokeVerdict } from '../../scripts/update-check/windows.mjs';
 import { createExchangeNotes } from '../../src/main/exchange/notes.js';
 import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
@@ -116,6 +116,17 @@ describe('the two versions of a run', () => {
   it('are the newest public release and the one before it', () => {
     expect(pick({ releases: PUBLIC })).toEqual(['2.4.2-beta.9', '2.4.2-beta.10']);
     expect(pick({ releases: PUBLIC, from: '', expect: '' })).toEqual(['2.4.2-beta.9', '2.4.2-beta.10']);
+  });
+
+  // The app was called GearScape up to 2.4.2-beta.17, and its installer with it.
+  it('may have an installer of either name, which says what Windows calls the version', () => {
+    const renamed = release('2.4.2-beta.11', { assets: ['PvMCore-Setup.exe', 'PvMCore-Setup.exe.blockmap', 'beta.yml'] });
+    const chosen = chooseVersions({ releases: [...PUBLIC, renamed] });
+    expect([chosen.from, chosen.expect].map(({ version, assets }) => [version, installerIn(assets), productOf(installerIn(assets))])).toEqual([
+      ['2.4.2-beta.10', 'GearScape-Setup.exe', 'GearScape'],
+      ['2.4.2-beta.11', 'PvMCore-Setup.exe', 'PvMCore'],
+    ]);
+    expect(readFileSync(new URL('../../electron-builder.yml', import.meta.url), 'utf8')).toContain(`artifactName: ${INSTALLER.replace('.exe', '.${ext}')}\n`);
   });
 
   it('can be named, as a version or as a tag', () => {
@@ -840,7 +851,7 @@ describe('a version that was built here', () => {
       const kept = path.join(dir, 'local', KEPT.folder);
       for (const folder of [built, kept]) mkdirSync(folder, { recursive: true });
       const installer = Buffer.from('the installer');
-      writeFileSync(path.join(built, 'GearScape-Setup.exe.blockmap'), 'its block map');
+      writeFileSync(path.join(built, 'PvMCore-Setup.exe.blockmap'), 'its block map');
       const keep = () => keepBlockMap({ local: path.join(dir, 'local'), folder: built, installer });
       expect(keep).toThrow(/installer\.exe/);
       writeFileSync(path.join(kept, 'installer.exe'), 'another one');

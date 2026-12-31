@@ -25,7 +25,7 @@ describe('getConnected', () => {
       [null, 'Or add an account by name'],
     ]);
     // The way to the setting of RuneLite's folder, to the Plugin Hub, and the field of a name.
-    expect(markup).toContain('RuneLite was not found. GearScape looks in its usual folder; another one can be set. <button type="button" class="link" data-action="nav" data-view="settings">RuneLite folder</button>');
+    expect(markup).toContain('RuneLite was not found. PvMCore looks in its usual folder; another one can be set. <button type="button" class="link" data-action="nav" data-view="settings">RuneLite folder</button>');
     expect(markup).toContain(`<button type="button" class="link" data-action="open-external" data-url="${PLUGIN_HUB}">Plugin Hub</button>`);
     expect(markup).toContain('It brings the bank, the gear and the Slayer task.');
     expect(markup).toContain('data-input="rsn" data-enter="add-account"');
@@ -49,11 +49,11 @@ describe('getConnected', () => {
     expect(steps(draw({})).map(([done]) => done)).toEqual([false, false, null]);
   });
 
-  it('says above the steps when accounts GearScape knows are hidden, with the way to them in Settings', () => {
+  it('says above the steps when accounts PvMCore knows are hidden, with the way to them in Settings', () => {
     const manage = '<button type="button" class="link" data-action="account-manage">Manage accounts</button>';
 
-    expect(draw({ hidden: 3 })).toContain(`<div class="card-title">Get connected</div></div><div class="connect-hidden">3 accounts GearScape knows are hidden and not shown. ${manage}</div><ol class="connect-steps">`);
-    expect(draw({ hidden: 1 })).toContain(`<div class="connect-hidden">One account GearScape knows is hidden and not shown. ${manage}</div>`);
+    expect(draw({ hidden: 3 })).toContain(`<div class="card-title">Get connected</div></div><div class="connect-hidden">3 accounts PvMCore knows are hidden and not shown. ${manage}</div><ol class="connect-steps">`);
+    expect(draw({ hidden: 1 })).toContain(`<div class="connect-hidden">One account PvMCore knows is hidden and not shown. ${manage}</div>`);
     for (const hidden of [0, null, undefined, -1, 1.5, '2']) expect(draw({ hidden })).not.toContain('connect-hidden');
   });
 

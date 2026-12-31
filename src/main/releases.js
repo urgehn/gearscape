@@ -83,14 +83,14 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
   async function askFeed() {
     const { text, date } = await http.ask(`${base}.atom`, { noStore: true }, async (response) => ({ text: await response.text(), date: Date.parse(response.headers.get('date') ?? '') }));
     const times = readFeed(text);
-    if (times.size === 0) throw new Error('The list of releases on GitHub names no version of GearScape');
+    if (times.size === 0) throw new Error('The list of releases on GitHub names no version of PvMCore');
     return { times, sentAt: Number.isFinite(date) ? date : now() };
   }
 
   async function askLatest() {
     const release = await http.getJson(`${base}/latest`, { noStore: true });
     const version = TAG.exec(release?.tag_name ?? '')?.[1];
-    if (version === undefined || isBeta(version)) throw new Error(`The latest release on GitHub is no stable version of GearScape: ${release?.tag_name}`);
+    if (version === undefined || isBeta(version)) throw new Error(`The latest release on GitHub is no stable version of PvMCore: ${release?.tag_name}`);
     return version;
   }
 
@@ -165,7 +165,7 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
       // electron-updater downloads the whole installer when it has no block map to go by.
       else if (lacks === 'block map') return { state: 'ready', info };
       // An old tag without a release counts for nothing. Anything else is no reason to say that this is the newest version.
-      else if (lacks === 'files') unfit ??= Object.assign(new Error(`GearScape ${version} cannot be installed: ${why}`), { unfit: true });
+      else if (lacks === 'files') unfit ??= Object.assign(new Error(`PvMCore ${version} cannot be installed: ${why}`), { unfit: true });
     }
     // A release is a draft until its files are up. Until then GitHub calls the one before it the latest, and
     // only the feed knows of the new one, by its tag.

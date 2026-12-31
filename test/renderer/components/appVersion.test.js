@@ -38,9 +38,9 @@ describe('the version at the foot of the sidebar', () => {
 
 it('About says when it was updated here, when the build was made and from what', () => {
   expect(toString(versionLines(INSTALLED, BUILD))).toBe(
-    '<div class="setting-line"><strong>GearScape 2.1.0</strong><br>Updated 12 Dec 2026, 14:20. Built 12 Dec 2026, 13:05 (abc1234).</div>',
+    '<div class="setting-line"><strong>PvMCore 2.1.0</strong><br>Updated 12 Dec 2026, 14:20. Built 12 Dec 2026, 13:05 (abc1234).</div>',
   );
-  expect(toString(versionLines(null, { version: '2.1.0', builtAt: null, commit: null }))).toBe('<div class="setting-line"><strong>GearScape 2.1.0</strong></div>');
+  expect(toString(versionLines(null, { version: '2.1.0', builtAt: null, commit: null }))).toBe('<div class="setting-line"><strong>PvMCore 2.1.0</strong></div>');
 });
 
 describe('what is new', () => {
@@ -56,7 +56,7 @@ describe('what is new', () => {
 
   it('stands on a card with a button to put it away; no card without news', () => {
     const markup = toString(newsCard({ installed: INSTALLED, newsSeen: null }, BUILD, LIST));
-    expect(markup).toContain('GearScape is updated to 2.1.0');
+    expect(markup).toContain('PvMCore is updated to 2.1.0');
     expect(markup).toContain('data-action="news-seen">Got it</button>');
     expect(markup).toContain('<li>Second</li><li>Third &lt;b&gt;</li><li>First</li>');
     expect(newsCard({ installed: INSTALLED, newsSeen: '2.1.0' }, BUILD, LIST)).toBe('');

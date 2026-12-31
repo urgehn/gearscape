@@ -19,13 +19,13 @@ const BANK_UNKNOWN_TEXT = 'Open your bank once in RuneLite, then log out or inst
 // What brings the bank in. That is another thing where a look at it was kept out: the next one would be too.
 export const bankUnknownText = ({ watch }) => leftOutText(watch?.keptOut) || BANK_UNKNOWN_TEXT;
 const WORN_UNKNOWN_TEXT = 'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
-const PLUGIN_USE_TEXT = ' It also shows GearScape which gear you use.';
+const PLUGIN_USE_TEXT = ' It also shows PvMCore which gear you use.';
 const NO_ITEM_DATA_TEXT = 'Item data from the OSRS Wiki is not available yet, so gear cannot be listed. Check the connection, then use Update wiki data under Settings.';
 const NO_PRICE_DATA_TEXT = 'Prices from the OSRS Wiki are not available yet, so no item has a price and there is no total value. Check the connection, then use Update wiki data under Settings.';
 const UNREAD_TEXTS = Object.freeze({
-  book: 'GearScape could not read your purchases and marks, so what you paid is unknown and there is nothing under Worth a look.',
-  use: 'GearScape could not read the days you used your gear, so its use is unknown.',
-  trades: 'GearScape could not read My Trades, so purchases recorded there are missing.',
+  book: 'PvMCore could not read your purchases and marks, so what you paid is unknown and there is nothing under Worth a look.',
+  use: 'PvMCore could not read the days you used your gear, so its use is unknown.',
+  trades: 'PvMCore could not read My Trades, so purchases recorded there are missing.',
 });
 
 const sourceOf = ({ sources }, name) => sources.find(({ section }) => section === name) ?? null;
@@ -99,7 +99,7 @@ function paidText(view) {
   if (ironman || paidItems === null || isWithoutPrices(view)) return '';
   if (paidItems === 0) {
     const add = totals.missing > 0 ? html` <button type="button" class="btn btn-sm" id="gear-add-prices" data-action="gear-filter" data-filter="missing">Add purchase prices</button>` : '';
-    return html`<p class="gear-paid">No purchase prices yet. GearScape writes down what you buy from now on. You can add what you paid before.</p>${add}`;
+    return html`<p class="gear-paid">No purchase prices yet. PvMCore writes down what you buy from now on. You can add what you paid before.</p>${add}`;
   }
   const begin = html`You paid ${amount(paid)} for ${itemsText(paidItems)}.`;
   if (worth === null) return html`<p class="gear-paid">${begin} What ${paidItems === 1 ? 'it is' : 'they are'} worth now isn't known without prices.</p>`;
@@ -151,7 +151,7 @@ export function oldBank({ bank }, now) {
   const source = sourceOf(bank, 'bank');
   if (source === null || !isOldBank(source, now)) return '';
   const ago = formatAge(source.at, now);
-  const what = ageText(source.source, source.at, now) === ago ? `Your bank was last read ${ago}` : `Your bank last changed ${ago}, as far as GearScape can tell`;
+  const what = ageText(source.source, source.at, now) === ago ? `Your bank was last read ${ago}` : `Your bank last changed ${ago}, as far as PvMCore can tell`;
   return box(`${what}. What you see may be out of date: open your bank in RuneLite.`);
 }
 

@@ -333,7 +333,7 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
       // The last good value lets a loader fetch only what changed since.
       value = await defs[name].load(client, { previous: state.entry ? state.entry.value : null });
       // Stored, it would be past its time at once, and every view would start another download.
-      if (!isCurrent(name, value)) throw new WikiError(`the downloaded copy of ${name} lacks what this version of GearScape reads`);
+      if (!isCurrent(name, value)) throw new WikiError(`the downloaded copy of ${name} lacks what this version of PvMCore reads`);
     } catch (err) {
       state.error = messageOf(err);
       state.failedAt = now();

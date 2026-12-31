@@ -137,7 +137,7 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
     ]);
     expect(riskNotes(result)).toHaveLength(8);
     expect(reasonSentence(result.notes[3])).toBe(
-      "If another player kills you, about 26K gp is lost at GearScape's prices: everything you wear and carry here but the 3 most valuable items.",
+      "If another player kills you, about 26K gp is lost at PvMCore's prices: everything you wear and carry here but the 3 most valuable items.",
     );
     // Plain data: it crosses to the renderer as it is.
     expect(JSON.parse(JSON.stringify(result.risk))).toEqual(result.risk);
@@ -249,7 +249,7 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
       reason('RISK_WEAPON_UNKEPT', { item: 'Leaf-bladed battleaxe', gp: price(LEAF_BLADED_BATTLEAXE), role: 'cheapest', limit: LIMIT }),
     ]);
     expect(reasonSentence(noted(result, 'RISK_WEAPON_UNKEPT')[0])).toBe(
-      "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Leaf-bladed battleaxe. About 60K gp of the figure is the weapon.",
+      "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so PvMCore picks the one that costs least: Leaf-bladed battleaxe. About 60K gp of the figure is the weapon.",
     );
   });
 
@@ -272,7 +272,7 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
       reason('RISK_WEAPON_UNKEPT', { item: 'Dragon scimitar', gp: price(DRAGON_SCIMITAR), role: 'cheapestFill', limit: LIMIT }),
     ]);
     expect(reasonSentence(noted(result, 'RISK_WEAPON_UNKEPT')[0])).toMatch(
-      /^Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Dragon scimitar\. About .* gp of the figure is the weapon\.$/,
+      /^Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs 25,000 gp or less to lose, so PvMCore picks the one that costs least: Dragon scimitar\. About .* gp of the figure is the weapon\.$/,
     );
   });
 
@@ -538,7 +538,7 @@ describe('wildernessSetup: an inventory taken to the Wilderness', () => {
       reason('RISK_INV_ITEM', { item: 'Voidwaker', limit: LIMIT, gp: price(VOIDWAKER) }),
     ]);
     expect(reasonSentence(notes[1])).toBe(
-      "Ferocious gloves cannot be traded, GearScape has no wiki rule for what a player kill does to it, and the game values it at 100,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.",
+      "Ferocious gloves cannot be traded, PvMCore has no wiki rule for what a player kill does to it, and the game values it at 100,000 gp, more than your limit of 25,000 gp. In your inventory it counts among your most valuable items and can take the place of one that is meant to be kept.",
     );
   });
 
@@ -763,7 +763,7 @@ const slotsWith = (weapon, body) => ({
   weapon, shield: useless, head: useless, cape: useless, neck: useless, ammo: emptySlot({ why: 'notNeeded', weapon: 'Dragon mace' }), body, legs: useless, hands: useless, feet: useless, ring: useless,
 });
 const PACKED = {
-  label: 'Packed by GearScape', source: 'gearscape', orient: 'v', annotated: true, why: null,
+  label: 'Packed by PvMCore', source: 'gearscape', orient: 'v', annotated: true, why: null,
   cells: [
     {
       raw: null, ref: null, cls: null, clsText: null, qty: null, noted: false, need: null, have: null, status: 'trip', chosen: DAGGER,
@@ -819,7 +819,7 @@ const KEPT_ON = {
   },
 };
 
-describe('wildernessSetup: held back while GearScape cannot check what would be lost', () => {
+describe('wildernessSetup: held back while PvMCore cannot check what would be lost', () => {
   const small = (options, more) => {
     const act = syntheticActivity(TABLE);
     const ctx = { ...holding(held([DRAGON_MACE, FIGHTER_TORSO, DRAGON_DAGGER_P])), ...more };
@@ -893,9 +893,9 @@ describe('wildernessSetup: held back while GearScape cannot check what would be 
       expect(more, why).toEqual([]);
       return reasonSentence(entry);
     };
-    expect(saidFor('not-downloaded')).toBe('Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.');
+    expect(saidFor('not-downloaded')).toBe('Prices are not downloaded, so this setup could not be picked for risk. It is the setup PvMCore picks anywhere else.');
     for (const why of ['hardcore', 'unknown']) {
-      expect(saidFor(why), why).toBe('There are no prices for this character, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.');
+      expect(saidFor(why), why).toBe('There are no prices for this character, so this setup could not be picked for risk. It is the setup PvMCore picks anywhere else.');
       expect(saidFor(why), why).not.toMatch(/connection|download|main save|market/i);
     }
   });

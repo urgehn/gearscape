@@ -16,9 +16,9 @@
       "Bank now follows the Grand Exchange. What you sell comes off and what you buy is added by itself, also when an order is only partly done.",
       "Fixed gear you had sold still being counted, for example when it came out of your tackle box.",
       "Bank lists what you buy and sell on the Grand Exchange, gear or not, with price, tax, time and what each sale earned. It also shows what you earned in all.",
-      "When GearScape doesn't know what you paid for something you sold, it says so and leaves that sale out of the total.",
-      "GearScape now tells the main game from Hardcore Worlds. Where it isn't sure, it shows no prices or trade advice, and you can choose yourself.",
-      "When GearScape isn't sure that a save is your own, as in a League, it waits and asks you.",
+      "When PvMCore doesn't know what you paid for something you sold, it says so and leaves that sale out of the total.",
+      "PvMCore now tells the main game from Hardcore Worlds. Where it isn't sure, it shows no prices or trade advice, and you can choose yourself.",
+      "When PvMCore isn't sure that a save is your own, as in a League, it waits and asks you.",
       "An account is no longer removed because a hidden one has the same name."
     ]
   },
@@ -26,16 +26,16 @@
     "version": "2.4.2-beta.15",
     "date": "2026-12-27",
     "changes": [
-      "GearScape now keeps notes of every offer it sees in your Grand Exchange slots, not just gear. Nothing uses them yet: a later version may use them for your trades. They stay on your computer, and Help says what's in them and how to stop or delete them.",
+      "PvMCore now keeps notes of every offer it sees in your Grand Exchange slots, not just gear. Nothing uses them yet: a later version may use them for your trades. They stay on your computer, and Help says what's in them and how to stop or delete them.",
       "Fixed most cases where Bank counted a finished offer twice after you logged in.",
-      "GearScape also finds the Account Data Exporter's files in RuneLite's new plugin folder."
+      "PvMCore also finds the Account Data Exporter's files in RuneLite's new plugin folder."
     ]
   },
   {
     "version": "2.4.2-beta.14",
     "date": "2026-12-26",
     "changes": [
-      "\"Check for updates\" no longer shows an error while a new version is still being published. It says an update is being prepared, and GearScape checks again by itself.",
+      "\"Check for updates\" no longer shows an error while a new version is still being published. It says an update is being prepared, and PvMCore checks again by itself.",
       "You're only offered an update once everything it needs is ready to download.",
       "When something goes wrong, you now see whether it was GitHub, the download or the installation.",
       "Fixed the error Stable users got at every check when there was nothing new."
@@ -45,8 +45,8 @@
     "version": "2.4.2-beta.13",
     "date": "2026-12-26",
     "changes": [
-      "Bank now shows what you paid for your gear and what it has gained or lost since. Type a price in, or let GearScape note what you buy on the Grand Exchange while it's running.",
-      "See which gear you use. GearScape notes the days you wear it or bring it to a fight, and points out valuable pieces it hasn't seen in use. The notes stay on your computer, and you can turn them off.",
+      "Bank now shows what you paid for your gear and what it has gained or lost since. Type a price in, or let PvMCore note what you buy on the Grand Exchange while it's running.",
+      "See which gear you use. PvMCore notes the days you wear it or bring it to a fight, and points out valuable pieces it hasn't seen in use. The notes stay on your computer, and you can turn them off.",
       "Every piece has a page of its own, with what you bought, what you sold and what you made on it.",
       "Premium adds price changes over 30 days, a price chart for each item, which bosses need it, what may be worth selling, and alerts when a price moves or valuable gear isn't seen in use."
     ]
@@ -56,9 +56,9 @@
     "date": "2026-12-26",
     "changes": [
       "GE Trading now picks the best trade for you: what to buy, how many, at which price, and what you can expect to keep after tax. When nothing is good enough, it says so.",
-      "Every pick is checked against the item's last 24 hours first. You see how sure GearScape is, and why.",
+      "Every pick is checked against the item's last 24 hours first. You see how sure PvMCore is, and why.",
       "Start a trade and be taken through it: buy, sell, result. My trades keeps your history and your profit.",
-      "Turn on alerts to hear of a good trade while GearScape is running."
+      "Turn on alerts to hear of a good trade while PvMCore is running."
     ]
   },
   {
@@ -122,14 +122,14 @@
     "version": "2.4.2-beta.2",
     "date": "2026-12-19",
     "changes": [
-      "GearScape's updates are now more reliable."
+      "PvMCore's updates are now more reliable."
     ]
   },
   {
     "version": "2.4.2-beta.1",
     "date": "2026-12-18",
     "changes": [
-      "GearScape now updates itself automatically."
+      "PvMCore now updates itself automatically."
     ]
   },
   {
@@ -147,8 +147,8 @@
     "date": "2026-12-14",
     "changes": [
       "Every boss setup now tells you which spellbook to be on, noted right by the rune pouch, so you are never left guessing which book a setup wants.",
-      "Live gear tracking: while RuneLite is open, GearScape glows the pieces you already have equipped or in your inventory — across the equipment doll, the setup list and the inventory grid — so you can see at a glance what is still missing. Turn the glow off in Settings if you prefer.",
-      "GearScape now tells you when a newer version is out on GitHub and links you straight to the release. It only ever offers — it never downloads or installs anything on its own."
+      "Live gear tracking: while RuneLite is open, PvMCore glows the pieces you already have equipped or in your inventory — across the equipment doll, the setup list and the inventory grid — so you can see at a glance what is still missing. Turn the glow off in Settings if you prefer.",
+      "PvMCore now tells you when a newer version is out on GitHub and links you straight to the release. It only ever offers — it never downloads or installs anything on its own."
     ]
   },
   {
@@ -177,6 +177,6 @@
   {
     "version": "2.0.0",
     "date": "2026-10-16",
-    "changes": ["The new GearScape: setups from your own bank, bosses, Slayer tasks, quests, diaries and next steps."]
+    "changes": ["The new PvMCore: setups from your own bank, bosses, Slayer tasks, quests, diaries and next steps."]
   }
 ]

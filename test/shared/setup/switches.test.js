@@ -943,7 +943,7 @@ describe('switches: Void with switches', () => {
     expect(cellsShown(sharks.grid.overflow)).toEqual([['Shark', 'owned', 1], ['Shark', 'owned', 1], ['Shark', 'owned', 1]]);
     const overflow = reason('SWITCHES_OVERFLOW', { n: 3, m: 3 });
     expect(sharks.result.notes.filter((entry) => entry.code === 'SWITCHES_OVERFLOW')).toEqual([overflow]);
-    expect(reasonSentence(overflow)).toBe("The 3 switches GearScape adds take the first slots of the inventory, so 3 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid.");
+    expect(reasonSentence(overflow)).toBe("The 3 switches PvMCore adds take the first slots of the inventory, so 3 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid.");
 
     // Built: the ranger helm and 27 items of the late bank of their own (no weapon, no ammunition,
     // no consumable, no Void piece, nothing the tab wears): nothing gives up its slot, and the three
@@ -962,7 +962,7 @@ describe('switches: Void with switches', () => {
     expect(unique.grid.overflow.map((each) => each.status)).toEqual(['switch', 'switch', 'switch']);
     const over = reason('SWITCHES_OVERFLOW', { n: 3, m: 0, k: 3 });
     expect(unique.result.notes.filter((entry) => entry.code === 'SWITCHES_OVERFLOW')).toEqual([over]);
-    expect(reasonSentence(over)).toBe("The 3 switches GearScape adds do not fit in the 28 slots of the wiki's inventory and are listed below the grid.");
+    expect(reasonSentence(over)).toBe("The 3 switches PvMCore adds do not fit in the 28 slots of the wiki's inventory and are listed below the grid.");
   });
 
   it('switches: voidSwitches adds nothing without a plan, a book or a known bank', () => {

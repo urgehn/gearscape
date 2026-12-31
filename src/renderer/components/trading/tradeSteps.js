@@ -12,7 +12,7 @@ import { button, exact, field, gp, percent, problem, stat, toneOf } from './part
 
 const STEPS = ['Buy', 'Sell', 'Result'];
 const OWN_PRICE = 'What you really paid. The game often gives you a better price than you offered.';
-const OWN_SALE = 'What you really got, before tax. GearScape takes the tax off.';
+const OWN_SALE = 'What you really got, before tax. PvMCore takes the tax off.';
 const OWN_SALE_BARE = 'What you really got, before tax.';
 
 const isOpen = (trade) => trade.status === 'open';

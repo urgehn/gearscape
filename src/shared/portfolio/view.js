@@ -429,7 +429,7 @@ const dealing = ({ id, kind, side, quantity, price, total, tax, day, at, earned,
 
 function lastSeen(use) {
   const { lastWorn, lastFight, watchedDays } = use;
-  if (lastWorn === null && lastFight === null) return `Not seen in use on any of the ${watchedDays} days GearScape watched since ${dayWords(watchedFrom(use))}.`;
+  if (lastWorn === null && lastFight === null) return `Not seen in use on any of the ${watchedDays} days PvMCore watched since ${dayWords(watchedFrom(use))}.`;
   const wasWorn = lastFight === null || (lastWorn !== null && lastFight <= lastWorn);
   return `Last seen ${wasWorn ? 'worn' : 'with you in a fight'} on ${dayWords(wasWorn ? lastWorn : lastFight)}.`;
 }

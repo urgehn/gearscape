@@ -17,7 +17,7 @@ import {
 } from './samples.js';
 
 const textOf = (markup) => markup.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-const NO_RATES = "No gp rates, because GearScape doesn't know where Test Main plays.";
+const NO_RATES = "No gp rates, because PvMCore doesn't know where Test Main plays.";
 const HARDCORE = words.hardcoreText('Test Main');
 const BOX = 'id="market-box"';
 

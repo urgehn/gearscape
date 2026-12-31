@@ -110,7 +110,7 @@ export function describeDrop({ row, drop, budget = Infinity, maxPerItem = Infini
   const fell = `It fell ${percent(fall)} within two days, from about ${formatNumber(before)} to ${formatNumber(price)} gp. It usually moves ${percent(usual)} in a day.`;
   const about = { kind, id: row.id, name: row.name, icon: row.icon, fall, before, price, volumePerHour, freshness: row.freshness, reach: back.potentialProfit };
   if (kind === 'falling') {
-    return { ...about, ...NO_PLAN, riskLevel: { level: 'high', why: NOT_KNOWN }, why: [fell, 'It is still falling, and that is not a reason to buy. GearScape looks again, and tells you if it steadies.'] };
+    return { ...about, ...NO_PLAN, riskLevel: { level: 'high', why: NOT_KNOWN }, why: [fell, 'It is still falling, and that is not a reason to buy. PvMCore looks again, and tells you if it steadies.'] };
   }
   return {
     ...about,

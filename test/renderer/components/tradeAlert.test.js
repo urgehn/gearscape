@@ -50,7 +50,7 @@ describe('the notice of a trade alert', () => {
 
   it('is nothing without an alert', () => {
     for (const none of [[], undefined, null]) expect(alertBanner(none, NOW)).toBe('');
-    expect(textOf(recentAlerts([], NOW))).toContain('None since GearScape was started.');
+    expect(textOf(recentAlerts([], NOW))).toContain('None since PvMCore was started.');
   });
 });
 

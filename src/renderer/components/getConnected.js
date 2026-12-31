@@ -27,7 +27,7 @@ function wikiLine(datasets) {
   const all = listOf(datasets).filter(isRecord);
   const missing = all.filter((dataset) => dataset.fetchedAt === null).length;
   if (missing === 0) return '';
-  return html`<div class="connect-wiki">Wiki data: ${missing} of ${all.length} datasets are not downloaded yet. GearScape downloads them by itself once it can reach the wiki. <button type="button" class="link" data-action="nav" data-view="settings">Wiki data in Settings</button></div>`;
+  return html`<div class="connect-wiki">Wiki data: ${missing} of ${all.length} datasets are not downloaded yet. PvMCore downloads them by itself once it can reach the wiki. <button type="button" class="link" data-action="nav" data-view="settings">Wiki data in Settings</button></div>`;
 }
 
 // hidden: how many accounts are hidden from GearScape (sync/index.js). → the line that says so,
@@ -35,7 +35,7 @@ function wikiLine(datasets) {
 // shown where RuneLite was found with some.
 function hiddenLine(hidden) {
   if (!Number.isInteger(hidden) || hidden <= 0) return '';
-  return html`<div class="connect-hidden">${hidden === 1 ? 'One account GearScape knows is hidden' : `${hidden} accounts GearScape knows are hidden`} and not shown. <button type="button" class="link" data-action="account-manage">Manage accounts</button></div>`;
+  return html`<div class="connect-hidden">${hidden === 1 ? 'One account PvMCore knows is hidden' : `${hidden} accounts PvMCore knows are hidden`} and not shown. <button type="button" class="link" data-action="account-manage">Manage accounts</button></div>`;
 }
 
 // data: { sync, datasets, hidden }: the SyncState (or null), the DatasetStatus list (or null) and
@@ -52,8 +52,8 @@ export function getConnected({ sync = null, datasets = null, hidden = 0 } = {}, 
       found
         ? 'RuneLite and an account profile were found.'
         : runelite.exists === true
-          ? 'RuneLite was found, but no account profile yet. Log in once and GearScape finds the account by itself.'
-          : 'RuneLite was not found. GearScape looks in its usual folder; another one can be set.'
+          ? 'RuneLite was found, but no account profile yet. Log in once and PvMCore finds the account by itself.'
+          : 'RuneLite was not found. PvMCore looks in its usual folder; another one can be set.'
     } <button type="button" class="link" data-action="nav" data-view="settings">RuneLite folder</button></div>`,
   )}${step(
     exporter,

@@ -2,7 +2,15 @@
 import { createHash } from 'node:crypto';
 import { intrinsicChannel } from '../release-contract.mjs';
 
-export const INSTALLER = 'GearScape-Setup.exe';
+// What the installer of this commit is called. The app was GearScape up to 2.4.2-beta.17, and the installers
+// of those versions keep that name.
+export const INSTALLER = 'PvMCore-Setup.exe';
+const INSTALLERS = [INSTALLER, 'GearScape-Setup.exe'];
+
+// assets: name -> address. → the name of the installer among them, or undefined.
+export const installerIn = (assets) => INSTALLERS.find((name) => assets[name] !== undefined);
+// The name Windows shows for the version that installer is of.
+export const productOf = (installer) => installer.replace('-Setup.exe', '');
 
 // [major, minor, patch, beta]. A release counts as above every beta of it.
 function parts(version) {
@@ -42,7 +50,7 @@ function usable(releases) {
   return releases
     .filter((release) => release.draft !== true && isVersion(withoutV(release.tag_name)))
     .map((release) => ({ version: withoutV(release.tag_name), assets: Object.fromEntries((release.assets ?? []).map(({ name, browser_download_url: url }) => [name, url])) }))
-    .filter(({ version, assets }) => assets[INSTALLER] !== undefined && assets[channelFileOf(version)] !== undefined)
+    .filter(({ version, assets }) => installerIn(assets) !== undefined && assets[channelFileOf(version)] !== undefined)
     .sort((a, b) => compareVersions(b.version, a.version));
 }
 

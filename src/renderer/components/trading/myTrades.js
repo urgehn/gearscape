@@ -87,7 +87,7 @@ function byItem(items) {
 
 // trades: what geTrading.trades() answered. state: { now, accountId, anyItem?, anyFound?, tradeProblem?, tradesFrom?, elsewhereFrom? }.
 export function myTrades(trades, state) {
-  if (!Array.isArray(trades?.open)) return emptyState('Your trades could not be read', 'The file with your trades is there but could not be opened just now. Nothing is lost. GearScape tries again by itself.');
+  if (!Array.isArray(trades?.open)) return emptyState('Your trades could not be read', 'The file with your trades is there but could not be opened just now. Nothing is lost. PvMCore tries again by itself.');
   const outside = elsewhereTrades(trades, state);
   if (trades.statistics === null) return html`${problem(state.tradeProblem)}${outside}${anyItem(state, ANY_ITEM_BARE)}`;
   const none = trades.open.length === 0 && trades.finishedCount === 0 && trades.itemId === null;

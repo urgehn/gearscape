@@ -109,7 +109,7 @@ export function bestTrade(data, state) {
   const listed = data.counts?.ranked ?? data.rows?.length ?? 0;
   const unread = data.tradesFailed === true ? note(NO_TRADES_TITLE, NO_TRADES_TEXT) : '';
   if (found === 'checking') return html`${unread}${quiet('Checking the best candidates', 'Each is held against its own last week. This takes a few seconds.')}`;
-  if (found === 'none') return html`${unread}${quiet('No trade passes the checks right now', html`${reason} Waiting costs nothing: GearScape goes on looking by itself, further down the list every few minutes.`)}${progress(data.best, listed)}${avoided(data.best)}`;
+  if (found === 'none') return html`${unread}${quiet('No trade passes the checks right now', html`${reason} Waiting costs nothing: PvMCore goes on looking by itself, further down the list every few minutes.`)}${progress(data.best, listed)}${avoided(data.best)}`;
   if (found === 'unavailable') return html`${unread}${quiet('The best trade cannot be worked out', reason)}`;
   if (found !== 'ready') return unread;
   return html`${unread}${problem(state.tradeProblem)}<section class="card getrade-best" aria-labelledby="getrade-best-title"><div class="getrade-best-top"><h2 class="card-title" id="getrade-best-title">Best opportunity</h2>${startButton(best.id, 'Start trade')}</div>${head(best)}${details(best, data.asOf, state.now)}</section>${progress(data.best, listed)}${opportunities(data.best, goalOf(data))}${avoided(data.best)}`;
@@ -121,7 +121,7 @@ const alertAbout = (data, itemId) => (data.recentAlerts ?? []).find((alert) => a
 function alertOf(data, itemId, now) {
   const alert = alertAbout(data, itemId);
   if (alert === undefined) return '';
-  const other = ['flip', 'sinking'].includes(alert.kind) ? '' : html`<p class="getrade-hint">Below, GearScape judges the item as a flip of a few hours. That is another matter than a price that fell.</p>`;
+  const other = ['flip', 'sinking'].includes(alert.kind) ? '' : html`<p class="getrade-hint">Below, PvMCore judges the item as a flip of a few hours. That is another matter than a price that fell.</p>`;
   return html`<section class="card getrade-alerts">${tradeAlert(alert, now)}${other}</section>`;
 }
 
@@ -132,7 +132,7 @@ export function itemPage(data, state) {
   const { picked } = data;
   if (picked === null) return emptyState('This item could not be looked up', 'Its prices have not loaded, or it cannot be traded on the Grand Exchange.');
   const { item, trade, verdict, prices } = picked;
-  if (verdict === null) return html`${problem(state.tradeProblem)}<section class="card getrade-best">${head(item, true)}<p class="getrade-hint">GearScape counts no profit on your trades here.</p><div class="getrade-buttons">${startButton(item.id, 'Write down a trade in it')}</div></section>`;
+  if (verdict === null) return html`${problem(state.tradeProblem)}<section class="card getrade-best">${head(item, true)}<p class="getrade-hint">PvMCore counts no profit on your trades here.</p><div class="getrade-buttons">${startButton(item.id, 'Write down a trade in it')}</div></section>`;
   const less = trade?.reaches === false ? html`It is expected to bring less than the ${exact(goalOf(data))} gp you want from a trade. ` : '';
   const said = verdict.good
     ? html`<div class="note-box getrade-verdict is-good"><strong>This trade passes every check.</strong> ${less}See below what speaks for it and what can go wrong.</div>`

@@ -133,7 +133,7 @@ const LINES = {
   ],
   falling: (drop) => [
     `From about ${formatNumber(drop.before)} to ${formatNumber(drop.price)} gp within two days.`,
-    'Not a reason to buy. GearScape tells you if it steadies.',
+    'Not a reason to buy. PvMCore tells you if it steadies.',
     `${tradesAnHour(drop)}. High risk.`,
   ],
   steady: (drop) => [

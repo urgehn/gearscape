@@ -10,7 +10,7 @@ export function guardLoad(proc) {
   // Electron sets defaultApp in every run that was handed an app to start, and in no packaged one.
   if (proc.defaultApp !== true || proc.env[PROFILE_ENV] === undefined) return () => {};
   const end = (error) => {
-    console.error('GearScape could not be loaded, so nothing was started:');
+    console.error('PvMCore could not be loaded, so nothing was started:');
     console.error(error);
     proc.exit(1);
   };

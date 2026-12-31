@@ -9,7 +9,7 @@ const TODAY = '2026-12-26';
 const SETTINGS = { minValue: 1_000_000, idleDays: 30 };
 const SCOPE = 'Only bosses and Slayer are looked at, not the Wilderness, skilling, clues or quests.';
 const NOT_READ = "Your RuneLite setups weren't read.";
-const NO_SETUP = 'GearScape knows of no RuneLite setup with it.';
+const NO_SETUP = 'PvMCore knows of no RuneLite setup with it.';
 
 // What useOf() answers. Without more: there since October, watched on 48 days since, seen in use on none.
 const use = (state, over) => ({
@@ -77,7 +77,7 @@ describe('the assessment, by the first rule that fits', () => {
   });
 
   it('keeps gear that is in use', () => {
-    expect(advise({ use: use('worn', { lastWorn: '2026-12-26', wornDays: 12 }) })).toMatchObject({ state: 'keep', line: 'You had it on when GearScape last looked.' });
+    expect(advise({ use: use('worn', { lastWorn: '2026-12-26', wornDays: 12 }) })).toMatchObject({ state: 'keep', line: 'You had it on when PvMCore last looked.' });
     expect(advise({ use: use('often', { lastFight: '2026-12-20', fightDays: 9 }) })).toMatchObject({ state: 'keep', line: 'You often bring it to a fight.' });
     expect(advise({ use: use('recent', { lastWorn: '2026-12-12', wornDays: 1 }) })).toMatchObject({ state: 'keep', line: 'You wore it within the last 30 days.' });
   });
@@ -136,10 +136,10 @@ describe('the assessment, by the first rule that fits', () => {
 
   it.each([
     ['the recording is off', { lacks: 'off' }, 'Noting which gear you use is turned off.'],
-    ['nothing was noted of it', { lacks: 'new', first: null }, "GearScape hasn't noted anything about its use yet. That starts when you play with RuneLite and GearScape open."],
-    ['it is new', { lacks: 'new', first: '2026-12-20' }, "GearScape has seen it since 20 Dec. It can't say more before 19 Jan 2027."],
-    ['the watching began after it was first seen', { lacks: 'new', first: '2026-10-01', watchedSince: '2026-12-20' }, "GearScape has seen it since 1 Oct. It can't say more before 19 Jan 2027."],
-    ['the watching stopped', { lacks: 'stopped' }, "GearScape hasn't had a full look at what you wear and carry for over a week."],
+    ['nothing was noted of it', { lacks: 'new', first: null }, "PvMCore hasn't noted anything about its use yet. That starts when you play with RuneLite and PvMCore open."],
+    ['it is new', { lacks: 'new', first: '2026-12-20' }, "PvMCore has seen it since 20 Dec. It can't say more before 19 Jan 2027."],
+    ['the watching began after it was first seen', { lacks: 'new', first: '2026-10-01', watchedSince: '2026-12-20' }, "PvMCore has seen it since 1 Oct. It can't say more before 19 Jan 2027."],
+    ['the watching stopped', { lacks: 'stopped' }, "PvMCore hasn't had a full look at what you wear and carry for over a week."],
     ['there were few fights', { lacks: 'fights', windowFights: 2 }, 'You were seen fighting on 2 of the last 30 days. It takes at least 5.'],
     ['there was no fight', { lacks: 'fights', windowFights: 0 }, 'You were seen fighting on none of the last 30 days. It takes at least 5.'],
     ['the fights lie close together', { lacks: 'spread', windowFights: 5 }, 'You were seen fighting on 5 of the last 30 days, but all close together. It takes at least 15 days between the first and the last.'],
@@ -152,11 +152,11 @@ describe('the assessment, by the first rule that fits', () => {
   });
 
   it.each([
-    [{ spent: true }, "It gets used up, and GearScape can't see what's loaded in a quiver or a blowpipe."],
-    [{ blind: 'wilderness' }, "It's made for the Wilderness, and GearScape doesn't look there."],
-    [{ blind: 'skilling' }, "It's a skilling tool, and GearScape can't tell when you use one of those."],
+    [{ spent: true }, "It gets used up, and PvMCore can't see what's loaded in a quiver or a blowpipe."],
+    [{ blind: 'wilderness' }, "It's made for the Wilderness, and PvMCore doesn't look there."],
+    [{ blind: 'skilling' }, "It's a skilling tool, and PvMCore can't tell when you use one of those."],
     [{ blind: 'collectible' }, "It's a collector's item, so not wearing it says little."],
-    [{ blind: 'plain' }, "It has no combat stats, so GearScape can't tell what you keep it for."],
+    [{ blind: 'plain' }, "It has no combat stats, so PvMCore can't tell what you keep it for."],
   ])('does not judge what is used where it does not look: %j', (over, line) => {
     expect(advise(over)).toMatchObject({ state: 'unknown', about: 1, line });
     expect(advise({ ...over, needs: [need('Vorkath')] }).state).toBe('unknown');
@@ -170,13 +170,13 @@ describe('the assessment, by the first rule that fits', () => {
     for (const over of [{ spent: true }, { blind: 'wilderness' }]) {
       const { reasons } = advise(over);
       expect(reasons.map(({ good }) => good)).toEqual([null, null, null]);
-      expect(reasons[0].text).toBe('Not seen in use on any of the 48 days GearScape watched since 1 Oct.');
+      expect(reasons[0].text).toBe('Not seen in use on any of the 48 days PvMCore watched since 1 Oct.');
     }
   });
 
-  it('counts the days from when GearScape watched, where the gear was there before', () => {
+  it('counts the days from when PvMCore watched, where the gear was there before', () => {
     const watched = use('idle', { first: '2026-10-01', watchedSince: '2026-11-08' });
-    expect(advise({ use: watched }).reasons[0].text).toBe('Not seen in use on any of the 48 days GearScape watched since 8 Nov.');
+    expect(advise({ use: watched }).reasons[0].text).toBe('Not seen in use on any of the 48 days PvMCore watched since 8 Nov.');
   });
 
   it('still keeps such gear once it was seen in use', () => {
@@ -199,7 +199,7 @@ describe('the assessment, by the first rule that fits', () => {
   });
 
   it.each([
-    ['few days were watched', { use: use('idle', { thin: true, windowWatched: 9 }) }, 'GearScape watched only 9 of the last 30 days'],
+    ['few days were watched', { use: use('idle', { thin: true, windowWatched: 9 }) }, 'PvMCore watched only 9 of the last 30 days'],
     ['the needs are unknown', { needs: null }, "which bosses need it isn't known yet"],
     ['the needs are those of a bank that changed', { isRenewing: true }, 'which bosses need it is being checked again'],
     ['the records of the player were not read', { isRecorded: false }, 'your purchases and marks could not be read'],
@@ -230,10 +230,10 @@ describe('the assessment, by the first rule that fits', () => {
     expect(advise()).toEqual({
       state: 'sell',
       about: 1,
-      line: "Not seen in use lately, and GearScape wouldn't pick it for any boss it checked.",
+      line: "Not seen in use lately, and PvMCore wouldn't pick it for any boss it checked.",
       reasons: [
-        { good: false, text: 'Not seen in use on any of the 48 days GearScape watched since 1 Oct.' },
-        { good: false, text: "From your bank, GearScape wouldn't pick it for any boss it checked, or for Slayer." },
+        { good: false, text: 'Not seen in use on any of the 48 days PvMCore watched since 1 Oct.' },
+        { good: false, text: "From your bank, PvMCore wouldn't pick it for any boss it checked, or for Slayer." },
         { good: null, text: 'Sold now, one brings about 9.8M after tax. Buying it back costs about 10.2M.' },
       ],
       missing: [NO_SETUP, SCOPE],
@@ -261,7 +261,7 @@ describe('the reasons', () => {
 
   it('say when idle gear was last seen in use', () => {
     const seen = use('idle', { lastWorn: '2025-11-20', lastFight: '2025-08-01', wornDays: 6, fightDays: 2 });
-    expect(advise({ use: seen }).reasons[0]).toEqual({ good: false, text: 'Last seen worn on 20 Nov 2025. GearScape watched 20 of the last 30 days.' });
+    expect(advise({ use: seen }).reasons[0]).toEqual({ good: false, text: 'Last seen worn on 20 Nov 2025. PvMCore watched 20 of the last 30 days.' });
   });
 
   it('say so too while it is too early to judge', () => {
@@ -272,8 +272,8 @@ describe('the reasons', () => {
   it('name where it would be worn and brought, the bosses of the player first and three at most', () => {
     const needs = [need('Vorkath'), need('Cerberus'), need('Hydra'), need('Zulrah', { wanted: 'focus' }), need('Slayer'), need('Graardor', { how: 'brought' })];
     expect(advise({ needs }).reasons).toEqual(expect.arrayContaining([
-      { good: true, text: 'From your bank, GearScape would wear it for Zulrah, Vorkath, Cerberus and 2 more.' },
-      { good: true, text: 'From your bank, GearScape would bring it for Graardor.' },
+      { good: true, text: 'From your bank, PvMCore would wear it for Zulrah, Vorkath, Cerberus and 2 more.' },
+      { good: true, text: 'From your bank, PvMCore would bring it for Graardor.' },
     ]));
   });
 
@@ -339,7 +339,7 @@ describe('what is missing', () => {
     const again = (needs) => advise({ needs, isRenewing: true });
     expect(texts(again([])).join()).not.toMatch(/wouldn't pick/);
     expect(again([need('Vorkath')])).toMatchObject({
-      state: 'review', line: "Not seen in use lately, but you'd wear it for Vorkath.", reasons: expect.arrayContaining([{ good: true, text: 'From your bank, GearScape would wear it for Vorkath.' }]),
+      state: 'review', line: "Not seen in use lately, but you'd wear it for Vorkath.", reasons: expect.arrayContaining([{ good: true, text: 'From your bank, PvMCore would wear it for Vorkath.' }]),
       missing: ['Which bosses need it is being checked again.', NO_SETUP, SCOPE],
     });
   });
@@ -390,12 +390,12 @@ describe('what is said of the days that were noted', () => {
 
   it('the inventory left out by the plugin: no count of fights that nobody could see', () => {
     const { state, missing } = said((n) => ({ carried: null, fighting: n % 2 === 0 }));
-    expect([state, missing[0]]).toEqual(['unknown', "GearScape hasn't had a full look at what you wear and carry for over a week."]);
+    expect([state, missing[0]]).toEqual(['unknown', "PvMCore hasn't had a full look at what you wear and carry for over a week."]);
   });
 
   it('a drop picked up in a fight: neither used nor brought along', () => {
     const { state, reasons, missing } = said((n) => ({ carried: n === 40 ? [BOW] : [], fighting: n % 2 === 0, held: n < 40 ? [WHIP] : [WHIP, BOW] }));
-    expect([state, missing[0]]).toEqual(['unknown', "GearScape has seen it since 7 Dec. It can't say more before 6 Jan 2027."]);
+    expect([state, missing[0]]).toEqual(['unknown', "PvMCore has seen it since 7 Dec. It can't say more before 6 Jan 2027."]);
     expect(reasons.map(({ text }) => text).join()).not.toMatch(/seen/);
   });
 
@@ -406,7 +406,7 @@ describe('what is said of the days that were noted', () => {
 
   it('one that was gone for a month and came back yesterday: too early', () => {
     const { state, missing } = said((n) => ({ fighting: n % 3 === 0, held: n < 25 || n >= 58 ? [WHIP, BOW] : [WHIP] }));
-    expect([state, missing[0]]).toEqual(['unknown', "GearScape has seen it since 25 Dec. It can't say more before 24 Jan 2027."]);
+    expect([state, missing[0]]).toEqual(['unknown', "PvMCore has seen it since 25 Dec. It can't say more before 24 Jan 2027."]);
   });
 });
 

@@ -257,7 +257,7 @@ describe('setupPanel (bank)', () => {
     const row = rowOf(draw(view), 'ammo');
 
     expect(row).toContain(
-      '<div class="reason reason-warn"><span class="reason-text">GearScape has not checked that Rune crossbow can fire Ruby bolts (e).</span>',
+      '<div class="reason reason-warn"><span class="reason-text">PvMCore has not checked that Rune crossbow can fire Ruby bolts (e).</span>',
     );
     // Its details are not: they are behind the button.
     expect(row).not.toContain('Wiki note:');
@@ -1154,14 +1154,14 @@ describe('setupPanel (set tabs)', () => {
   const RANGED_VOID = `set:void@${RANGED}`;
   const RANGED_CRYSTAL = `set:crystal@${RANGED}`;
   const ZULRAH_SWITCHES = 'switches:void@Zulrah/Strategies#g0';
-  const TAB_WORDS = 'full set · made by GearScape';
-  const SWITCHES_WORDS = 'switches · made by GearScape';
+  const TAB_WORDS = 'full set · made by PvMCore';
+  const SWITCHES_WORDS = 'switches · made by PvMCore';
   const buttonOf = (markup, id) => stripButtons(markup).find((button) => button.includes(` data-variant="${escapeHtml(id)}"`));
   const pickerOf = (markup) => markup.slice(markup.indexOf('<div class="setup-picker">'), markup.indexOf('<div class="setup-slots">'));
   const placesOf = (markup) => stripButtons(markup).map((button) => Number(button.match(/ id="setup-pick-(\d+)"/)[1]));
   const summaryOf = (view, id) => view.variants.find((variant) => variant.id === id);
 
-  it('setupPanel: tabs stand in More setups right after their base, with filled/listed and the words full set and made by GearScape, and never default', () => {
+  it('setupPanel: tabs stand in More setups right after their base, with filled/listed and the words full set and made by PvMCore, and never default', () => {
     const view = setupView('tabs');
     // Closed: the two tables in the row, Melee pressed and the default; the two tabs of Ranged and
     // the wiki's example behind "More setups".
@@ -1593,7 +1593,7 @@ describe('setupPanel (Slayer)', () => {
     expect([...block.matchAll(/<span class="checklist-class">([^<]*)<\/span>/g)].map((match) => match[1])).toEqual(['Food', 'Prayer restore', 'Melee boost']);
     // Its heading reason first, then one item of a list per class.
     expect(block).toMatch(new RegExp(`^<div class="setup-sub">Inventory</div><div class="reason reason-info"><span class="reason-text">${sentence(checklist.heading)}</span>`));
-    expect(sentence(checklist.heading)).toBe('GearScape&#39;s default list. It is not from the wiki.');
+    expect(sentence(checklist.heading)).toBe('PvMCore&#39;s default list. It is not from the wiki.');
     expect(count(block, '<ul class="checklist">')).toBe(1);
     expect(count(block, '<li class="checklist-line">')).toBe(3);
     // A line: the class in words, the item that was found, the reason.
@@ -1679,19 +1679,19 @@ describe('setupPanel (Slayer)', () => {
     expect(loud(listOfLines(doll(banshees)))).toBe(listOfLines(draw(banshees)));
   });
 
-  it('setupPanel: from the bank GearScape packs the trip where the wiki gives no inventory, with one line above the grid', () => {
+  it('setupPanel: from the bank PvMCore packs the trip where the wiki gives no inventory, with one line above the grid', () => {
     // Blue dragons on its general table (trip.js, the rulings of part B, 6 and 9).
     const view = slayerSetupViewFor('Blue Dragons');
     const [inventory] = view.result.inventories;
     expect(view.result.checklist).toBeNull();
-    expect([inventory.label, inventory.source]).toEqual(['Packed by GearScape', 'gearscape']);
+    expect([inventory.label, inventory.source]).toEqual(['Packed by PvMCore', 'gearscape']);
     const trip = inventory.cells.filter((cell) => cell?.status === 'trip');
     expect(trip.length).toBeGreaterThan(20);
     const filled = inventory.trip.lines.find((line) => line.code === 'TRIP_FILLED');
 
     for (const [markup, line, grid] of [[draw(view), reasonLine, '<div class="inv-grid'], [draw(view, { details: false }), quietReasonLine, '<div class="inv-pack']]) {
       // Under its own name, its lines once above the grid, each slot with the mark of a spare one.
-      expect(markup).toContain('<div class="setup-label">Packed by GearScape</div>');
+      expect(markup).toContain('<div class="setup-label">Packed by PvMCore</div>');
       expect(count(markup, '<div class="inv-trip">')).toBe(1);
       expect(markup).toContain(toString(line(filled, NOW)));
       expect(markup).toContain(toString(line(reason('TRIP_NO_WIKI'), NOW)));
@@ -1882,7 +1882,7 @@ describe('setupPanel (Wilderness)', () => {
     const none = wildernessSetupViewFor('callisto', { kept: 0, variant: 'Magic' });
     expect(noteOf(none, 'RISK_WEAPON_UNKEPT')).toMatchObject({ params: { item: 'Trident of the Seas (full)', role: 'cheapest', limit: 25000 } });
     expect(aboveOf(drawDoll(none))).toContain(quiet(noteOf(none, 'RISK_WEAPON_UNKEPT')));
-    expect(aboveOf(drawDoll(none))).toContain('so GearScape picks the one that costs least: Trident of the Seas (full).');
+    expect(aboveOf(drawDoll(none))).toContain('so PvMCore picks the one that costs least: Trident of the Seas (full).');
     // At Vet'ion the mid bank holds no weapon of the list, and the cheap Dragon dagger(p++) is worn.
     expect(noteOf(wildernessSetupViewFor('vetion', { kept: 0 }), 'RISK_WEAPON_UNKEPT')).toBeUndefined();
     // In the full list, as every note above the slots, in full.
@@ -1976,8 +1976,8 @@ describe('setupPanel (Wilderness)', () => {
     return view;
   };
   const BOX = (text) => `<div class="note-box"><div>${text}</div><div>To see a setup without that check, turn off Wilderness risk mode.</div></div>`;
-  const NO_CHECK = 'There&#39;s no setup here, because GearScape can&#39;t check what you&#39;d lose without prices.';
-  const NOT_YET = 'The prices haven&#39;t loaded yet, so GearScape can&#39;t check what you&#39;d lose. The setup comes when they have.';
+  const NO_CHECK = 'There&#39;s no setup here, because PvMCore can&#39;t check what you&#39;d lose without prices.';
+  const NOT_YET = 'The prices haven&#39;t loaded yet, so PvMCore can&#39;t check what you&#39;d lose. The setup comes when they have.';
 
   it('setupPanel: a setup that is held back has a box that says why where the setup would stand, and how to see one', () => {
     // What a task asks the player to carry is said of a setup that is held back too: that of a task of Krystilia's.

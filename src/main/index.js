@@ -27,7 +27,7 @@ import { checkProgress } from '../shared/progress/check.js';
 import { assemble } from './assemble.js';
 import { createCache } from './cache.js';
 import { createClock } from './clock.js';
-import { isInstalledBuild, profileReport, useDevProfile } from './devProfile.js';
+import { appIdOf, isInstalledBuild, profileReport, useDevProfile } from './devProfile.js';
 import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
 import { inLog } from './inLog.js';
@@ -458,7 +458,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 700,
     backgroundColor: '#0f1117',
-    title: 'GearScape',
+    title: 'PvMCore',
     icon,
     webPreferences: {
       preload: PRELOAD_PATH,
@@ -552,13 +552,12 @@ function start() {
     });
   }
 
-  // One Start-menu and taskbar identity, matching the installer's appId.
-  app.setAppUserModelId('com.gearscape.app');
+  app.setAppUserModelId(appIdOf(app));
 
   app.whenReady().then(onReady).catch((error) => {
     // Without a window the process would stay behind, invisible, and hold the
     // single-instance lock, so the app could not be started again.
-    console.error('GearScape could not start:', app.isPackaged ? inLog(error) : error);
+    console.error('PvMCore could not start:', app.isPackaged ? inLog(error) : error);
     if (smokeCheck) smokeCheck.problem(`main: startup failed: ${error.stack || error}`);
     else app.exit(1);
   });

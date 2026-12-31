@@ -67,6 +67,13 @@ const normalProfile = (app) => path.join(app.getPath('appData'), APP_FOLDER);
 // process.defaultApp in every run that was handed an app to start, and in no packaged one.
 export const isInstalledBuild = (app, defaultApp = process.defaultApp) => app.isPackaged && defaultApp !== true;
 
+// What Windows knows the app by: its shortcut, its place on the taskbar and the sender of its notifications.
+// The installed app has the appId of electron-builder.yml. The first notification of a development run makes a
+// shortcut "Electron" in the Start menu, so that run has an id of its own: with the same one, Windows would
+// show the notifications of the installed app as sent by Electron too.
+const APP_ID = 'com.gearscape.app';
+export const appIdOf = (app, defaultApp = process.defaultApp) => (isInstalledBuild(app, defaultApp) ? APP_ID : `${APP_ID}.dev`);
+
 // To be called before anything reads a path of the app, and before the single-instance lock, which
 // is kept in the profile.
 //   app        Electron's app

@@ -49,7 +49,7 @@ function answers(row) {
 function dealingRow(row, index, today) {
   const { key, name, state, isOut } = row;
   const doubt = state === 'twice' && !isOut ? html` <span class="gear-record-note is-question">May be there twice.</span>` : '';
-  const short = state === 'missing' && !isOut && row.market === 'main' ? html` <span class="gear-record-note">More may have gone through after GearScape last looked.</span>` : '';
+  const short = state === 'missing' && !isOut && row.market === 'main' ? html` <span class="gear-record-note">More may have gone through after PvMCore last looked.</span>` : '';
   return html`<li class="gear-past-row gear-deal${isOut || row.market !== 'main' ? ' is-aside' : ''}">${itemIcon(row)}<div class="gear-deal-body"><div class="gear-deal-head">${
     key === null ? html`<span class="gear-deal-name">${name}</span>` : gearName(key, name, `deal${index}`)
   } <span class="gear-deal-when">${whenText(row, today)}</span></div><div class="gear-deal-what">${whatText(row)}${doubt}${short}</div></div><div class="gear-deal-earned">${earnedText(row)}</div>${answers(row)}</li>`;
@@ -61,7 +61,7 @@ export function dealings(view, state) {
   const { rows, count } = found;
   const head = html`<h2 class="card-title" id="gear-dealings" tabindex="-1">Purchases and sales</h2>`;
   if (count === 0) {
-    return html`<section class="card gear-dealings">${head}<p class="gear-hint">None yet. GearScape writes down what you buy and sell on the Grand Exchange while RuneLite and GearScape are both open.</p></section>`;
+    return html`<section class="card gear-dealings">${head}<p class="gear-hint">None yet. PvMCore writes down what you buy and sell on the Grand Exchange while RuneLite and PvMCore are both open.</p></section>`;
   }
   const lines = rows.map((row, index) => dealingRow(row, index, today));
   const [first, rest] = [lines.slice(0, SHOWN), lines.slice(SHOWN)];

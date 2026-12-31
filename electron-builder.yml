@@ -1,5 +1,7 @@
 appId: com.gearscape.app
-productName: GearScape
+# The name people see: in the installer, in Windows' list of apps and as the sender of notifications. The one in
+# package.json stays GearScape, because the app keeps its data in the folder of that name.
+productName: PvMCore
 asar: true
 directories:
   output: out
@@ -10,15 +12,18 @@ win:
   target:
     - nsis
   icon: assets/icon.ico
+  # The program and the folder it is installed in. Under another name an update would not replace the old app.
+  executableName: GearScape
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: false
   deleteAppDataOnUninstall: false
   createDesktopShortcut: true
-  shortcutName: GearScape
+  # Has to be the productName: Electron looks for the shortcut under it when it shows a notification.
+  shortcutName: PvMCore
   runAfterFinish: true
-  artifactName: GearScape-Setup.${ext}
+  artifactName: PvMCore-Setup.${ext}
 publish:
   provider: github
   owner: urgehn

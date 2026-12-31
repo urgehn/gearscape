@@ -147,7 +147,7 @@ describe('the best trade', () => {
   it('warns where the latest prices are too old to go by', async () => {
     const { ctx } = await page();
     const aged = (minutes, stale = true) => textOf(draw({ ...ctx.data, prices: { fetchedAt: NOW - minutes * MINUTE, stale } }));
-    expect(aged(23)).toContain('The latest prices are too old to trust. GearScape got them 23 min ago');
+    expect(aged(23)).toContain('The latest prices are too old to trust. PvMCore got them 23 min ago');
     // One that is being fetched anew right now is no reason for a warning.
     for (const fine of [aged(6), aged(4, false)]) expect(fine).not.toContain('too old to trust');
   });
@@ -783,7 +783,7 @@ describe('the alerts', () => {
     const { text, markup } = await page({}, { tradingTab: 'alerts' });
     expect(text()).toContain('Alerts are on');
     expect(text()).toContain('A fall is not a reason to buy.');
-    expect(text()).toContain('Nothing is checked while GearScape is closed');
+    expect(text()).toContain('Nothing is checked while PvMCore is closed');
     expect(inputOf(markup(), 'alert-minutes')).not.toBe('');
   });
 
@@ -843,7 +843,7 @@ describe('the alerts that were sent', () => {
 
   it('are listed on their tab, the newest first, each a way to its item', async () => {
     const { ctx, desk, text, markup, act } = await page({}, { tradingTab: 'alerts' });
-    expect(text()).toContain('None since GearScape was started.');
+    expect(text()).toContain('None since PvMCore was started.');
     desk.noteAlert(ID, alertOf(steady, NOW - 20 * MINUTE));
     desk.noteAlert(ID, alertOf((await desk.view(ID)).best.best, NOW - MINUTE));
     await ctx.reload();

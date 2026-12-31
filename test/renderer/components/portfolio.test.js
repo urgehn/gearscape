@@ -114,7 +114,7 @@ describe('the line on the use of an item', () => {
     expect(textOf({ state: 'worn', lastWorn: ago(9) }, { wornOn: ago(9) })).toBe('Worn at the last sync, 9 days ago');
   });
 
-  it('counts the days it was not seen, from the last use or from the first day it was there and GearScape watched', () => {
+  it('counts the days it was not seen, from the last use or from the first day it was there and PvMCore watched', () => {
     expect(textOf({ state: 'idle', lastFight: ago(34) })).toBe('Not seen in use for 34 days');
     expect(textOf({ state: 'idle' })).toBe('Not seen in use for 40 days');
     expect(textOf({ state: 'idle', first: ago(36) })).toBe('Not seen in use for 36 days');
@@ -178,7 +178,7 @@ describe('why the use of an item is not known', () => {
     expect(useWhy(use, about)).toBe(adviseOn({ ...facts, use }, PORTFOLIO_DEFAULTS).missing[0]);
   });
 
-  it.each(['wilderness', 'skilling', 'collectible', 'plain'])('and for gear GearScape cannot judge, %s', (blind) => {
+  it.each(['wilderness', 'skilling', 'collectible', 'plain'])('and for gear PvMCore cannot judge, %s', (blind) => {
     const use = { ...USE, lacks: blind };
     expect(useWhy(use, about)).toBe(adviseOn({ ...facts, use, blind }, PORTFOLIO_DEFAULTS).line);
   });
@@ -190,7 +190,7 @@ describe('why the use of an item is not known', () => {
     expect(useWhy(late, about)).toBe(adviseOn({ ...facts, use: late }, PORTFOLIO_DEFAULTS).missing[0]);
     const never = { ...USE, lacks: 'new', first: null };
     expect(useWhy(never, about)).toBe(adviseOn({ ...facts, use: never }, PORTFOLIO_DEFAULTS).missing[0]);
-    expect(useWhy(null, about)).toBe('GearScape could not read the days you used your gear.');
+    expect(useWhy(null, about)).toBe('PvMCore could not read the days you used your gear.');
     expect(useWhy({ ...USE, state: 'idle' }, about)).toBeNull();
   });
 });
@@ -220,28 +220,28 @@ describe('the line on the recording', () => {
 
   it('tells on the first day when it can say more, and that it stays here', () => {
     const today = usedOn({}, { days: [TODAY], fights: [], bankDays: [TODAY] });
-    expect(line(today)).toBe("GearScape started noting which days you use your gear today. From 11 Nov it can say what you don't seem to use. It stays on this computer.");
+    expect(line(today)).toBe("PvMCore started noting which days you use your gear today. From 11 Nov it can say what you don't seem to use. It stays on this computer.");
   });
 
   it('tells later on since when', () => {
     const days = [ago(3), ago(1)];
-    expect(line(usedOn({}, { days, fights: [], bankDays: days }))).toBe("GearScape has noted which days you use your gear since 9 Oct. From 8 Nov it can say what you don't seem to use. It stays on this computer.");
+    expect(line(usedOn({}, { days, fights: [], bankDays: days }))).toBe("PvMCore has noted which days you use your gear since 9 Oct. From 8 Nov it can say what you don't seem to use. It stays on this computer.");
   });
 
   it('names a block that is switched off in the plugin, whatever else is the matter', () => {
-    expect(line(undefined, { leftOut: ['inventory'] })).toBe("Turn on Inventory in Account Data Exporter, in RuneLite. Without it GearScape can't note which gear you use.");
-    expect(line(usedOn({}, { days: [], fights: [] }), { leftOut: ['equipment', 'combat'] })).toBe("Turn on Worn equipment and Combat in Account Data Exporter, in RuneLite. Without them GearScape can't note which gear you use.");
+    expect(line(undefined, { leftOut: ['inventory'] })).toBe("Turn on Inventory in Account Data Exporter, in RuneLite. Without it PvMCore can't note which gear you use.");
+    expect(line(usedOn({}, { days: [], fights: [] }), { leftOut: ['equipment', 'combat'] })).toBe("Turn on Worn equipment and Combat in Account Data Exporter, in RuneLite. Without them PvMCore can't note which gear you use.");
   });
 
   it('says what it takes where nothing was ever noted', () => {
     const never = usedOn({}, { days: [], fights: [], bankDays: [] });
     expect(line(never, { leftOut: null, held: { bank: [[4151]] } })).toBe('To see which gear you use, install Account Data Exporter in RuneLite.');
-    expect(line(never)).toBe('GearScape notes which days you use your gear while RuneLite and GearScape are both open. Nothing is noted yet.');
+    expect(line(never)).toBe('PvMCore notes which days you use your gear while RuneLite and PvMCore are both open. Nothing is noted yet.');
   });
 
   it('says that nothing was seen since a day, and that it is turned off, with the way to turn it on', () => {
     const stopped = usedOn({}, { days: [ago(40), ago(12)], fights: [ago(12)] });
-    expect(line(stopped)).toBe('GearScape has seen nothing of your gear since 30 Sep. Play with RuneLite and GearScape both open.');
+    expect(line(stopped)).toBe('PvMCore has seen nothing of your gear since 30 Sep. Play with RuneLite and PvMCore both open.');
     expect(watchLine(gearView({ settings: off }))).toMatchObject({ text: 'Noting which gear you use is turned off.', canTurnOn: true });
     // What is turned off is not missed: no word on the plugin.
     expect(line(undefined, { settings: off, leftOut: ['inventory'] })).toBe('Noting which gear you use is turned off.');
@@ -307,9 +307,9 @@ describe('the filters', () => {
 
   // What nobody can say yet of the use of the gear, and why.
   const UNSEEN = [
-    ['turned off', { settings: off }, "GearScape can't tell: noting is turned off."],
-    ['on its first day', { use: usedOn({}, { days: [TODAY], fights: [], bankDays: [TODAY] }) }, "GearScape can't tell yet: from 11 Nov."],
-    ['stopped for over a week', { use: usedOn({}, { days: [ago(40), ago(12)], fights: [ago(12)] }) }, "GearScape can't tell: nothing seen since 30 Sep."],
+    ['turned off', { settings: off }, "PvMCore can't tell: noting is turned off."],
+    ['on its first day', { use: usedOn({}, { days: [TODAY], fights: [], bankDays: [TODAY] }) }, "PvMCore can't tell yet: from 11 Nov."],
+    ['stopped for over a week', { use: usedOn({}, { days: [ago(40), ago(12)], fights: [ago(12)] }) }, "PvMCore can't tell: nothing seen since 30 Sep."],
   ];
 
   it.each(UNSEEN)('have no number for what is worth a look while nothing is found and the noting is %s', (_, over, why) => {
@@ -328,11 +328,11 @@ describe('the filters', () => {
     const needs = (state, map = null) => ({ needs: map, states: { month: 'ready', needs: state } });
     const plainAccount = { held: { bank: [[13652]], inventory: [], equipment: [] }, needs: new Map([['dragon claws', [{ activityId: 'vorkath', name: 'Vorkath', slayer: false, how: 'worn', wanted: 'focus' }]]]) };
     expect(look(plainAccount)).toBe('Nothing stands out right now.');
-    expect(look(needs('waiting'))).toBe('GearScape is still working out which bosses need your gear.');
-    expect(look(needs('renewing', new Map()))).toBe('GearScape is still working out which bosses need your gear.');
-    expect(look(needs('failed'))).toBe("GearScape can't tell: which bosses need your gear could not be worked out.");
-    expect(look({ book: null, unread: ['book'] })).toBe("GearScape can't tell: what you marked could not be read.");
-    for (const access of ['premium', 'free']) expect(look({ access, latest: null, past: null }), access).toBe("GearScape can't tell: there are no prices yet.");
+    expect(look(needs('waiting'))).toBe('PvMCore is still working out which bosses need your gear.');
+    expect(look(needs('renewing', new Map()))).toBe('PvMCore is still working out which bosses need your gear.');
+    expect(look(needs('failed'))).toBe("PvMCore can't tell: which bosses need your gear could not be worked out.");
+    expect(look({ book: null, unread: ['book'] })).toBe("PvMCore can't tell: what you marked could not be read.");
+    for (const access of ['premium', 'free']) expect(look({ access, latest: null, past: null }), access).toBe("PvMCore can't tell: there are no prices yet.");
   });
 
   it('of what is worth a look leaves out without premium what the player keeps', () => {
@@ -351,16 +351,16 @@ describe('the filters', () => {
     expect(noMatchText(gearView({ ...claws, book: bookOf(['buy', 13652, 1, 40 * M, ago(9)]), access: 'free' }), { gearFilter: 'up' })).toBe('The change since bought is known for 1 of 1 item. None of them rose by 1% or more.');
     // What was paid is known then all the same, so it is the price that is missing.
     for (const access of ['premium', 'free']) {
-      for (const gearFilter of ['up', 'down']) expect(noMatchText(gearView({ access, latest: null, past: null }), { gearFilter }), access).toBe("GearScape can't tell: there are no prices yet.");
+      for (const gearFilter of ['up', 'down']) expect(noMatchText(gearView({ access, latest: null, past: null }), { gearFilter }), access).toBe("PvMCore can't tell: there are no prices yet.");
     }
     expect(noMatchText(gearView({ ...claws, past: null, states: { month: 'waiting', needs: 'ready' } }), { gearFilter: 'up' })).toBe('The prices of 30 days ago are still loading.');
     const none = usedOn({}, { days: [TODAY], fights: [] });
-    expect(noMatchText(gearView({ ...claws, use: none }), { gearFilter: 'idle' })).toBe("GearScape can't tell yet: from 11 Nov.");
-    expect(noMatchText(gearView({ ...claws, latest: null }), { gearFilter: 'high' })).toBe("GearScape can't tell: there are no prices yet.");
+    expect(noMatchText(gearView({ ...claws, use: none }), { gearFilter: 'idle' })).toBe("PvMCore can't tell yet: from 11 Nov.");
+    expect(noMatchText(gearView({ ...claws, latest: null }), { gearFilter: 'high' })).toBe("PvMCore can't tell: there are no prices yet.");
     const pickaxe = { ...claws, held: { bank: [[11920]], inventory: [], equipment: [] } };
-    expect(noMatchText(gearView(pickaxe), { gearFilter: 'idle' })).toBe('You have 1 item worth 1M or more. GearScape knows of none of them whether you use it.');
+    expect(noMatchText(gearView(pickaxe), { gearFilter: 'idle' })).toBe('You have 1 item worth 1M or more. PvMCore knows of none of them whether you use it.');
     const worn = { ...claws, held: { bank: [[11920]], inventory: [], equipment: [[4151]] } };
-    expect(noMatchText(gearView(worn), { gearFilter: 'idle' })).toBe('You have 2 items worth 1M or more. GearScape saw 1 of them in use, and does not know of the rest.');
+    expect(noMatchText(gearView(worn), { gearFilter: 'idle' })).toBe('You have 2 items worth 1M or more. PvMCore saw 1 of them in use, and does not know of the rest.');
   });
 });
 

@@ -64,7 +64,7 @@ const NO_DATA_TITLE = 'No data yet';
 const NO_DATA_TEXT = 'Prices and item data from the OSRS Wiki have not loaded yet. Check your connection, then use Update wiki data under Settings.';
 const VOLUMES_LOADING_TITLE = 'Trade volumes are still loading';
 const VOLUMES_FAILED_TITLE = 'Trade volumes are unavailable';
-const VOLUMES_FAILED_TEXT = 'GearScape could not get the hourly figures from the OSRS Wiki. It tries again by itself.';
+const VOLUMES_FAILED_TEXT = 'PvMCore could not get the hourly figures from the OSRS Wiki. It tries again by itself.';
 const VOLUMES_MISSING_TEXT = 'Until they are in, traded per hour is unknown, every item shows low confidence and the order means little.';
 const VOLUMES_FILTER_TEXT = 'Your minimum hourly volume hides every item until then.';
 const VOLUMES_STALE_TITLE = 'Hourly volumes may be out of date';
@@ -74,8 +74,8 @@ const VOLUMES_STALE_TEXT = 'Traded per hour, in the table and under each item, a
 const AVERAGES_LABEL = '5-minute averages';
 const AVERAGES_NOTES = Object.freeze({
   loading: Object.freeze(['The 5-minute averages are still loading', 'Flips are listed once they are in.']),
-  unavailable: Object.freeze(['The 5-minute averages are unavailable', 'GearScape could not get current ones from the OSRS Wiki. It tries again by itself.']),
-  stale: Object.freeze(['The 5-minute averages are out of date', 'Newer ones have not come in from the OSRS Wiki yet. GearScape tries again by itself.']),
+  unavailable: Object.freeze(['The 5-minute averages are unavailable', 'PvMCore could not get current ones from the OSRS Wiki. It tries again by itself.']),
+  stale: Object.freeze(['The 5-minute averages are out of date', 'Newer ones have not come in from the OSRS Wiki yet. PvMCore tries again by itself.']),
 });
 const AVERAGES_WHY = 'Without them, buy and sell prices could look better than they are.';
 const PAUSED_TITLE = 'Flips are paused';
@@ -263,7 +263,7 @@ function notes(data, now) {
     return note(volumesFailed(data) ? VOLUMES_FAILED_TITLE : VOLUMES_LOADING_TITLE, text.join(' '));
   }
   const { fetchedAt, stale } = data.prices;
-  const old = stale === true && now - fetchedAt >= OLD_PRICES_MS ? note(OLD_PRICES_TITLE, `GearScape got them ${formatAge(fetchedAt, now)} and tries again by itself. Do not buy or sell by them until then.`) : '';
+  const old = stale === true && now - fetchedAt >= OLD_PRICES_MS ? note(OLD_PRICES_TITLE, `PvMCore got them ${formatAge(fetchedAt, now)} and tries again by itself. Do not buy or sell by them until then.`) : '';
   return html`${old}${volumesOutdated(data) ? note(VOLUMES_STALE_TITLE, VOLUMES_STALE_TEXT) : ''}`;
 }
 
