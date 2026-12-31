@@ -38,7 +38,7 @@ import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { setFold } from './components/fold.js';
 import { createPictureRetry, pictureFailed } from './components/itemIcon.js';
 import { sourcesPanel } from './components/sources.js';
-import { alertBanner, alertsAfter } from './components/trading/tradeAlert.js';
+import { alertBanner, alertsAfter, alertsLeft } from './components/trading/tradeAlert.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
 import { createRenewal } from './renewal.js';
@@ -769,6 +769,12 @@ async function start() {
   // The histories behind the best trade have arrived (main/trading/desk.js).
   api.on('trading-checked', () => {
     if (reloadsOn(loader.shown().view, 'trading-checked') && !renewal.holds()) loader.reloadSoon();
+  });
+  // Something was bought, sold or put up in the Grand Exchange, and it is written down (main/portfolio/watch.js).
+  api.on('trades-seen', ({ accountId, itemIds }) => {
+    if (accountId !== store.get().account?.id) return;
+    store.set({ tradeAlerts: alertsLeft(store.get().tradeAlerts, itemIds) });
+    if (reloadsOn(loader.shown().view, 'trades-seen') && !renewal.holds()) loader.reloadSoon();
   });
   // A trade alert was sent (main/trading/alerts.js): it stands on top of whichever page is open.
   api.on('trading-alert', (payload) => {

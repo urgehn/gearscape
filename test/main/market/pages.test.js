@@ -9,6 +9,7 @@ import { toString } from '../../../src/renderer/html.js';
 import account from '../../../src/renderer/views/account.js';
 import bank from '../../../src/renderer/views/bank.js';
 import geTrading from '../../../src/renderer/views/geTrading.js';
+import { addFill, closeTrade, startTrade } from '../../../src/shared/trading/ledger.js';
 import { FIELD, HARDCORE, ORDINARY, TOWN, openApp, saveRunelite, writeSnapshot } from '../app.js';
 
 const SEC = 1000;
@@ -110,12 +111,15 @@ const rowsOf = async (key) => (await app.ask('portfolioItem', { accountId: ID, k
 const paid = async () => (await app.ask('portfolioGet')).totals.paid;
 
 const trades = () => app.ask('tradingTrades', {});
-// A whip for 2M that brought 3M, written down now. → its id
+// A whip for 2M that brought 3M, written down now, which versions up to 2.4.2-beta.18 let the player do. → its id
 async function traded() {
-  const { trade: { id: tradeId } } = await app.ask('tradingStart', { accountId: ID, itemId: WHIP, plan: null });
-  for (const [side, price] of [['buy', 2 * M], ['sell', 3 * M]]) await app.ask('tradingRecord', { accountId: ID, tradeId, side, quantity: 1, price });
-  await app.ask('tradingFinish', { accountId: ID, tradeId });
-  return tradeId;
+  const id = 'by-hand';
+  await app.trades.change({ id: ID }, (ledger, { now, newId }) => {
+    let next = startTrade(ledger, { itemId: WHIP, name: 'Abyssal whip', icon: null, exempt: false, plan: null }, { now, id }).ledger;
+    for (const [side, price] of [['buy', 2 * M], ['sell', 3 * M]]) next = addFill(next, id, side, { quantity: 1, price }, { now, id: newId() }).ledger;
+    return { ledger: closeTrade(next, id, { now }).ledger };
+  });
+  return id;
 }
 
 describe('an offer that a change of market cut in two', () => {
@@ -238,7 +242,6 @@ describe('prices of the main game that are open', () => {
     expect(await moves()).toEqual({ ok: true });
     const page = await shows(geTrading, geTrading.opened(WHIP));
     expect(page.markup()).toContain(REASON);
-    expect(page.markup()).toContain('Abyssal whip');
     expect(page.markup()).not.toMatch(/\d(\.\d+)?[KM]\b|\d,\d{3}/);
   });
 });
@@ -251,38 +254,18 @@ describe('a trade of My Trades', () => {
     const tradeId = await traded();
     await looks(3, { after: 10 * MIN });
     expect(await app.ask('marketAnswer', { accountId: ID, market: 'main', when: 'since' })).toEqual({ ok: true });
-    expect((await trades()).elsewhere).toMatchObject([{ id: tradeId, market: 'unknown', wordId: null }]);
+    const rows = (list) => list.map(({ side, recordId, market, wordId }) => [side, recordId, market, wordId]);
+    expect(rows((await trades()).elsewhere)).toEqual([['sell', tradeId, 'unknown', null], ['buy', tradeId, 'unknown', null]]);
     expect((await shows(bank, { gear: 'abyssal whip' })).markup()).toContain('You can say where this was in My Trades.');
 
     const page = await shows(geTrading, { tradingTab: 'mine' });
     await page.clicks('Main game', 'market-record');
-    expect(await trades()).toMatchObject({ elsewhereCount: 0, finished: [{ id: tradeId, market: 'main', wordId: tradeId }], statistics: { realized: { all: 940_000 } } });
+    const counted = await trades();
+    expect(counted).toMatchObject({ elsewhereCount: 0, statistics: { realized: { all: 940_000 } } });
+    expect(rows(counted.log)).toEqual([['sell', tradeId, undefined, tradeId], ['buy', tradeId, undefined, tradeId]]);
     expect(await rowsOf('abyssal whip')).toEqual([['main', 1, false], ['main', 1, false]]);
     await page.clicks('Take it back', 'market-record');
-    expect(await trades()).toMatchObject({ elsewhereCount: 1, finishedCount: 0 });
-  });
-
-  // Its time is that of the computer, and nothing else says when it was.
-  it('that is written down while the clock is wrong is of no known market, also with RuneLite closed', async () => {
-    await looks(3, { world: HARDCORE });
-    await looks(3, { after: 10 * MIN });
-    expect(await app.ask('marketAnswer', { accountId: ID, market: 'main', when: 'since' })).toEqual({ ok: true });
-    const starts = async () => (await app.ask('tradingStart', { accountId: ID, itemId: WHIP, plan: null })).trade;
-    const before = await starts();
-    expect(before).toMatchObject({ market: 'main' });
-    const right = time;
-    [time, isWrong] = [time - 2 * DAY, true];
-    // One that was started in time and bought for now, and later one that is only started.
-    expect((await app.ask('tradingRecord', { accountId: ID, tradeId: before.id, side: 'buy', quantity: 1, price: 2 * M })).trade).toMatchObject({ market: 'unknown' });
-    time += 10 * MIN;
-    const then = await starts();
-    expect(then).toMatchObject({ market: 'unknown' });
-    [time, isWrong] = [right, false];
-    app.quit();
-    await open();
-    await app.look();
-    const { elsewhere, open: counted } = await trades();
-    expect([elsewhere.map(({ id, market }) => [id, market]).toSorted(), counted]).toEqual([[[before.id, 'unknown'], [then.id, 'unknown']].toSorted(), []]);
+    expect(await trades()).toMatchObject({ elsewhereCount: 2, logCount: 0 });
   });
 
   it('stays as it was where the character plays elsewhere from now on', async () => {
@@ -292,13 +275,13 @@ describe('a trade of My Trades', () => {
     await looks(3, { after: DAY });
     const tradeId = await traded();
     const before = await trades();
-    expect(before).toMatchObject({ finishedCount: 1, elsewhereCount: 0 });
+    expect(before).toMatchObject({ logCount: 2, elsewhereCount: 0 });
 
     const ofAccount = await shows(account);
     await ofAccount.clicks('Change', 'market-open');
     await ofAccount.clicks('Hardcore Worlds', 'market-open');
     await ofAccount.clicks('From now on', 'market-answer');
-    expect(await trades()).toMatchObject({ statistics: null, elsewhereCount: 1, elsewhere: [{ id: tradeId, market: 'main', wordId: null }] });
+    expect(await trades()).toMatchObject({ statistics: null, elsewhereCount: 2, elsewhere: [{ recordId: tradeId, market: 'main', wordId: null }, { recordId: tradeId }] });
     expect((await shows(geTrading)).labels('market-record')).toEqual([]);
     await ofAccount.clicks('Take it back', 'market-undo');
     expect((await trades()).statistics.realized).toEqual(before.statistics.realized);

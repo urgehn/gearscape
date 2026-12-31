@@ -33,8 +33,8 @@ const PLAIN = [
   'accountGet', 'accountSetManual', 'accountSetUnlock', 'accountSetQuest', 'accountSetFocus', 'syncRefresh',
   'setupChoose', 'setupCopy', 'slayerGet', 'slayerChoose', 'skillingList', 'travelGet', 'progressQuests', 'progressDiaries', 'progressCombat',
   'playstyleSetPreferences', 'playstyleDecide', 'playstyleUndecide', 'playstyleSetDoing', 'playstyleSetFavourites', 'playstyleClear',
-  'tradingWatch', 'tradingUnwatch', 'tradingSearch', 'tradingStart', 'tradingRecord', 'tradingTakeBack', 'tradingFinish', 'tradingReopen',
-  'tradingRemove', 'tradingTestAlert', 'portfolioOwnSave', 'portfolioRecord', 'portfolioRemove', 'portfolioCount', 'portfolioMark',
+  'tradingWatch', 'tradingUnwatch', 'tradingSearch', 'tradingRemove', 'tradingTestAlert',
+  'portfolioOwnSave', 'portfolioRecord', 'portfolioRemove', 'portfolioCount', 'portfolioMark',
   'marketGet', 'marketAnswer', 'marketRecord', 'marketUndo', 'settingsGet', 'settingsSet', 'licenseGet', 'licenseActivate', 'licenseOverride',
   'checkFileSave',
 ];

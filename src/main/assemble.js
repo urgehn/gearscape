@@ -58,6 +58,8 @@ export function assemble({
     countedOf: (accountId, book) => countedOffers(markets.held(accountId), book),
     onCut: (account, restId, firstId) => change(account, (file) => noteCuts(file, [[restId, firstId]])),
     onWatched: (account, { periodId, at }) => change(account, (file) => noteWatched(file, periodId, at)),
+    // With what stands in the slots now: an alert that said to buy one of them has done its part.
+    onSeen: ({ id }) => emit('trades-seen', { accountId: id, itemIds: [...new Set((gearWatch.slotsOf(id) ?? []).map(({ itemId }) => itemId))] }),
   });
 
   const sync = createSync({

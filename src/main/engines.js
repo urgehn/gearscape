@@ -80,6 +80,7 @@ import { buildSkillIndex } from '../shared/skilling/skillIndex.js';
 import { skillView, skillsView } from '../shared/skilling/view.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
+import { countsOf } from '../shared/trading/deals.js';
 import { emptyLedger } from '../shared/trading/ledger.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 import { buildUpgrades, earnInSteps, placesOf } from '../shared/upgrades/upgrades.js';
@@ -127,7 +128,7 @@ const NO_PORTFOLIO_FILES = Object.freeze({
   book: Object.freeze({ get: async () => emptyBook(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
   use: Object.freeze({ get: async () => emptyUse(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
 });
-const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null });
+const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null, slotsOf: () => null });
 // And without anybody who judges whose save RuneLite shows.
 const NO_SAVES = Object.freeze({ isOther: () => false, keptOut: () => [], claim: async () => false, unclaim: async () => false });
 // Without one of these there is no telling where the gear of a bank is needed.
@@ -614,7 +615,7 @@ function taskOfSetup(task, { activity, entry }) {
 // (isPaidBoss). It defaults to () → true, so engines built without it are fully unlocked, as the
 // existing tests and the packaged smoke run build them. trades: createTrades(), what the player recorded; emit: sends an
 // event to the page. Only the two desks use those two.
-// portfolioFiles: createPortfolioFiles(). gearWatch: { setupsOf, leftOut } of createGearWatch(), which asks these engines for
+// portfolioFiles: createPortfolioFiles(). gearWatch: { setupsOf, leftOut, slotsOf } of createGearWatch(), which asks these engines for
 // isGear() in turn. saves: { isOther, keptOut, claim, unclaim } of createJudge() (sync/judge.js), whose save RuneLite shows. now,
 // waitImpl: the clock of the portfolio, and its (ms) → a promise that resolves after that time.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
@@ -2190,7 +2191,21 @@ export function createEngines({
   }
 
   // The GE Trading Assistant has a module of its own (trading/desk.js).
-  const desk = createTradingDesk({ gate, marketFile, onTyped, store, settings, trades, isUnlocked, emit });
+  const desk = createTradingDesk({
+    gate, marketFile, store, settings, books: portfolioFiles.book, slotsOf: gearWatch.slotsOf, holdingsOf, trades, isUnlocked, emit, now,
+  });
+
+  // How many an account has of an item, and when its bank was last read, as it stands after what was seen in the Grand Exchange. Where a
+  // container was never read, nobody can say how many there are.
+  async function holdingsOf({ id }, book) {
+    // What is held now: the list of trades does not wait for the item data of the wiki.
+    const { equipment, aliases } = await read(['equipment', 'aliases'], { wait: false });
+    const index = equipment ? indexFor(equipment, aliases) : NO_ITEMS;
+    const account = store.get(id);
+    if (!account || !poolComplete(account)) return { countOf: null, bankAt: null };
+    const { sections } = settledSections(account.sections, { offers: countedOffers(marketFile(id), book), stock: book.stock });
+    return { countOf: countsOf(sections, (itemId) => index.familyOf(itemId)?.key ?? null), bankAt: account.sections.bank.at };
+  }
 
   // --- The portfolio (portfolio/desk.js) -------------------------------------------------------
 
@@ -2326,7 +2341,7 @@ export function createEngines({
 
   const portfolio = createPortfolioDesk({
     gate, marketFile, changeMarket, onTyped, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
-    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, saves, emit, now, wait: waitImpl,
+    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, slotsOf: gearWatch.slotsOf, saves, emit, now, wait: waitImpl,
   });
 
   // What rests on prices is worked out anew where the market of the account changed during the work. These are wrapped here and

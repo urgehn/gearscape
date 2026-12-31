@@ -9,13 +9,13 @@ import { addDays, dayOf, daysBetween, isDay, timeOfDay } from './days.js';
 // How far two prices of one purchase lie apart at most, as a part of the larger. Up to NEAR_PRICE the player is
 // asked instead.
 const SAME_PRICE = 0.02;
-const NEAR_PRICE = 0.25;
+export const NEAR_PRICE = 0.25;
 
 // Days between a purchase and its record: people write things down late, and rarely with the exact day.
-const DAYS_BEFORE = 3;
-const DAYS_AFTER = 7;
+export const DAYS_BEFORE = 3;
+export const DAYS_AFTER = 7;
 // The same for an offer that was not seen to begin, which can have stood there for a while.
-const DAYS_BEFORE_UNSEEN = 14;
+export const DAYS_BEFORE_UNSEEN = 14;
 
 const SOURCES = ['typed', 'trade', 'offer'];
 
@@ -52,9 +52,10 @@ function typedTime({ side, day, recordedAt }) {
   return day === null ? -Infinity : timeOfDay(day, 'start');
 }
 
+// One with a time of its own (at) was written down in My Trades and held against the others there already (trading/deals.js).
 const typedRow = (entry) => rowOf('typed', entry, {
-  total: entry.price * entry.quantity, day: entry.day, at: null,
-  time: typedTime(entry), order: entry.recordedAt, seenOn: entry.day ?? dayAt(entry.recordedAt), ownedThen: entry.ownedThen, ofOwned: entry.ofOwned,
+  total: entry.price * entry.quantity, day: entry.day, at: entry.at ?? null, time: entry.at ?? typedTime(entry), order: entry.recordedAt,
+  seenOn: entry.at === undefined ? entry.day ?? dayAt(entry.recordedAt) : null, ownedThen: entry.ownedThen, ofOwned: entry.ofOwned,
 });
 
 // A purchase counts when it was first seen, a sale when it last grew: so what it sold was there by then. What was
@@ -88,7 +89,7 @@ const inOrder = (a, b) =>
 
 // --- the same purchase in two records -----------------------------------------------------------
 
-const apart = (a, b) => Math.abs(a - b) / Math.max(a, b);
+export const apart = (a, b) => Math.abs(a - b) / Math.max(a, b);
 
 // Which of two pairs { row, record, price, days } goes first. price, days: how far the prices and the times are apart.
 const nearestFirst = (a, b) =>
@@ -152,7 +153,7 @@ const offerPairs = (offers, records) => offers.flatMap((row) => {
   const from = earliestDay(offer, DAYS_BEFORE);
   const to = addDays(dayAt(offer.lastAt), DAYS_AFTER);
   return records
-    .filter((record) => record.side === row.side && record.seenOn >= from && record.seenOn <= to)
+    .filter((record) => record.side === row.side && record.seenOn !== null && record.seenOn >= from && record.seenOn <= to)
     .map((record) => ({
       row, record,
       // Over all of the offer, as its average need not be a whole number.

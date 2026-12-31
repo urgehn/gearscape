@@ -6,8 +6,8 @@
 // the test and nothing else copied into it). It holds no answers, only names, so no text or figure of the wiki stands in it.
 //
 // GE Trading has other defaults since, so it is asked with the settings of that version. What it recommends rests on another
-// check by now, the last week in place of the last 24 hours: the names of those answers (RECOMMENDED) are of the version after
-// 2.4.2-beta.17. Whoever changes what is recommended records them again, and nothing else, with GEARSCAPE_RECORD_BETA15=recommended.
+// check by now, the last week in place of the last 24 hours, and on what was seen in the Grand Exchange, which My trades
+// shows since: the names of those answers (RECOMMENDED) are of the version after 2.4.2-beta.18. Whoever changes what is recommended records them again, and nothing else, with GEARSCAPE_RECORD_BETA15=recommended.
 import { createHash } from 'node:crypto';
 import { DEFAULT_SETTINGS } from '../../../src/main/settings.js';
 import { addDays } from '../../../src/shared/portfolio/days.js';
@@ -23,7 +23,7 @@ import { avg, inputs, series, week } from '../../shared/trading/data.js';
 export const NEW_FIELDS = Object.freeze(['minTradeProfit', 'profitPerHour', 'riskLevel', 'drops', 'recentAlerts', 'protection', 'noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut', 'without', 'repeats', 'marketView', 'wordId', 'earned', 'earnedOn', 'lessCopy', 'dealings', 'unknownSold']);
 
 // The answers that rest on what GE Trading recommends.
-export const RECOMMENDED = /^GE Trading: (?:view|look|item \d+)$/;
+export const RECOMMENDED = /^GE Trading: (?:view|look|trades|trades of one item|item \d+)$/;
 
 export const NOW = portfolio.NOW;
 const DAY_MS = 24 * 60 * 60 * 1000;

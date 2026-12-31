@@ -44,7 +44,7 @@ describe('bank view', () => {
   });
 
   it('is rendered again when the wiki datasets change, and when more of the portfolio is there', () => {
-    expect(bank.reloadOn).toEqual(['data-status', 'portfolio-checked']);
+    expect(bank.reloadOn).toEqual(['data-status', 'portfolio-checked', 'trades-seen']);
   });
 
   it('loads the portfolio of the active account, which holds its bank view', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cleanMarket, emptyMarket, marketNow } from '../../../src/shared/market/file.js';
 import { HARDCORE_OPENED, MARKETS } from '../../../src/shared/market/markets.js';
 import {
-  leftOutAt, marketOfRecord, marketOfTrade, onlyMain, onlyMainTrades, onlyMarket, sayLeftOut, stampOf, wordOf, wordsOf,
+  leftOutAt, marketOfRecord, marketOfTrade, onlyMain, onlyMarket, sayLeftOut, stampOf, wordOf, wordsOf,
 } from '../../../src/shared/market/records.js';
 import { addEntry, cleanBook, emptyBook } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf, timeOfDay } from '../../../src/shared/portfolio/days.js';
@@ -696,8 +696,6 @@ describe('the records of one market', () => {
     const result = onlyMain(MOVED, { entries: later, offers });
     expect(result.entries).toBe(later);
     expect(onlyMarket(market(), 'unknown', { entries, offers }).offers).toBe(offers);
-    const ledger = { ...emptyLedger(), trades: [trade([G2])] };
-    expect(onlyMainTrades(MOVED, ledger).ledger).toBe(ledger);
     expect(result.offers).not.toBe(offers);
     expect(onlyMain(market(), { entries, offers }).aside).toEqual({ entries, offers });
   });
@@ -708,7 +706,6 @@ describe('the records of one market', () => {
       entries: many.map((index) => ({ ...entries[index % 3], id: `e${index}` })),
       offers: many.map((index) => ({ ...offers[index % 4], id: `o${index}` })),
     };
-    const ledger = { ...emptyLedger(), trades: many.map((index) => ({ ...trade([T, G2]), id: `t${index}` })) };
     // Words that change nothing are no reason for another list either, however many they are.
     const words = Object.fromEntries(many.slice(0, 400).map((index) => [`gone${index}`, word({ period: 'p1', leftOut: T + index }, seen(index))]));
     for (const file of [MAIN, withWords(MAIN, words)]) {
@@ -716,19 +713,7 @@ describe('the records of one market', () => {
       const result = onlyMain(file, book);
       expect([result.entries === book.entries, result.offers === book.offers]).toEqual([true, true]);
       expect([result.aside.entries.length, result.aside.offers.length]).toEqual([0, 0]);
-      const traded = onlyMainTrades(file, ledger);
-      expect([traded.ledger === ledger, traded.aside.length]).toEqual([true, 0]);
     }
-  });
-
-  it('the trades of the main game are told from the others', () => {
-    const [before, across, after] = [trade([T], { id: 't1' }), trade([T, G2], { id: 't2' }), trade([G2], { id: 't3' })];
-    const ledger = frozen({ ...emptyLedger(), trades: [before, across, after] });
-    const { ledger: own, aside } = onlyMainTrades(MOVED, ledger);
-    expect(own).toEqual({ ...emptyLedger(), trades: [after] });
-    expect(own.trades[0]).toBe(after);
-    expect(aside).toEqual([before, across]);
-    expect(onlyMainTrades(market(), ledger).aside).toEqual(ledger.trades);
   });
 });
 

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fileNameOf } from '../../../src/main/accountFiles.js';
 import { BOOK_LIMITS } from '../../../src/shared/portfolio/book.js';
 import { dayOf } from '../../../src/shared/portfolio/days.js';
+import { addFill, closeTrade, startTrade } from '../../../src/shared/trading/ledger.js';
 import { FIELD, HARDCORE, ORDINARY, TOWN, openApp, saveRunelite, writeSnapshot } from '../app.js';
 
 const SEC = 1000;
@@ -68,6 +69,8 @@ async function restart() {
 
 // --- what the player says -------------------------------------------------------------------------
 
+const BY_HAND = 'by-hand';
+
 async function says(name, asked) {
   expect(await app.ask(name, { accountId, ...asked }), `${name} ${JSON.stringify(asked)}`).toEqual({ ok: true });
 }
@@ -109,14 +112,12 @@ async function corrects({ wasHardcore = true } = {}) {
     await says('marketRecord', { recordId: await recordOf('dragon boots'), market: 'main' });
     await says('marketRecord', { recordId: await recordOf('dragon harpoon'), market: 'hardcore' });
   }
-  // And in My trades a sale with a wrong price, taken back and written down anew.
-  const trades = (name, asked) => app.ask(name, { accountId, ...asked });
-  const { trade: { id: tradeId } } = await trades('tradingStart', { itemId: GODSWORD, plan: null });
-  await trades('tradingRecord', { tradeId, side: 'buy', quantity: 1, price: 10 * M });
-  const { trade: { sells: [{ id: fillId }] } } = await trades('tradingRecord', { tradeId, side: 'sell', quantity: 1, price: 120 * M });
-  await trades('tradingTakeBack', { tradeId, fillId });
-  await trades('tradingRecord', { tradeId, side: 'sell', quantity: 1, price: 12 * M });
-  await trades('tradingFinish', { tradeId });
+  // And in My trades a trade that was written down by hand, which versions up to 2.4.2-beta.18 let the player do.
+  await app.trades.change({ id: accountId }, (ledger, { now, newId }) => {
+    let next = startTrade(ledger, { itemId: GODSWORD, name: 'Bandos godsword', icon: null, exempt: false, plan: null }, { now, id: BY_HAND }).ledger;
+    for (const [side, price] of [['buy', 10 * M], ['sell', 12 * M]]) next = addFill(next, BY_HAND, side, { quantity: 1, price }, { now, id: newId() }).ledger;
+    return { ledger: closeTrade(next, BY_HAND, { now }).ledger };
+  });
 }
 
 // → what the page shows of all that: the rows of each item with how sure Bank is of them, what it cost, and the sum of all.
@@ -127,9 +128,8 @@ async function picture() {
     items[key] = { history, cost, mark };
   }
   const { totals } = await app.ask('portfolioGet');
-  // Without what an item sells for now, which is told with the age of the price.
-  const { open: running, finished, elsewhere } = await app.ask('tradingTrades', { all: true });
-  const trades = [...running, ...finished, ...elsewhere].map(({ now: _now, ...trade }) => trade);
+  const { log, elsewhere } = await app.ask('tradingTrades', { all: true });
+  const trades = [...log, ...elsewhere].filter(({ recordId }) => recordId === BY_HAND);
   return { items, paid: totals.paid, paidItems: totals.paidItems, trades };
 }
 
@@ -209,7 +209,7 @@ describe('what the player corrected', () => {
       'dragon dagger': ['', null, { keep: true, cost: null }],
     });
     expect(paid).toBe(1_300_000);
-    expect(before.trades.map(({ status, market, sells }) => [status, market, sells.map(({ price }) => price)])).toEqual([['done', 'main', [12 * M]]]);
+    expect(before.trades.map(({ side, source, price }) => [side, source, price])).toEqual([['sell', 'written', 12 * M], ['buy', 'written', 10 * M]]);
   });
 
   it('stays through a long evening, in which other items come and go', async () => {
@@ -269,7 +269,7 @@ describe('what the player corrected', () => {
     });
     const room = BOOK_LIMITS.offers;
     await app.files.book.change({ id: ID }, (book) => ({ book: { ...book, offers: [...book.offers, ...Array.from({ length: room }, (_, index) => old(index))] } }));
-    for (let index = 0; index < 12; index += 1) await looks({ offers: [...STANDING, ...(index % 3 === 0 ? [offer(5, GODSWORD, 10 * M + index)] : [])] });
+    for (let index = 0; index < 12; index += 1) await looks({ offers: [...STANDING, ...(index % 3 === 0 ? [offer(5, DEATH_RUNE, 200 + index)] : [])] });
     expect((await app.files.book.get({ id: ID })).offers.length).toBeLessThanOrEqual(room + STANDING.length + 4);
     await isKept();
   });
@@ -295,7 +295,7 @@ describe('what the player corrected', () => {
     for (const itemId of [LEGS, FURY]) await says('portfolioMark', { itemId, cost: null });
     await says('portfolioMark', { itemId: DAGGER, keep: false });
     for (const key of ['dragon boots', 'dragon harpoon']) await says('marketRecord', { recordId: await recordOf(key), market: null });
-    await app.ask('tradingRemove', { accountId, tradeId: before.trades[0].id });
+    await app.ask('tradingRemove', { accountId, tradeId: BY_HAND });
     expect(await picture()).toEqual(uncorrected);
     await restart();
     expect(await picture()).toEqual(uncorrected);

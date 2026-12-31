@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertBanner, alertsAfter, recentAlerts } from '../../../src/renderer/components/trading/tradeAlert.js';
+import { alertBanner, alertsAfter, alertsLeft, recentAlerts } from '../../../src/renderer/components/trading/tradeAlert.js';
 import { toString } from '../../../src/renderer/html.js';
 import { alertOf } from '../../../src/shared/trading/alerts.js';
 
@@ -59,6 +59,16 @@ describe('the alerts after an event', () => {
     const [first, second] = [payload(flip), payload(steady)];
     expect(alertsAfter([first], second, ID)).toEqual([second, first]);
     for (const [event, account] of [[second, 'hash:2'], [second, null], [{ accountId: ID }, ID], [undefined, ID]]) expect(alertsAfter([first], event, account)).toEqual([first]);
+  });
+
+  // The player did what it said. What warns of a price stays, also of an item they have an offer for.
+  it('no longer has the one that said to buy what there is an offer for now', () => {
+    const [buy, climb, warning] = [payload(flip), payload(steady), payload(falling)];
+    const all = [buy, climb, warning];
+    expect(alertsLeft(all, [flip.id])).toEqual([climb, warning]);
+    expect(alertsLeft(all, [steady.id, falling.id])).toEqual([buy, warning]);
+    for (const none of [[], [99], undefined, null]) expect(alertsLeft(all, none)).toEqual(all);
+    expect(alertsLeft([], [flip.id])).toEqual([]);
   });
 
   it('holds twenty at the most', () => {

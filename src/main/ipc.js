@@ -64,11 +64,6 @@ export const CHANNELS = Object.freeze({
   tradingItem: 'gs:trading:item',
   tradingSearch: 'gs:trading:search',
   tradingTrades: 'gs:trading:trades',
-  tradingStart: 'gs:trading:start',
-  tradingRecord: 'gs:trading:record',
-  tradingTakeBack: 'gs:trading:takeBack',
-  tradingFinish: 'gs:trading:finish',
-  tradingReopen: 'gs:trading:reopen',
   tradingRemove: 'gs:trading:remove',
   tradingTestAlert: 'gs:trading:testAlert',
   portfolioGet: 'gs:portfolio:get',
@@ -112,6 +107,8 @@ export const EVENTS = Object.freeze({
   updateStatus: 'gs:event:update-status',
   // The price histories behind the best trade have arrived, or could not be fetched: { accountId }.
   tradingChecked: 'gs:event:trading-checked',
+  // What stands in the Grand Exchange slots of an account changed, and its trades are written down: { accountId }.
+  tradesSeen: 'gs:event:trades-seen',
   // A trade alert was sent: { accountId, alert }, alert as alertOf() of shared/trading/alerts.js gives it.
   tradingAlert: 'gs:event:trading-alert',
   // The player clicked a trade alert: the page opens GE Trading.
@@ -251,13 +248,11 @@ const UNDECIDE_ACTIONS = ['accept', 'postpone'];
 // The value goes into the address of the request, so nothing else passes.
 const LOOKBACKS = ['6h', '24h', '7d', '30d', '6m', '1y'];
 const isItemId = (value) => Number.isSafeInteger(value) && value > 0;
-// The recorded trades. Whether an amount can be is for the ledger to say, which answers with a reason the
-// page can show; here it only has to be a number.
+// Whether an amount can be is for the book to say, which answers with a reason the page can show; here it only has to be a number.
 const isNumber = (value) => typeof value === 'number';
-// The id of a trade, of one of its buys or sales, of a record of the portfolio, or of an answer of the player.
+// The id of a trade, of a record of the portfolio, or of an answer of the player.
 const MAX_RECORD_ID = 100;
 const isRecordId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_RECORD_ID;
-const isPlan = (value) => value === null || (isPlainObject(value) && isNumber(value.buy) && isNumber(value.sell) && isNumber(value.quantity));
 const MAX_SEARCH = 100;
 // The portfolio. An item is asked for by the key of its family, a name of the wiki in lower case. Whether there is
 // such a family is for the desk to say, and whether a day can be for the book, as with the amounts.
@@ -665,62 +660,32 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       return id === null ? null : engines.trading.search(id, text);
     },
 
-    // The trades the player recorded for the active account. { error } where they cannot be read, so the
-    // view cannot take that for having none.
+    // What the active account bought and sold in the Grand Exchange, and what came of it. { error } where that cannot be read, so the
+    // view cannot take it for nothing.
     async [CHANNELS.tradingTrades](asked = {}) {
       const channel = CHANNELS.tradingTrades;
       check(isPlainObject(asked), channel, 'an object or nothing');
-      const { itemId = null, all = false, tradeId = null } = asked;
+      const { itemId = null, all = false } = asked;
       check(itemId === null || isItemId(itemId), channel, 'the id of an item or null');
-      check(tradeId === null || isRecordId(tradeId), channel, 'the id of a trade or null');
       check(typeof all === 'boolean', channel, 'all as true or false');
       const id = activeId();
       if (id === null) return null;
       try {
-        return await engines.trading.trades(id, { itemId, all, tradeId });
+        return await engines.trading.trades(id, { itemId, all });
       } catch (error) {
         // By its code alone: the message of a file error names the account.
-        console.error('Could not read the recorded trades:', error?.code ?? 'unknown');
+        console.error('Could not read what was bought and sold:', error?.code ?? 'unknown');
         return { error: 'unavailable' };
       }
     },
 
-    // The changes of a recorded trade. Each names the account it is for, and does nothing when another
+    // Deletes a trade the player wrote down by hand in an earlier version. It names the account it is for, and does nothing when another
     // one has come into use since the page was drawn. → null then, or as the desk answers (trading/desk.js).
-    [CHANNELS.tradingStart](asked) {
-      const { itemId, plan = null } = changeAsked(CHANNELS.tradingStart, asked);
-      check(isItemId(itemId), CHANNELS.tradingStart, 'the id of an item');
-      check(isPlan(plan), CHANNELS.tradingStart, 'a plan of buy, sell and quantity, or null');
-      return forActive(asked, (id) => engines.trading.start(id, { itemId, plan: plan && { buy: plan.buy, sell: plan.sell, quantity: plan.quantity } }));
+    [CHANNELS.tradingRemove](asked) {
+      const { tradeId } = changeAsked(CHANNELS.tradingRemove, asked);
+      check(isRecordId(tradeId), CHANNELS.tradingRemove, 'the id of a trade');
+      return forActive(asked, (id) => engines.trading.remove(id, { tradeId }));
     },
-
-    [CHANNELS.tradingRecord](asked) {
-      const channel = CHANNELS.tradingRecord;
-      const { tradeId, side, quantity, price, at } = changeAsked(channel, asked);
-      check(isRecordId(tradeId), channel, 'the id of a trade');
-      check(side === 'buy' || side === 'sell', channel, 'a side of buy or sell');
-      check(isNumber(quantity) && isNumber(price), channel, 'a quantity and a price');
-      check(at === undefined || isNumber(at), channel, 'a time or none');
-      return forActive(asked, (id) => engines.trading.record(id, { tradeId, side, quantity, price, ...(at === undefined ? {} : { at }) }));
-    },
-
-    [CHANNELS.tradingTakeBack](asked) {
-      const channel = CHANNELS.tradingTakeBack;
-      const { tradeId, fillId } = changeAsked(channel, asked);
-      check(isRecordId(tradeId) && isRecordId(fillId), channel, 'the id of a trade and of one of its buys or sales');
-      return forActive(asked, (id) => engines.trading.takeBack(id, { tradeId, fillId }));
-    },
-
-    ...Object.fromEntries(
-      [[CHANNELS.tradingFinish, 'finish'], [CHANNELS.tradingReopen, 'reopen'], [CHANNELS.tradingRemove, 'remove']].map(([channel, method]) => [
-        channel,
-        (asked) => {
-          const { tradeId } = changeAsked(channel, asked);
-          check(isRecordId(tradeId), channel, 'the id of a trade');
-          return forActive(asked, (id) => engines.trading[method](id, { tradeId }));
-        },
-      ]),
-    ),
 
     // Shows one alert, so the player knows that Windows lets them through. → { shown }, or as trading:get.
     async [CHANNELS.tradingTestAlert]() {

@@ -1,14 +1,17 @@
-// The recorded trades: what was earned, what is only on paper, what is tied up, each kept apart; then the
-// open trades, the finished ones and every item traded. All of it comes from what the player wrote down. The trades outside the
-// main game stand under them, in no sum (elsewhere.js), and are all there is for a character without prices.
-import { formatAge, formatNumber } from '../../../shared/format.js';
+// My trades: everything that was bought and sold in the Grand Exchange, as PvMCore saw it through RuneLite, and what it earned. What was
+// earned, what is only on paper and what is tied up are each kept apart; then the trades under way, every item, and every purchase and
+// sale. Nobody fills in anything here. What was written down by hand in an earlier version is still among them, marked as that. What
+// was traded outside the main game stands under them, in no sum (elsewhere.js), and is all there is for a character without prices.
+import { formatNumber, momentWords } from '../../../shared/format.js';
 import { html } from '../../html.js';
 import { emptyState } from '../emptyState.js';
 import { itemIcon } from '../itemIcon.js';
-import { elsewhereTrades, sayWhere } from './elsewhere.js';
+import { costUnknown, dealsNow, eachGp } from './deals.js';
+import { eachRecord, elsewhereTrades, originOf, sayWhere } from './elsewhere.js';
 import { button, exact, gp, percent, problem, signed, stat, toneOf } from './parts.js';
 
-const profitStat = (label, value, sub) => stat(label, signed(value), sub, toneOf(value));
+// null: not known, which is not nothing.
+const profitStat = (label, value, sub) => (value === null ? stat(label, 'Unknown', sub) : stat(label, signed(value), sub, toneOf(value)));
 
 // `found`: what the last search for any item found, null before one.
 export const foundItems = (found, typed) => {
@@ -17,81 +20,75 @@ export const foundItems = (found, typed) => {
   return html`<ul class="getrade-found">${found.map((item) => html`<li><button type="button" class="btn getrade-found-item" id="trading-found-${item.id}" data-action="trading-pick" data-item="${item.id}">${itemIcon({ name: item.name, image: item.icon })}${item.name}</button></li>`)}</ul>`;
 };
 
-const ANY_ITEM = ['Trading something else?', 'Look up any item, see whether it is a good trade, and record it.'];
-const ANY_ITEM_BARE = ['Write down a trade', 'Look up the item you trade.'];
-const anyItem = (state, [title, text] = ANY_ITEM) => html`<section class="card getrade-any"><h2 class="card-title">${title}</h2><p class="getrade-hint">${text}</p><input type="search" class="input-full" id="trading-any" data-input="trading-any" placeholder="Search all items by name" aria-label="Search all items by name" autocomplete="off" spellcheck="false" value="${state.anyItem ?? ''}"><div id="trading-found">${foundItems(state.anyFound, state.anyItem)}</div></section>`;
+const anyItem = (state) => html`<section class="card getrade-any"><h2 class="card-title">Look up an item</h2><p class="getrade-hint">See whether any item is a good trade right now.</p><input type="search" class="input-full" id="trading-any" data-input="trading-any" placeholder="Search all items by name" aria-label="Search all items by name" autocomplete="off" spellcheck="false" value="${state.anyItem ?? ''}"><div id="trading-found">${foundItems(state.anyFound, state.anyItem)}</div></section>`;
 
-// isAll: whether these are all the trades that were written down.
-function totals({ realized, completed, open, winRate, averageProfit, spentAll, tiedUp, unrealized, unpriced }, isAll) {
-  const paper = unrealized === null
-    ? stat('On paper', 'Unknown', `${unpriced === 1 ? 'One open trade has' : `${formatNumber(unpriced)} open trades have`} no current price`)
-    : profitStat('On paper', unrealized, 'Not earned until it is sold');
+function totals({ realized, tiedUp, paper, unpriced, soldUnknown }) {
+  const left = unpriced === 0 ? 'Not earned until it is sold' : `${unpriced === 1 ? 'One item has' : `${formatNumber(unpriced)} items have`} no current price and is not in it`;
   return html`<h2 class="section-title getrade-heading">Profit you have made, after tax</h2><div class="stats-grid">${[
     profitStat('Today', realized.today, 'From what you sold today'),
     profitStat('Last 7 days', realized.week, 'From what you sold'),
     profitStat('Last 30 days', realized.month, 'From what you sold'),
-    profitStat('Since the start', realized.all, isAll ? 'All you have recorded' : 'In the main game'),
+    profitStat('Since the start', realized.all, 'All sales with a known cost'),
   ]}</div><div class="stats-grid">${[
-    stat('Open trades', formatNumber(open), html`${exact(tiedUp)} tied up in them`),
-    paper,
-    stat('Finished trades', formatNumber(completed), 'Bought and sold, or closed'),
-    stat('Win rate', winRate === null ? 'None yet' : `${Math.round(winRate * 100)}%`, 'Finished trades with a profit'),
-    averageProfit === null ? stat('Average per trade', 'None yet', 'Of the finished trades') : profitStat('Average per trade', averageProfit, 'Of the finished trades'),
-    stat('Money used in all', exact(spentAll), 'Every buy added up'),
-  ]}</div>`;
+    stat('Still in items', exact(tiedUp), 'What you paid for what you have left'),
+    profitStat('If you sold it now', paper, left),
+  ]}</div>${soldUnknown > 0 ? html`<p class="getrade-estimates">${formatNumber(soldUnknown)} sold items are not in the profit, because PvMCore did not see what they cost. You can add a price in Bank.</p>` : ''}`;
 }
 
-// said: what the player can say of where the trade was.
-const nameCell = (trade, said = '') => html`<td><span class="getrade-item">${itemIcon({ name: trade.name, image: trade.icon })}<span class="getrade-name">${trade.name}</span></span> ${said}</td>`;
-const openButton = (trade, label) => button('trade-open', label, { id: `trade-open-${trade.id}`, small: true, data: { trade: trade.id }, about: trade.name });
+const nameCell = ({ name, icon }, said = '') => html`<td><span class="getrade-item">${itemIcon({ name, image: icon })}<span class="getrade-name">${name}</span></span> ${said}</td>`;
+const table = (id, head, rows) => html`<div class="getrade-table" data-sideways><table class="data-table" id="${id}"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+const showAll = (shown, count, list) => (count > shown ? html`<div class="getrade-more">Showing ${formatNumber(shown)} of ${formatNumber(count)}. ${button('trades-all', 'Show all', { id: `trades-all-${list}`, small: true, data: { list } })}</div>` : '');
 
-function openRow(trade, said) {
-  const { held, breakEven, unrealized, bought } = trade.figures;
-  const paper = unrealized === null ? 'Unknown' : signed(unrealized);
-  return html`<tr>${nameCell(trade, said)}<td class="num">${formatNumber(held)}</td><td class="num">${breakEven === null ? '' : gp(breakEven)}</td><td class="num">${trade.now === null ? 'Unknown' : gp(trade.now.sell)}</td><td class="num${unrealized === null ? '' : toneOf(unrealized)}">${held === 0 ? '' : paper}</td><td>${openButton(trade, bought === 0 ? 'Write down a buy' : 'Go on')}</td></tr>`;
+function itemRow(deal) {
+  const { bought, sold, held, gone, average, now, paper, realized, soldUnknown } = deal;
+  const change = held === 0 || now === null ? null : (now.sell - average) / average;
+  const price = held === 0 ? '' : now === null ? 'Unknown' : html`${gp(now.sell)} <span class="getrade-units${toneOf(change)}">${change > 0 ? '+' : ''}${percent(change)}</span>`;
+  const earned = realized === null ? (soldUnknown > 0 ? costUnknown(soldUnknown) : '') : signed(realized);
+  const used = gone > 0 ? html` <span class="getrade-units" title="They are neither in your bank nor sold. They count as neither profit nor loss">${formatNumber(gone)} used</span>` : '';
+  return html`<tr>${nameCell(deal)}<td class="num">${formatNumber(bought)}</td><td class="num">${formatNumber(sold)}</td><td class="num">${formatNumber(held)}${used}</td><td class="num">${held === 0 ? '' : eachGp(average)}</td><td class="num">${price}</td><td class="num${paper === null ? '' : toneOf(paper)}">${held === 0 || paper === null ? '' : signed(paper)}</td><td class="num${realized === null ? '' : toneOf(realized)}">${earned}</td></tr>`;
 }
 
-const table = (head, rows) => html`<div class="getrade-table" data-sideways><table class="data-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+const itemsTable = ({ deals, dealCount }) => {
+  const seen = deals.filter(({ lastAt }) => lastAt !== null);
+  return seen.length === 0 ? '' : html`<h2 class="section-title getrade-heading" id="trades-items-title" tabindex="-1">Item by item</h2>${table(
+    'trades-items',
+    html`<th>Item</th><th class="num">Bought</th><th class="num">Sold</th><th class="num">You have</th><th class="num" title="What one of those you have cost you on average">Paid each</th><th class="num" title="What one could be sold for now, and how far that is from what you paid">Price now</th><th class="num" title="If you sold what you have at that price, after tax. Not earned until it is sold">If sold now</th><th class="num" title="From what you sold, after tax">Profit</th>`,
+    seen.map(itemRow),
+  )}${showAll(deals.length, dealCount, 'items')}`;
+};
 
-const openTrades = ({ open, marketView }, state) => (open.length === 0 ? '' : html`<h2 class="section-title getrade-heading">Open trades</h2>${table(
-  html`<th>Item</th><th class="num">You hold</th><th class="num">Break-even price</th><th class="num">Sells for now</th><th class="num" title="What you hold, sold at the price of now, after tax">On paper</th><th></th>`,
-  open.map((trade) => openRow(trade, sayWhere(trade, marketView, state))),
-)}`);
+const dayWords = ({ at, day }) => (at === null ? day ?? 'Unknown' : momentWords(at));
 
-// rest: whether the rest of the history begins here, after "Show all".
-function finishedRow(trade, said, now, rest) {
-  const { bought, sold, kept, realized, roi } = trade.figures;
-  const row = rest ? html`<tr id="trades-rest" tabindex="-1">` : html`<tr>`;
-  if (trade.status === 'cancelled') return html`${row}${nameCell(trade, said)}<td>${formatAge(trade.closedAt, now)}</td><td class="num" colspan="3">Cancelled, nothing bought</td><td>${openButton(trade, 'Look')}</td></tr>`;
-  return html`${row}${nameCell(trade, said)}<td>${formatAge(trade.closedAt, now)}</td><td class="num">${formatNumber(bought)} / ${formatNumber(sold)}${kept > 0 ? ` (kept ${formatNumber(kept)})` : ''}</td><td class="num${toneOf(realized)}">${signed(realized)}</td><td class="num">${roi === null ? '' : percent(roi)}</td><td>${openButton(trade, 'Look')}</td></tr>`;
+// isFirst: whether it is the first row of its record.
+function logRow(row, state, marketView, isFirst) {
+  const { side, quantity, price, total, tax, earned, earnedOn, open, isOut, isTwin } = row;
+  const isSale = side === 'sell';
+  let profit = '';
+  if (isOut) profit = 'Left out';
+  else if (isSale) profit = earned === null ? costUnknown(quantity) : html`${signed(earned)}${earnedOn < quantity ? html` <span class="getrade-units">on ${formatNumber(earnedOn)} of them</span>` : ''}`;
+  const amount = open === null ? formatNumber(quantity) : html`${formatNumber(quantity)} <span class="getrade-units">of ${formatNumber(open)} so far</span>`;
+  const twin = isTwin ? html`<span class="getrade-hint">Looks like the one before it. If it is there twice, leave it out in Bank.</span>` : '';
+  return html`<tr id="trade-row-${row.id}" tabindex="-1"><td>${dayWords(row)}</td>${nameCell(row, html`${originOf(row, state, isFirst)}${twin}${isFirst ? sayWhere(row, marketView, state) : ''}`)}<td>${isSale ? 'Sold' : 'Bought'}</td><td class="num">${amount}</td><td class="num">${eachGp(price)}</td><td class="num">${exact(total)}</td><td class="num">${isSale && tax > 0 ? exact(tax) : ''}</td><td class="num${earned === null || isOut ? '' : toneOf(earned)}">${profit}</td></tr>`;
 }
 
-function finishedTrades({ finished, finishedCount, itemId, statistics, marketView }, state) {
-  if (finishedCount === 0 && itemId === null) return '';
-  const options = statistics.items.toSorted((a, b) => a.name.localeCompare(b.name)).map((item) => html`<option value="${item.itemId}"${item.itemId === itemId ? html` selected` : ''}>${item.name}</option>`);
+function logTable({ log, logCount, itemId, items, marketView }, state) {
+  if (items.length === 0) return '';
+  const options = items.toSorted((a, b) => a.name.localeCompare(b.name)).map((item) => html`<option value="${item.itemId}"${item.itemId === itemId ? html` selected` : ''}>${item.name}</option>`);
   const choice = html`<label class="getrade-choice">Item <select class="input-full input-inline" id="trades-item" data-input="trades-item"><option value="">All items</option>${options}</select></label>`;
-  const more = finishedCount > finished.length ? html`<div class="getrade-more">Showing the last ${formatNumber(finished.length)} of ${formatNumber(finishedCount)}. ${button('trades-all', 'Show all', { small: true })}</div>` : '';
-  const rows = finishedCount === 0
-    ? html`<p class="getrade-hint">None finished in this item yet.</p>`
-    : table(html`<th>Item</th><th>Finished</th><th class="num">Bought / sold</th><th class="num">Profit</th><th class="num">Return</th><th></th>`, finished.map((trade, i) => finishedRow(trade, sayWhere(trade, marketView, state), state.now, i === state.tradesFrom)));
-  return html`<div class="getrade-best-top"><h2 class="section-title getrade-heading">History</h2>${choice}</div>${rows}${more}`;
+  return html`<div class="getrade-best-top"><h2 class="section-title getrade-heading" id="trades-rest" tabindex="-1">All purchases and sales</h2>${choice}</div>${table(
+    'trades-log',
+    html`<th>When</th><th>Item</th><th></th><th class="num">How many</th><th class="num" title="What was really paid for one. An offer that was filled at several prices has their average">Price each</th><th class="num">In all</th><th class="num">Tax</th><th class="num" title="After tax">Profit</th>`,
+    eachRecord(log, (row, isFirst) => logRow(row, state, marketView, isFirst)),
+  )}${showAll(log.length, logCount, 'log')}`;
 }
 
-const itemRow = (item) => html`<tr>${nameCell(item)}<td class="num">${formatNumber(item.trades)}</td><td class="num">${item.completed === 0 ? '' : `${formatNumber(item.wins)} of ${formatNumber(item.completed)}`}</td><td class="num">${formatNumber(item.bought)} / ${formatNumber(item.sold)}</td><td class="num${toneOf(item.realized)}">${signed(item.realized)}</td></tr>`;
-const ITEMS_SHOWN = 20;
-function byItem(items) {
-  if (items.length < 2) return '';
-  const more = items.length > ITEMS_SHOWN ? html`<div class="getrade-more">Showing the ${ITEMS_SHOWN} that earned the most of ${formatNumber(items.length)}. Choose an item under History for the rest.</div>` : '';
-  return html`<h2 class="section-title getrade-heading">Item by item</h2>${table(html`<th>Item</th><th class="num">Trades</th><th class="num">With a profit</th><th class="num">Bought / sold</th><th class="num">Profit</th>`, items.slice(0, ITEMS_SHOWN).map(itemRow))}${more}`;
-}
+const HOW = 'PvMCore reads your Grand Exchange slots through RuneLite and fills this in by itself. It sees what happens while both are open, and what still stands in a slot when they are opened again. An offer you collected on mobile or while PvMCore was closed is not here.';
 
-// trades: what geTrading.trades() answered. state: { now, accountId, anyItem?, anyFound?, tradeProblem?, tradesFrom?, elsewhereFrom? }.
+// trades: what geTrading.trades() answered. state: { now, accountId, anyItem?, anyFound?, tradeProblem?, askDelete? }.
 export function myTrades(trades, state) {
-  if (!Array.isArray(trades?.open)) return emptyState('Your trades could not be read', 'The file with your trades is there but could not be opened just now. Nothing is lost. PvMCore tries again by itself.');
+  if (!Array.isArray(trades?.deals)) return emptyState('Your trades could not be read', 'The file with your trades is there but could not be opened just now. Nothing is lost. PvMCore tries again by itself.');
   const outside = elsewhereTrades(trades, state);
-  if (trades.statistics === null) return html`${problem(state.tradeProblem)}${outside}${anyItem(state, ANY_ITEM_BARE)}`;
-  const none = trades.open.length === 0 && trades.finishedCount === 0 && trades.itemId === null;
-  const isAll = trades.elsewhere.length === 0;
-  if (none) return html`${problem(state.tradeProblem)}${emptyState(isAll ? 'No trades yet' : 'No trades in the main game yet', 'Start one from the best trade, or look up an item below. What you write down stays on this computer.')}${anyItem(state)}${outside}`;
-  return html`${problem(state.tradeProblem)}${totals(trades.statistics, isAll)}${openTrades(trades, state)}${anyItem(state)}${finishedTrades(trades, state)}${byItem(trades.statistics.items)}${outside}<p class="getrade-estimates">Only what you wrote down is counted here. Market prices are used for "On paper" and "Sells for now" alone.</p>`;
+  if (trades.statistics === null) return html`${problem(state.tradeProblem)}${outside}`;
+  if (trades.deals.length === 0) return html`${problem(state.tradeProblem)}${emptyState('No trades yet', 'Buy or sell something in the Grand Exchange with RuneLite open, and it shows up here by itself.')}${anyItem(state)}${outside}`;
+  return html`${problem(state.tradeProblem)}${totals(trades.statistics)}${dealsNow(trades.following)}${itemsTable(trades)}${logTable(trades, state)}${outside}${anyItem(state)}<p class="getrade-estimates">${HOW}</p>`;
 }

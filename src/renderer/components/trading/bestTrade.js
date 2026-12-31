@@ -4,11 +4,13 @@ import { formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
 import { emptyState } from '../emptyState.js';
 import { itemIcon } from '../itemIcon.js';
-import { button, confidence, exact, gp, lastTrades, levelBadge, note, percent, problem, stat } from './parts.js';
+import { dealCard, dealsNow, unreadNote } from './deals.js';
+import { button, confidence, exact, gp, lastTrades, levelBadge, percent, stat } from './parts.js';
 import { tradeAlert } from './tradeAlert.js';
 
 const PROFIT_TITLE = 'How well the last trades support a profit after tax. Not a promise';
 const FILL_TITLE = 'How likely it is that the whole quantity is both bought and sold. Not a promise';
+const FOLLOWS = 'Place the offer in the game. PvMCore sees it, follows it here and shows the next one.';
 const PROMISE = 'An estimate from past trades, not a promise. You place the offers yourself, in the game.';
 
 const head = (item, open = false) => html`<div class="getrade-best-item">${itemIcon({ name: item.name, image: item.icon })}<h3 class="getrade-best-name"${open ? html` id="getrade-page" tabindex="-1"` : ''}>${item.name}</h3></div>`;
@@ -58,8 +60,6 @@ function details(trade, asOf, now) {
   return html`${actionLine(trade)}${figures(trade)}<div class="getrade-columns">${confidence('Profit confidence', PROFIT_TITLE, trade.profitConfidence)}${confidence('Fill confidence', FILL_TITLE, trade.fillConfidence)}${list('Why this trade', trade.why)}${list('What else can go wrong', otherRisks(trade))}</div><p class="getrade-fresh">${lastTrades(trade.freshness, asOf, now)}. ${PROMISE}</p>`;
 }
 
-const startButton = (id, label, primary = true) => button('trading-start', label, { id: `trading-start-${id}`, primary, data: { item: id } });
-
 const fact = (label, value) => html`<div class="getrade-fact"><dt>${label}</dt><dd>${value}</dd></div>`;
 
 // One of the other good trades: everything needed to put in the offers, in short.
@@ -69,12 +69,9 @@ const alternative = (trade) => html`<article class="card getrade-other">${head(t
   fact('Money tied up', html`${exact(trade.capital)}, ROI ${percent(trade.roi)}`),
   fact('Time', trade.timeText ?? 'Unknown'),
   fact('Traded per hour', `${formatNumber(trade.volumePerHour.low)} sold, ${formatNumber(trade.volumePerHour.high)} bought`),
-]}</dl><p class="getrade-other-facts">${limitText(trade)}</p><p class="getrade-other-facts"><strong>Risk ${RISK_WORDS[trade.riskLevel.level]}.</strong> ${trade.riskLevel.why}</p><p class="getrade-other-facts">Profit ${levelBadge(trade.profitConfidence.level)} Fill ${levelBadge(trade.fillConfidence.level)}</p><div class="getrade-buttons">${startButton(trade.id, 'Start trade', false)}${button('trading-pick', 'Details', { id: `trading-look-${trade.id}`, data: { item: trade.id } })}</div></article>`;
+]}</dl><p class="getrade-other-facts">${limitText(trade)}</p><p class="getrade-other-facts"><strong>Risk ${RISK_WORDS[trade.riskLevel.level]}.</strong> ${trade.riskLevel.why}</p><p class="getrade-other-facts">Profit ${levelBadge(trade.profitConfidence.level)} Fill ${levelBadge(trade.fillConfidence.level)}</p><div class="getrade-buttons">${button('trading-pick', 'Details', { id: `trading-look-${trade.id}`, data: { item: trade.id } })}</div></article>`;
 
 const quiet = (title, text) => html`<section class="card getrade-best is-quiet">${emptyState(title, text)}</section>`;
-
-const NO_TRADES_TITLE = 'Your recorded trades could not be read';
-const NO_TRADES_TEXT = 'So items you already trade in may be recommended, and what you have used of the buy limits is not counted.';
 
 const section = (title, text, body) => html`<div><h2 class="section-title getrade-heading">${title}</h2><p class="getrade-estimates">${text}</p></div>${body}`;
 const cards = (trades) => (trades.length === 0 ? '' : html`<div class="getrade-others">${trades.map(alternative)}</div>`);
@@ -102,17 +99,17 @@ function progress({ checked = 0, renewing }, listed) {
   return html`<p class="getrade-estimates">${said}${renewing === true ? ' Checking the next ones now.' : ''}</p>`;
 }
 
-// state: { now, tradeProblem? }. '' where the answer holds no recommendation, or the flips are paused, which
+// The trades under way first, then what to do next. state: { now }. No recommendation where the answer holds none, or the flips are paused, which
 // the page says itself.
 export function bestTrade(data, state) {
   const { state: found, best, reason } = data.best ?? {};
   const listed = data.counts?.ranked ?? data.rows?.length ?? 0;
-  const unread = data.tradesFailed === true ? note(NO_TRADES_TITLE, NO_TRADES_TEXT) : '';
+  const unread = html`${data.tradesFailed === true ? unreadNote() : ''}${dealsNow(data.following)}`;
   if (found === 'checking') return html`${unread}${quiet('Checking the best candidates', 'Each is held against its own last week. This takes a few seconds.')}`;
   if (found === 'none') return html`${unread}${quiet('No trade passes the checks right now', html`${reason} Waiting costs nothing: PvMCore goes on looking by itself, further down the list every few minutes.`)}${progress(data.best, listed)}${avoided(data.best)}`;
   if (found === 'unavailable') return html`${unread}${quiet('The best trade cannot be worked out', reason)}`;
   if (found !== 'ready') return unread;
-  return html`${unread}${problem(state.tradeProblem)}<section class="card getrade-best" aria-labelledby="getrade-best-title"><div class="getrade-best-top"><h2 class="card-title" id="getrade-best-title">Best opportunity</h2>${startButton(best.id, 'Start trade')}</div>${head(best)}${details(best, data.asOf, state.now)}</section>${progress(data.best, listed)}${opportunities(data.best, goalOf(data))}${avoided(data.best)}`;
+  return html`${unread}<section class="card getrade-best" aria-labelledby="getrade-best-title"><h2 class="card-title" id="getrade-best-title">${data.following?.length > 0 ? 'Next best opportunity' : 'Best opportunity'}</h2>${head(best)}${details(best, data.asOf, state.now)}<p class="getrade-hint">${FOLLOWS}</p></section>${progress(data.best, listed)}${opportunities(data.best, goalOf(data))}${avoided(data.best)}`;
 }
 
 // The last alert about the item. A price that fell and has steadied is another thing than a flip of a few hours, and the verdict
@@ -126,13 +123,11 @@ function alertOf(data, itemId, now) {
 }
 
 // The page of one item, in place of the lists: the same card, with a verdict above it. picked: what
-// geTrading.item() answered, null for an item it does not know or while nothing can be said. For a character without prices
-// there is no verdict and no price, and the page is where a trade in the item is written down.
+// geTrading.item() answered, null for an item it does not know or while nothing can be said.
 export function itemPage(data, state) {
   const { picked } = data;
   if (picked === null) return emptyState('This item could not be looked up', 'Its prices have not loaded, or it cannot be traded on the Grand Exchange.');
-  const { item, trade, verdict, prices } = picked;
-  if (verdict === null) return html`${problem(state.tradeProblem)}<section class="card getrade-best">${head(item, true)}<p class="getrade-hint">PvMCore counts no profit on your trades here.</p><div class="getrade-buttons">${startButton(item.id, 'Write down a trade in it')}</div></section>`;
+  const { item, trade, verdict, prices, deal } = picked;
   const less = trade?.reaches === false ? html`It is expected to bring less than the ${exact(goalOf(data))} gp you want from a trade. ` : '';
   const said = verdict.good
     ? html`<div class="note-box getrade-verdict is-good"><strong>This trade passes every check.</strong> ${less}See below what speaks for it and what can go wrong.</div>`
@@ -140,15 +135,7 @@ export function itemPage(data, state) {
   let body = '';
   if (trade !== null && trade.quantity >= 1) body = details(trade, data.asOf, state.now);
   else if (prices !== null) body = html`<p class="getrade-action">Careful prices right now: buy at <strong>${gp(prices.buy)}</strong>, sell at <strong>${gp(prices.sell)}</strong>.</p>`;
-  return html`${problem(state.tradeProblem)}${alertOf(data, item.id, state.now)}<section class="card getrade-best">${head(item, true)}${said}${body}<div class="getrade-buttons">${startButton(item.id, verdict.good ? 'Start trade' : 'Record a trade in it anyway', verdict.good)}</div></section>`;
-}
-
-// What a trade in an item starts from: the plan on screen, or null where there is none that could be carried out. That of an alert
-// stands on the page of its item, and counts where the item is no flip.
-export function planOnScreen(data, itemId) {
-  const { best, alternatives = [] } = data.best ?? {};
-  const alert = alertAbout(data, itemId);
-  const isOfAlert = data.picked?.item.id === itemId && data.picked.verdict?.good === false && alert?.kind === 'steady';
-  const trade = isOfAlert ? alert : data.picked?.item.id === itemId ? data.picked.trade : [best, ...alternatives].find((each) => each?.id === itemId);
-  return trade && trade.quantity >= 1 && trade.buy >= 1 && trade.sell >= 1 ? { buy: trade.buy, sell: trade.sell, quantity: trade.quantity } : null;
+  // What the player has of it already, where that is a trade under way or one with something left.
+  const own = deal !== null && (deal.held > 0 || deal.buying !== null || deal.selling !== null) ? dealCard(deal) : '';
+  return html`${alertOf(data, item.id, state.now)}${own}<section class="card getrade-best">${head(item, true)}${said}${body}</section>`;
 }

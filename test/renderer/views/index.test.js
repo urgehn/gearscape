@@ -103,7 +103,7 @@ const MARKET_TEXTS = [
   ...['titleText', 'waitingText', 'unsureText', 'noRatesText', 'hardcoreText', 'lostText'].map((name) => marketWords[name]('Test Main')),
   ...['saved', 'not-saved'].map(marketWords.noticeText),
 ].filter((text) => /[.?]$/.test(text)).map((text) => toString(html`${text}`));
-const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked', 'trading-alert', 'portfolio-checked'];
+const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked', 'trading-alert', 'portfolio-checked', 'trades-seen'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
   'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'skilling-choose', 'boss-sort', 'boss-state', 'bank-sort',

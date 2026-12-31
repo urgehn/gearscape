@@ -1,27 +1,29 @@
 // The GE Trading Assistant of the main process: the ranked list with the best trades right now, the plan
-// for one item, and the trades the player records. It decides nothing about a trade itself: the ranking
-// (shared/trading/signals.js), the check against the last week (check.js), the choice (best.js) and
-// the bookkeeping (ledger.js) are pure and shared; what is here is when to ask for what, and for whom.
+// for one item, and the trades the player makes in the game, which come out of the offers PvMCore saw in the Grand Exchange
+// (portfolio/watch.js writes them into the book of the account) without a word of the player. It decides nothing about a trade itself:
+// the ranking (shared/trading/signals.js), the check against the last week (check.js), the choice (best.js) and
+// what became of the offers (deals.js) are pure and shared; what is here is when to ask for what, and for whom.
 //
 // Every call names an account and is refused for one that cannot trade or while the app is locked. The prices are those of
 // the main game, and come through the gate of an account (main/market/gate.js): one that plays elsewhere, or of whom that is
-// not known, gets no advice. Its trades are written down all the same, and stand beside the sums without a figure.
+// not known, gets no advice. Its trades are seen all the same, and stand beside the sums without a figure.
 // Price histories are asked for the short list alone, once for each set of 5-minute averages (or when
 // the player changes what the list is made from, or it was made from old prices), and for the few items that fell
 // unusually far when the alerts look. They live in the memory of the cache of timeseries. Each round of checks goes on where
 // the one before it ended: what passed is looked at again, and what did not makes room for the next ones of the list.
 
 import { IRON_MODES } from '../../shared/account.js';
-import { marketOfTrade, namesMarket, onlyMainTrades, wordsOf } from '../../shared/market/records.js';
+import { namesMarket, wordsOf } from '../../shared/market/records.js';
+import { asideRows } from '../../shared/portfolio/aside.js';
+import { sortByMarket } from '../../shared/portfolio/byMarket.js';
+import { timeOfDay } from '../../shared/portfolio/days.js';
 import { isCurrentPrices } from '../../shared/prices.js';
 import { readAlertSettings } from '../../shared/trading/alerts.js';
 import { describeTrade, judge, judgeTrades, pickTrades, shortlist } from '../../shared/trading/best.js';
 import { checkTrade } from '../../shared/trading/check.js';
+import { dealStatistics, dealsOf, dealsToFollow, isUnderWay, limitLedger } from '../../shared/trading/deals.js';
 import { describeDrop, dropCandidates, dropOf } from '../../shared/trading/drops.js';
-import { isTaxExempt } from '../../shared/trading/exempt.js';
-import {
-  LedgerError, addFill, closeTrade, deleteTrade, limitUsed, removeFill, reopenTrade, startTrade, statistics, tradeFigures,
-} from '../../shared/trading/ledger.js';
+import { LedgerError, deleteTrade, limitUsed } from '../../shared/trading/ledger.js';
 import { cleanTrading } from '../../shared/trading/model.js';
 import { readTradingPrefs } from '../../shared/trading/prefs.js';
 import { budgetOf, describeItem, maxPerItemOf, rankOpportunities } from '../../shared/trading/signals.js';
@@ -56,12 +58,16 @@ const SINKING = 0.07;
 // How many alerts the page can list again.
 const ALERTS_KEPT = 20;
 const FOUND = 20;
-const FINISHED = 50;
+// How many of a list the page is given until it asks for all of it.
+const LISTED = 50;
 const LIMIT_WINDOW_MS = 4 * 60 * 60 * 1000;
 const CHECKED_EVENT = 'trading-checked';
 const NO_PRICE = Object.freeze({ good: false, code: 'no-price', text: 'There are no current prices for it on both sides.', profitConfidence: null, fillConfidence: null });
 
 const fetchedAt = (entry) => entry?.fetchedAt ?? null;
+// Where a row beside the sums comes from, as deals.js names it.
+const SOURCES = Object.freeze({ offer: 'seen', trade: 'written' });
+const timeOf = ({ at, day }) => at ?? (day === null ? 0 : timeOfDay(day, 'noon'));
 
 function atMost(promise, ms) {
   return new Promise((resolve) => {
@@ -74,10 +80,16 @@ function atMost(promise, ms) {
 }
 
 // gate: createPriceGate(). marketFile(accountId) → the market file of an account as it is now, an empty one where there is
-// none. onTyped(accountId, at): told of a trade or a fill that is written down, with the time it gets. trades: createTrades().
+// none. books: { get(account) } → the book of what was bought and sold, as createPortfolioFiles() keeps it. slotsOf(accountId) → the filled
+// slots of the Grand Exchange at the newest look, null where there was none (portfolio/watch.js). holdingsOf(account, book) → a promise of
+// { countOf, bankAt } as deals.js wants them. trades: createTrades(), with what an earlier version let the player write down.
 // emit(event, payload): to the page.
-export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store, settings, trades, isUnlocked, emit = () => {}, now = Date.now, waitMs = WAIT_MS }) {
+export function createTradingDesk({
+  gate, marketFile, store, settings, books, slotsOf = () => null, holdingsOf = async () => ({ countOf: null, bankAt: null }), trades, isUnlocked, emit = () => {}, now = Date.now,
+  waitMs = WAIT_MS,
+}) {
   if (typeof gate?.pricesOf !== 'function' || typeof marketFile !== 'function') throw new TypeError('createTradingDesk: expected a price gate and marketFile');
+  if (typeof books?.get !== 'function') throw new TypeError('createTradingDesk: expected the books of the accounts');
   let viewCache = null; // { key, view }: the last answer of view()
   // The short list whose histories were asked for last: { key, ids, old, done: a promise, over, told }.
   // old: which prices it was made from that were out of date. told: whether a page was answered "checking" and
@@ -104,7 +116,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   }
 
   // What stands in the way of `accountId`: → { answer } to give at once, or { account }. needsPrices: false for what goes on
-  // without them, as writing a trade down.
+  // without them, as looking at what was bought and sold.
   function admit(accountId, { needsPrices = true } = {}) {
     const account = store.get(accountId);
     if (!account) return { answer: null };
@@ -143,27 +155,51 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     };
   }
 
-  // The recorded trades of the main game, as far as the list needs them. A file that cannot be read is no reason to
-  // withhold the list, but the page says that the open trades and the buy limits are not counted.
-  async function recorded(account) {
+  const bareDeal = ({ earnings, ...deal }) => deal;
+  // Name and picture of an item, by the item data of the wiki.
+  const infoFrom = (mapping) => (itemId) => entryOf(mapping, itemId);
+
+  // What is stored of an account: → { stored: its book, ledger: what was written down by hand }. Rejects where either cannot be read.
+  async function readRecords(account) {
+    const [stored, ledger] = await Promise.all([books.get(account), trades.get(account)]);
+    return { stored, ledger };
+  }
+
+  // The trades written down by hand of which the player named the market, each [its id, its id], as `chosen` of byMarket.js has the others.
+  function namedTrades(file, ledger) {
+    const { wordOf } = wordsOf(file);
+    return ledger.trades.filter((trade) => namesMarket(file, wordOf(trade))).map(({ id }) => [id, id]);
+  }
+
+  // The trades of an account in the main game → as dealsOf() has them
+  async function tradesOf(account, { stored, ledger }, { mapping, sellOf }) {
+    const holdings = await holdingsOf(account, stored);
+    const file = marketFile(account.id);
+    const own = sortByMarket(file, 'main', { book: stored, trades: ledger.trades });
+    const chosen = new Map([...own.chosen, ...namedTrades(file, ledger)]);
+    return dealsOf({ ...own, chosen }, { ...holdings, slots: slotsOf(account.id), infoOf: infoFrom(mapping), sellOf });
+  }
+
+  // The same for the list and the alerts. A file that cannot be read is no reason to withhold those, but the page says that
+  // what is under way and the buy limits are not counted.
+  async function recorded(account, market) {
     try {
-      const ledger = await trades.get(account);
-      return { ledger: onlyMainTrades(marketFile(account.id), ledger).ledger, failed: false };
+      return { ...await tradesOf(account, await readRecords(account), { mapping: market.data.mapping, sellOf: sellPrices(market) }), failed: false };
     } catch (error) {
       // The page asks every half minute.
-      if (!saidUnread) console.error('Could not read the recorded trades:', error?.code ?? 'unknown');
+      if (!saidUnread) console.error('Could not read what was bought and sold:', error?.code ?? 'unknown');
       saidUnread = true;
-      return { ledger: null, failed: true };
+      return { deals: [], log: [], failed: true };
     }
   }
 
-  // → { open: Set of item ids, used: { [item id]: { quantity } } }
-  function commitments(ledger, at) {
-    const all = ledger?.trades ?? [];
-    const recent = new Set(all.filter((trade) => trade.buys.some((buy) => buy.at > at - LIMIT_WINDOW_MS)).map(({ itemId }) => itemId));
+  // → { open: Set of the ids of the items a trade is under way in, used: { [item id]: { quantity } } of the buy limits }
+  function commitments({ deals, log }, at) {
+    const recent = new Set(log.filter(({ side, isOut, lastAt }) => side === 'buy' && !isOut && lastAt > at - LIMIT_WINDOW_MS).map(({ itemId }) => itemId));
+    const bought = limitLedger(log.filter(({ itemId }) => recent.has(itemId)));
     return {
-      open: new Set(all.filter((trade) => trade.status === 'open').map(({ itemId }) => itemId)),
-      used: Object.fromEntries([...recent].map((itemId) => [itemId, { quantity: limitUsed(ledger, itemId, at).quantity }])),
+      open: new Set(deals.filter((deal) => isUnderWay(deal, at)).map(({ itemId }) => itemId).sort((a, b) => a - b)),
+      used: Object.fromEntries([...recent].map((itemId) => [itemId, { quantity: limitUsed(bought, itemId, at).quantity }])),
     };
   }
 
@@ -269,7 +305,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   // → null (no such account) | { ironman: true } | { noPrices: what the page is told of the market } | { locked: true }
   //   | { accountId, asOf, prices: { fetchedAt: ms|null, stale }, averages: { fetchedAt: ms|null, expiresAt: ms|null, stale, failed },
   //       volumes: { fetchedAt: ms|null, stale, failed }, rows: [Opportunity], prefs, counts: { ranked, watched },
-  //       best: { state, best, alternatives, avoid, against, checked, refused, reason, renewing }, openItems: [item id], openTrades: how many, tradesFailed,
+  //       best: { state, best, alternatives, avoid, against, checked, refused, reason, renewing }, openItems: [item id], openTrades: how many, following: [deal], tradesFailed,
   //       alerts: the settings of the trade alerts, recentAlerts: [alertOf()], the newest first, introSeen: whether the introduction was closed }
   // prices is the state of the latest prices, averages that of the 5-minute averages (prices-5m;
   // expiresAt: when they are out of date), volumes that of the hourly figures (prices-1h). failed: the
@@ -283,6 +319,8 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   // 'paused' (there is no list to choose from, or no hourly volumes yet to choose by). best, alternatives and avoid: of
   // pickTrades() of best.js. checked: how many the rounds of the last half hour looked at. renewing: the next round is on its
   // way, and what is here is what passed the last one, at the prices of now; 'trading-checked' follows then too.
+  // openItems: those a trade is under way in, which are not recommended. following: their trades and the ones that ended in the last day, as
+  // deals.js has them.
   // The same object until the prices, their state, the preferences, the watchlist, the trades or the
   // checks change, or a minute passes; the price lists themselves stay here.
   const view = (accountId, { patienceMs = waitMs } = {}) => gate.settled(accountId, (prices) => viewBy(prices, accountId, patienceMs));
@@ -291,7 +329,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const first = admit(accountId);
     if (!first.account) return first.answer;
     const market = await readPrices(pricesNow, patienceMs);
-    const { ledger, failed: tradesFailed } = await recorded(first.account);
+    const known = await recorded(first.account, market);
     // The account too: an item may have been watched, or the account changed, during the wait.
     const { account, answer } = admit(accountId);
     if (!account) return answer;
@@ -299,14 +337,17 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const { data, at, averages, prices, volumes, ranks } = market;
     const prefs = readTradingPrefs(settings.get());
     const { watchlist } = cleanTrading(account.manual?.trading);
-    const { open, used } = commitments(ledger, at);
+    const { open, used } = commitments(known, at);
+    const following = dealsToFollow(known.deals, at).map(bareDeal);
+    const tradesFailed = known.failed;
     const alerts = readAlertSettings(settings.get());
     const introSeen = settings.get().tradingIntroSeen === true;
     const recentAlerts = alerted.get(account.id) ?? [];
-    const openTrades = (ledger?.trades ?? []).filter((trade) => trade.status === 'open').length;
-    const standing = [account.id, pricesNow.stamp, prefs, [...open], used];
+    // How much of a limit is used in what is under way is no matter for the checks: that is not recommended. So an offer that fills bit by
+    // bit does not begin them anew each time.
+    const standing = [account.id, pricesNow.stamp, prefs, [...open], Object.entries(used).filter(([id]) => !open.has(Number(id)))];
     const key = JSON.stringify([
-      standing, openTrades, alerts, recentAlerts[0]?.key ?? null, introSeen, watchlist, prices, volumes, averages, tradesFailed, Math.floor(at / RERANK_MS), ...DATASETS.map((name) => fetchedAt(data[name])),
+      standing, used, following, alerts, recentAlerts[0]?.key ?? null, introSeen, watchlist, prices, volumes, averages, tradesFailed, Math.floor(at / RERANK_MS), ...DATASETS.map((name) => fetchedAt(data[name])),
     ]);
 
     const kept = viewCache?.key === key ? viewCache : null;
@@ -322,8 +363,8 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
       if (checking.over) best = { ...pick(rows, checking.ids, { ...given, isRound: checking.old.length === 0 }), renewing: false };
       else {
         checking.told = true;
-        const known = pick(rows, [...seen.passed], given);
-        best = known.state === 'ready' ? { ...known, renewing: true } : { state: 'checking', ...NOTHING };
+        const passed = pick(rows, [...seen.passed], given);
+        best = passed.state === 'ready' ? { ...passed, renewing: true } : { state: 'checking', ...NOTHING };
       }
       if (best.state === 'ready') noteAdvice(account.id, market, best);
     }
@@ -338,7 +379,8 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
       counts: { ranked: rows.length, watched: ranks ? rows.filter((row) => row.watched).length : watchlist.length },
       best,
       openItems: [...open],
-      openTrades,
+      openTrades: open.size,
+      following,
       tradesFailed,
       alerts,
       recentAlerts,
@@ -390,11 +432,12 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const first = admit(accountId);
     if (!first.account) return [];
     await pricesNow.day.ask().catch(() => false);
-    const [market, { ledger }] = [await readPrices(pricesNow, PATIENT_MS), await recorded(first.account)];
+    const market = await readPrices(pricesNow, PATIENT_MS);
+    const known = await recorded(first.account, market);
     const before = pricesNow.day.held();
     if (!admit(accountId).account || !market.ranks || market.prices.stale || market.volumes.fetchedAt === null || before === null) return [];
     const prefs = readTradingPrefs(settings.get());
-    const { open, used } = commitments(ledger, market.at);
+    const { open, used } = commitments(known, market.at);
     const given = pricesFor(market, { prefs, used });
     const least = prefs.minTradeProfit;
     const found = await Promise.all(dropCandidates({ ...given, before: before.prices, least, open }).map(async (itemId) => {
@@ -431,31 +474,22 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   }
 
   // → as view(), or null for an item the game does not trade, or { accountId, item: { id, name, icon, geLimit, limitLeft },
-  //   prices: { buy, sell } | null, trade | null, verdict, noPrices: null }: the plan for one item the player picked, whatever
+  //   prices: { buy, sell } | null, trade | null, verdict, deal: what the player has of it, as in following, or null }: the plan for one item the player picked, whatever
   // the filters of the list say. trade is null where its history could not be checked; prices are then
   // the cautious ones of the list, else those of the plan. verdict: judge() of best.js, or the code 'no-price'.
-  // An account without prices has the page of an item as well, since a trade is written down there: noPrices is then what the
-  // page is told of the market, and there are no prices, no plan and no verdict.
   const item = (accountId, itemId) => gate.settled(accountId, (prices) => itemBy(prices, accountId, itemId));
 
   const entryOf = (mapping, itemId) => (mapping?.value && Object.hasOwn(mapping.value, itemId) ? mapping.value[itemId] : null);
 
   async function itemBy(pricesNow, accountId, itemId) {
-    const first = admit(accountId, { needsPrices: false });
+    const first = admit(accountId);
     if (!first.account) return first.answer;
-    if (pricesNow.none !== null) {
-      const plain = entryOf(await gate.registry.get('mapping'), itemId);
-      const { account, answer } = admit(accountId, { needsPrices: false });
-      if (!account) return answer;
-      if (plain === null) return null;
-      const bare = { id: itemId, name: plain.name, icon: plain.icon ?? null, geLimit: plain.limit ?? null, limitLeft: null };
-      return { accountId, item: bare, prices: null, trade: null, verdict: null, noPrices: gate.viewOf(accountId) };
-    }
     const market = await readPrices(pricesNow, waitMs);
     const entry = entryOf(market.data.mapping, itemId);
     if (entry === null) return null;
-    const { ledger } = await recorded(first.account);
-    const { open, used } = commitments(ledger, market.at);
+    const known = await recorded(first.account, market);
+    const { open, used } = commitments(known, market.at);
+    const deal = known.deals.filter((each) => each.itemId === itemId).map(bareDeal)[0] ?? null;
     const prefs = readTradingPrefs(settings.get());
     const row = market.ranks ? describeItem(itemId, pricesFor(market, { prefs, used })) : null;
     const series = row === null ? null : await lastWeek(pricesNow.series, itemId);
@@ -464,15 +498,15 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     if (!account) return answer;
 
     const about = { id: itemId, name: entry.name, icon: entry.icon ?? null, geLimit: row?.geLimit ?? entry.limit ?? null, limitLeft: row?.limitLeft ?? null };
-    if (row === null) return { accountId, item: about, prices: null, trade: null, verdict: NO_PRICE, noPrices: null };
+    if (row === null) return { accountId, item: about, prices: null, trade: null, verdict: NO_PRICE, deal };
     const check = series === null ? undefined : checkOf(row, series.points, prefs, market.at);
     const verdict = judge(row, check, { budget: budgetOf(prefs), open });
-    return { accountId, item: about, prices: { buy: (check ?? row).buy, sell: (check ?? row).sell }, trade: check ? describeTrade(row, check, verdict, { least: prefs.minTradeProfit }) : null, verdict, noPrices: null };
+    return { accountId, item: about, prices: { buy: (check ?? row).buy, sell: (check ?? row).sell }, trade: check ? describeTrade(row, check, verdict, { least: prefs.minTradeProfit }) : null, verdict, deal };
   }
 
   // Items by a part of their name, those that start with it first. → as view(), or [{ id, name, icon }]
   async function search(accountId, text) {
-    const { account, answer } = admit(accountId, { needsPrices: false });
+    const { account, answer } = admit(accountId);
     if (!account) return answer;
     const wanted = text.trim().toLowerCase();
     if (wanted === '') return [];
@@ -507,108 +541,67 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     };
   }
 
-  function shown(trade, sellNow) {
-    const current = trade.status === 'open' ? sellNow(trade.itemId) : null;
-    return { ...trade, market: 'main', now: current, figures: tradeFigures(trade, { sellPrice: current?.sell ?? null }) };
-  }
+  // → as view(), or { accountId, following: as in view(), deals: [deal], dealCount, log: [row], logCount, itemId, items: [{ itemId, name }] of the whole
+  //   log, statistics: dealStatistics(), elsewhere: [row], elsewhereCount, noPrices, marketView }, the newest first: see deals.js.
+  // itemId: only the purchases and sales of that item in the log; everything else is always there. all: more than the first 50 of each list.
+  // elsewhere: what was bought and sold outside the main game, or where that is not known, as it was seen and without a figure that rests on the
+  // prices or the tax of the main game. An account without prices has everything there, and null for the statistics; noPrices is then what
+  // the page is told of the market, else null, and marketView is that in any case. Rejects when a file cannot be read.
+  const list = (accountId, { itemId = null, all = false } = {}) => gate.settled(accountId, (prices) => listBy(prices, accountId, { itemId, all }));
 
-  // A trade outside the main game, or of whom that is not known: what was bought and sold, and nothing that is worked out by
-  // the prices or the tax of the main game.
-  const shownElsewhere = (trade, market) =>
-    ({ ...trade, market, plan: null, sells: trade.sells.map((sale) => ({ ...sale, tax: null })), now: null, figures: null });
-
-  // → { open, finished, count }: the newest first, and how many finished ones there are of which `finished` has the last.
-  function arranged(of, { itemId, all, tradeId }) {
-    const closed = of.filter((trade) => trade.status !== 'open').sort((a, b) => b.closedAt - a.closedAt || b.createdAt - a.createdAt);
-    const finished = itemId === null ? closed : closed.filter((trade) => trade.itemId === itemId);
-    const listed = all ? finished : finished.slice(0, FINISHED);
-    const missing = closed.filter((trade) => trade.id === tradeId && !listed.includes(trade));
-    return {
-      open: of.filter((trade) => trade.status === 'open').sort((a, b) => b.createdAt - a.createdAt),
-      finished: [...listed, ...missing],
-      count: finished.length,
-    };
-  }
-
-  // → as view(), or { accountId, open: [trade], finished: [trade], finishedCount, itemId, statistics, elsewhere: [trade],
-  //   elsewhereCount, noPrices, marketView }, each trade with its `market`, its `wordId`, its `figures` (ledger.js) and `now` ({ sell, ageMs } | null).
-  // The newest first. itemId: only the finished trades of the main game in that item; everything else is always there. all: more than the last 50 finished. tradeId: a trade that is in the answer in any case, the one the page is about.
-  // open, finished and statistics are of the trades of the main game. elsewhere: the others, the open ones first, without
-  // figures, plan or tax. An account without prices has all its trades there, and null for the statistics; noPrices is then what
-  // the page is told of the market, else null, and marketView is that in any case. wordId: the id of the trade where the player named its
-  // market, by which that is taken back, else null. Rejects when the file cannot be read.
-  const list = (accountId, { itemId = null, all = false, tradeId = null } = {}) =>
-    gate.settled(accountId, (prices) => listBy(prices, accountId, { itemId, all, tradeId }));
-
-  async function listBy(pricesNow, accountId, asked) {
+  async function listBy(pricesNow, accountId, { itemId, all }) {
     const first = admit(accountId, { needsPrices: false });
     if (!first.account) return first.answer;
     const hasPrices = pricesNow.none === null;
-    const [market, ledger] = await Promise.all([hasPrices ? readPrices(pricesNow, waitMs) : null, trades.get(first.account)]);
+    const [market, records] = await Promise.all([hasPrices ? readPrices(pricesNow, waitMs) : null, readRecords(first.account)]);
+    const mapping = hasPrices ? market.data.mapping : await gate.registry.get('mapping');
+    const { deals, log } = hasPrices ? await tradesOf(first.account, records, { mapping, sellOf: sellPrices(market) }) : { deals: [], log: [] };
     const { account, answer } = admit(accountId, { needsPrices: false });
     if (!account) return answer;
+
     const file = marketFile(accountId);
-    const { ledger: own, aside } = hasPrices ? onlyMainTrades(file, ledger) : { ledger: { ...ledger, trades: [] }, aside: ledger.trades };
-    const sellNow = hasPrices ? sellPrices(market) : () => null;
-    const [words, marketView] = [wordsOf(file), gate.viewOf(accountId)];
-    const withWord = (trade) => ({ ...trade, wordId: namesMarket(file, words.wordOf(trade)) ? trade.id : null });
-    const [main, others] = [arranged(own.trades, asked), arranged(aside, { ...asked, itemId: null })];
+    const { aside, chosen } = sortByMarket(file, hasPrices ? 'main' : null, { book: records.stored, trades: records.ledger.trades });
+    const words = new Map([...chosen, ...namedTrades(file, records.ledger)]);
+    const infoOf = infoFrom(mapping);
+    const others = asideRows(file, aside, { bankAt: null, book: records.stored })
+      .map(({ kind, id, tradeId, side, itemId: item, quantity, price, total, day, at, market: where }) => ({
+        id, recordId: tradeId ?? id, wordId: words.get(tradeId ?? id) ?? null, side, itemId: item, name: infoOf(item)?.name ?? `Item ${item}`, icon: infoOf(item)?.icon ?? null,
+        quantity, price, total, day, at, market: where, source: SOURCES[kind] ?? 'bank',
+      }))
+      .sort((a, b) => timeOf(b) - timeOf(a) || Number(b.side === 'sell') - Number(a.side === 'sell'));
+    const [marketView, own] = [gate.viewOf(accountId), itemId === null ? log : log.filter((row) => row.itemId === itemId)];
+    const listed = (rows) => (all ? rows : rows.slice(0, LISTED));
     return {
       accountId,
-      open: main.open.map((trade) => withWord(shown(trade, sellNow))),
-      finished: main.finished.map((trade) => withWord(shown(trade, sellNow))),
-      finishedCount: main.count,
-      itemId: asked.itemId,
-      statistics: hasPrices ? statistics(own, { now: now(), sellPriceOf: (id) => sellNow(id)?.sell ?? null }) : null,
-      elsewhere: [...others.open, ...others.finished].map((trade) => withWord(shownElsewhere(trade, marketOfTrade(file, trade)))),
-      elsewhereCount: others.open.length + others.count,
+      following: dealsToFollow(deals, now()).map(bareDeal),
+      deals: listed(deals).map(bareDeal),
+      dealCount: deals.length,
+      log: listed(own),
+      logCount: own.length,
+      itemId,
+      items: [...new Map(log.map(({ itemId: id, name }) => [id, name]))].map(([id, name]) => ({ itemId: id, name })),
+      statistics: hasPrices ? dealStatistics(deals, now()) : null,
+      elsewhere: listed(others),
+      elsewhereCount: others.length,
       noPrices: hasPrices ? null : marketView,
       marketView,
     };
   }
 
-  // One change of the recorded trades, which goes on without prices. → as view(), or { trade } as list() gives one, or
-  // { error: code }: a code of the ledger, 'newer-file', or 'not-saved' where the file could not be written. Nothing was
-  // stored where there is an error.
-  async function change(accountId, work) {
+  // Deletes a trade the player wrote down in an earlier version. What PvMCore saw is not deleted: it is left out in Bank. → as view(), or
+  // { ok: true }, or { error: code }: a code of the ledger, 'newer-file', or 'not-saved' where the file could not be written.
+  async function remove(accountId, { tradeId }) {
     const { account, answer } = admit(accountId, { needsPrices: false });
     if (!account) return answer;
     try {
-      const { trade } = await trades.change(account, work);
-      const market = marketOfTrade(marketFile(accountId), trade);
-      if (gate.marketOf(accountId) !== 'main' || market !== 'main') return { trade: shownElsewhere(trade, market) };
-      return { trade: { ...trade, market, figures: tradeFigures(trade) } };
+      await trades.change(account, (ledger) => deleteTrade(ledger, tradeId));
+      return { ok: true };
     } catch (error) {
       if (error instanceof LedgerError || error?.code === 'newer-file') return { error: error.code };
-      console.error('Could not store a trade:', error?.code ?? 'unknown');
+      console.error('Could not delete a trade:', error?.code ?? 'unknown');
       return { error: 'not-saved' };
     }
   }
 
-  // Name, picture and tax rule are those of the item itself, whatever the page says of it. A plan is made of prices of the main
-  // game, so none is stored for an account that has no use for those by the time the trade is written.
-  async function start(accountId, { itemId, plan = null }) {
-    const { account, answer } = admit(accountId, { needsPrices: false });
-    if (!account) return answer;
-    const known = entryOf(await gate.registry.get('mapping'), itemId);
-    if (known === null) return { error: 'no-item' };
-    const { name, icon = null } = known;
-    const planNow = () => (gate.marketOf(accountId) === 'main' ? plan : null);
-    return change(accountId, (ledger, { now: at, newId }) => {
-      onTyped(accountId, at);
-      return startTrade(ledger, { itemId, name, icon, exempt: isTaxExempt(itemId), plan: planNow() }, { now: at, id: newId() });
-    });
-  }
-
-  const record = (accountId, { tradeId, side, quantity, price, at }) =>
-    change(accountId, (ledger, { now: moment, newId }) => {
-      onTyped(accountId, moment);
-      return addFill(ledger, tradeId, side, { quantity, price, at }, { now: moment, id: newId() });
-    });
-  const takeBack = (accountId, { tradeId, fillId }) => change(accountId, (ledger) => removeFill(ledger, tradeId, fillId));
-  const finish = (accountId, { tradeId }) => change(accountId, (ledger, { now: at }) => closeTrade(ledger, tradeId, { now: at }));
-  const reopen = (accountId, { tradeId }) => change(accountId, (ledger) => reopenTrade(ledger, tradeId));
-  const remove = (accountId, { tradeId }) => change(accountId, (ledger) => deleteTrade(ledger, tradeId));
-
-  return { refusal, view, look, sinking, drops, noteAlert, item, search, series, trades: list, start, record, takeBack, finish, reopen, remove };
+  return { refusal, view, look, sinking, drops, noteAlert, item, search, series, trades: list, remove };
 }

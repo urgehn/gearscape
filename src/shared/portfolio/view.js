@@ -16,7 +16,7 @@
 //     for, be it of a part of it → id of the record the word was said of). All three are of the whole book, whatever the market of its records is, and count as empty where they are not given,
 //   noPrices: why the account gets no prices, the MarketView of its market, or null where it does. Then latest and past are null, every
 //     record is in `aside`, and the book holds the marks alone. marketView: that MarketView, also where nothing is withheld,
-//   leftOut: what the plugin leaves out, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
+//   leftOut: what the plugin leaves out, slots: the filled slots of the Grand Exchange, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
 //   otherSave: whether what RuneLite shows now is another save than the own one of the account: false, or { why, canClaim, isKnown, name } as
 //     the judge has it (main/sync/judge.js), canClaim: whether the player may know better,
 //   keptOut: the sections of the newest snapshot that were not taken, since they may be copies from another save,
@@ -339,12 +339,17 @@ function describe(given, found, owned) {
   item.advice = adviseOn({
     price, qty, spent, blind, mark: item.mark, use: seen,
     boughtDaysAgo: lastBought === null ? null : daysBetween(lastBought, today),
-    inTrade: given.trades === null ? null : trades.some((trade) => tradeFigures(trade).held > 0),
+    inTrade: given.trades === null ? null : isForSale(given, found, key),
     isRecorded: given.book !== null, needs: item.needs, isRenewing: given.states.needs === 'renewing', unchecked: given.unchecked, saved: item.saved, sale: item.sale,
     bankAgeMs: ageOf(given, found), bought: item.bought, month: item.month, today,
   }, settings);
   return item;
 }
+
+// Whether an offer to sell it stands in the Grand Exchange: by the slots as they were last seen, or by the book where nobody looked yet.
+const isForSale = ({ slots, index }, { offers }, key) => (slots === null
+  ? (offers.get(key) ?? []).filter(({ inSlot }) => inSlot)
+  : slots.filter(({ itemId }) => itemId !== null && index.familyOf(itemId)?.key === key)).some(({ side, state }) => side === 'sell' && state === 'running');
 
 const ageOf = ({ now }, { bankAt }) => (bankAt === null ? null : now - bankAt);
 

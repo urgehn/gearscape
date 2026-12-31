@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LedgerError, addFill, closeTrade, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
+import { addFill, closeTrade, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
 import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { createDatasets } from '../../../src/main/wiki/index.js';
 import { createTradingDesk } from '../../../src/main/trading/desk.js';
 import { MINUTE, NOW, avg, inputs, week } from '../../shared/trading/data.js';
 import { openGate } from '../market/open.js';
-import { ID, holding, playsIn, settle, specs, world } from './world.js';
+import { ID, bookOf, buying, holding, playsIn, selling, settle, specs, world } from './world.js';
 
 const HOUR = 60 * MINUTE;
 
@@ -157,14 +157,15 @@ describe('the best trade of the desk', () => {
     expect(asked()).toEqual([]);
   });
 
-  it('leaves out an item the player has an open trade in, and what the buy limit is used up for', async () => {
-    const open = world({ ledger: holding(1) });
-    expect((await open.desk.view(ID)).best.best.id).toBe(2);
+  it('leaves out an item that is being bought, and what the buy limit is used up for', async () => {
+    const offer = buying(1, 100, 300);
+    const open = world({ book: bookOf([NOW - MINUTE, [offer]]), slots: [offer] });
+    const { best, openItems, openTrades } = await open.desk.view(ID);
+    expect(best.best.id).toBe(2);
+    expect({ openItems, openTrades }).toEqual({ openItems: [1], openTrades: 1 });
     expect(open.asked()).toEqual([2, 3]);
 
-    const spent = holding(1, 10_000);
-    const done = { ...spent, trades: spent.trades.map((trade) => ({ ...trade, status: 'done', closedAt: NOW - MINUTE })) };
-    const used = world({ ledger: done });
+    const used = world({ book: bookOf([NOW - HOUR, [buying(1, 10_000)]], [NOW - 50 * MINUTE, [selling(1, 10_000, 10_000, 1200, { slot: 1 })]]), slots: [] });
     const view = await used.desk.view(ID);
     expect(view.rows.find(({ id }) => id === 1)).toMatchObject({ limitLeft: 0 });
     expect(view.best.best.id).toBe(2);
@@ -189,6 +190,39 @@ describe('the best trade of the desk', () => {
     const { desk } = world();
     const first = await desk.view(ID);
     expect(await desk.view(ID)).toBe(first);
+  });
+
+  // What the owner asked for: what is bought in the game is never recommended as if nothing had happened, and the next one comes up by itself.
+  it('makes way for the next one the moment the offer for it is seen, and says how far that is', async () => {
+    const { desk, state, asked } = world();
+    expect(await desk.view(ID)).toMatchObject({ best: { best: { id: 1 } }, following: [], openTrades: 0 });
+
+    state.slots = [buying(1, 0, 300)];
+    const asking = await desk.view(ID);
+    const before = asked();
+    expect(asking.best.best.id).toBe(2);
+    expect(asking.best.alternatives.map(({ id }) => id)).not.toContain(1);
+    expect(asking.following).toEqual([expect.objectContaining({ itemId: 1, name: 'Item 1', bought: 0, held: 0, buying: { done: 0, total: 300, price: 1000, isRunning: true } })]);
+
+    state.slots = [buying(1, 120, 300)];
+    state.book = bookOf([NOW, state.slots]);
+    const filling = await desk.view(ID);
+    expect(filling).toMatchObject({ openTrades: 1, following: [{ itemId: 1, bought: 120, held: 120, average: 1000, buying: { done: 120, total: 300 } }] });
+    expect(filling.best.best.id).toBe(2);
+    // Nothing is asked for anew because an offer filled a little more.
+    expect(asked()).toEqual(before);
+  });
+
+  it('follows a trade until all of it is sold, and has what it earned for a day after', async () => {
+    const sale = [selling(1, 300, 300, 1200, { slot: 1 })];
+    const { desk, clock } = world({ book: bookOf([NOW - HOUR, [buying(1, 300)]], [NOW - MINUTE, sale]), slots: sale });
+    const { following, openTrades } = await desk.view(ID);
+    expect(following).toHaveLength(1);
+    expect(following[0]).toMatchObject({ itemId: 1, held: 0, round: { bought: 300, sold: 300, earned: 300 * (1200 - 24 - 1000) }, selling: { done: 300, total: 300, isRunning: false } });
+    expect(following[0]).not.toHaveProperty('earnings');
+    expect(openTrades).toBe(1);
+    clock.now += 25 * HOUR;
+    expect((await desk.view(ID)).openTrades).toBe(1);
   });
 });
 
@@ -382,7 +416,7 @@ describe('what was recommended and falls since', () => {
 
   it('is told of an item the player has bought since as well, and of none that was recommended a day ago', async () => {
     const { desk, price, state } = await at();
-    state.ledger = holding(1);
+    state.slots = [buying(1, 0, 10)];
     price(1, 900, 1080);
     expect((await desk.sinking(ID)).map(({ id }) => id)).toEqual([1]);
     price(1, 900, 1080, 25 * HOUR);
@@ -432,7 +466,7 @@ describe('the prices that fell', () => {
   it('are left out where they cannot bring the least profit, and where the player has an open trade in them', async () => {
     const small = world({ items: [fallen(1)], day, prefs: { ...prefs, budget: 2_000_000 } });
     expect(await small.desk.drops(ID)).toEqual([]);
-    const open = world({ items: [fallen(1)], day, prefs, ledger: holding(1) });
+    const open = world({ items: [fallen(1)], day, prefs, slots: [buying(1, 0, 10)] });
     expect(await open.desk.drops(ID)).toEqual([]);
     expect(open.asked()).toEqual([]);
   });
@@ -468,7 +502,7 @@ describe('the prices that fell', () => {
 });
 
 describe('who the desk answers', () => {
-  const calls = (desk) => [desk.view(ID), desk.item(ID, 1), desk.search(ID, 'item'), desk.trades(ID), desk.series(ID, 1, '24h'), desk.start(ID, { itemId: 1 }), desk.record(ID, { tradeId: 't1', side: 'buy', quantity: 1, price: 1 })];
+  const calls = (desk) => [desk.view(ID), desk.item(ID, 1), desk.search(ID, 'item'), desk.trades(ID), desk.series(ID, 1, '24h'), desk.remove(ID, { tradeId: 't1' })];
 
   it.each(['ironman', 'hardcore', 'ultimate', 'group'])('no %s account, whether or not the app is unlocked', async (mode) => {
     for (const unlocked of [true, false]) {
@@ -542,6 +576,14 @@ describe('one item', () => {
     expect(prices).toEqual({ buy: trade.buy, sell: trade.sell });
   });
 
+  it('comes with what the player has of it', async () => {
+    const { desk } = world({ book: bookOf([NOW - HOUR, [buying(1, 100)]]), slots: [] });
+    const { deal } = await desk.item(ID, 1);
+    expect(deal).toMatchObject({ itemId: 1, held: 100, average: 1000 });
+    expect(deal).not.toHaveProperty('earnings');
+    expect((await desk.item(ID, 2)).deal).toBeNull();
+  });
+
   it('is null for one the game does not trade', async () => {
     const { desk } = world();
     for (const id of [77, 0]) expect(await desk.item(ID, id)).toBeNull();
@@ -565,96 +607,81 @@ describe('search', () => {
   });
 });
 
-describe('the recorded trades', () => {
-  it('come with what they earned, what they are worth now and the price that breaks even', async () => {
-    const { desk } = world({ ledger: holding(1, 100) });
-    const { open, finished, statistics, accountId } = await desk.trades(ID);
+// Nothing of it is written down by the player: all of it comes out of the slots of the Grand Exchange.
+describe('what was bought and sold', () => {
+  it('comes with what it cost, what it is worth now and the price that breaks even', async () => {
+    const { desk } = world({ book: bookOf([NOW - HOUR, [buying(1, 100)]]), slots: [] });
+    const { deals, dealCount, following, log, logCount, statistics, accountId, items } = await desk.trades(ID);
     expect(accountId).toBe(ID);
-    expect(finished).toEqual([]);
-    expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ id: 't1', itemId: 1, figures: { held: 100, heldCost: 100_000, breakEven: 1020 } });
+    expect(deals).toHaveLength(1);
+    expect(deals[0]).toMatchObject({ itemId: 1, name: 'Item 1', held: 100, cost: 100_000, average: 1000, breakEven: 1020, realized: null });
+    expect(deals[0]).not.toHaveProperty('earnings');
     // The cautious sell price of the list, after tax.
-    expect(open[0].now.sell).toBeLessThanOrEqual(1200);
-    expect(open[0].figures.unrealized).toBe(100 * (open[0].now.sell - Math.floor(open[0].now.sell / 50)) - 100_000);
-    expect(statistics).toMatchObject({ open: 1, completed: 0, tiedUp: 100_000, realized: { today: 0, all: 0 } });
+    const { sell } = deals[0].now;
+    expect(sell).toBeLessThanOrEqual(1200);
+    expect(deals[0].paper).toBe(100 * (sell - Math.floor(sell / 50)) - 100_000);
+    expect(following).toEqual(deals);
+    expect(log).toEqual([expect.objectContaining({ side: 'buy', itemId: 1, quantity: 100, price: 1000, total: 100_000, at: NOW - HOUR, source: 'seen' })]);
+    expect(statistics).toMatchObject({ tiedUp: 100_000, realized: { today: 0, all: 0 } });
+    expect({ dealCount, logCount, items }).toEqual({ dealCount: 1, logCount: 1, items: [{ itemId: 1, name: 'Item 1' }] });
   });
 
-  it('do not know what is held is worth without current prices, and never call it nothing', async () => {
-    const { desk, data } = world({ ledger: holding(1) });
+  it('has what a sale earned after tax, and all sales together', async () => {
+    const book = bookOf([NOW - 2 * HOUR, [buying(1, 100)]], [NOW - HOUR, [selling(1, 40, 100, 1200, { slot: 1 })]]);
+    const { deals, statistics, log } = await world({ book }).desk.trades(ID);
+    const earned = 40 * (1200 - 24 - 1000);
+    expect(deals[0]).toMatchObject({ sold: 40, held: 60, realized: earned });
+    expect(statistics.realized.all).toBe(earned);
+    expect(log.map(({ side, quantity, tax, earned: each }) => [side, quantity, tax, each])).toEqual([['sell', 40, 960, earned], ['buy', 100, 0, null]]);
+  });
+
+  it('does not know what is held is worth without current prices, and never calls it nothing', async () => {
+    const { desk, data } = world({ book: bookOf([NOW - HOUR, [buying(1, 100)]]) });
     data.prices = null;
     data['prices-5m'] = null;
-    const { open, statistics } = await desk.trades(ID);
-    expect(open[0]).toMatchObject({ now: null, figures: { unrealized: null } });
-    expect(statistics).toMatchObject({ unrealized: null, unpriced: 1 });
+    const { deals, statistics } = await desk.trades(ID);
+    expect(deals[0]).toMatchObject({ now: null, paper: null });
+    expect(statistics).toMatchObject({ paper: null, unpriced: 1 });
   });
 
-  it('are started from the plan the page showed, with the name and the tax rule of the item itself', async () => {
-    const { desk, state } = world();
-    const { trade } = await desk.start(ID, { itemId: 2, plan: { buy: 1010, sell: 1190, quantity: 50 } });
-    expect(trade).toMatchObject({ itemId: 2, name: 'Item 2', exempt: false, status: 'open', plan: { buy: 1010, sell: 1190, quantity: 50 } });
-    expect(state.ledger.trades).toHaveLength(1);
-    expect(await desk.start(ID, { itemId: 77 })).toEqual({ error: 'no-item' });
+  it('goes by what is in the bank where that was read since', async () => {
+    const { desk, state } = world({ book: bookOf([NOW - HOUR, [buying(1, 100)]], [NOW - 50 * MINUTE, []], [NOW - 49 * MINUTE, []]), slots: [] });
+    state.holdings = { countOf: () => 30, bankAt: NOW - MINUTE };
+    expect((await desk.trades(ID)).deals[0]).toMatchObject({ held: 30, gone: 70, realized: null });
   });
 
-  it('take buys and sales, one back at a time, and are finished, opened again and deleted', async () => {
-    const { desk, state } = world();
-    const { trade } = await desk.start(ID, { itemId: 1, plan: null });
-    const change = async (work) => (await work).trade;
-    const bought = await change(desk.record(ID, { tradeId: trade.id, side: 'buy', quantity: 10, price: 1000 }));
-    expect(bought.figures).toMatchObject({ bought: 10, breakEven: 1020 });
-    await change(desk.record(ID, { tradeId: trade.id, side: 'sell', quantity: 4, price: 1100 }));
-    const [sale] = state.ledger.trades[0].sells;
-    expect((await change(desk.takeBack(ID, { tradeId: trade.id, fillId: sale.id }))).figures.sold).toBe(0);
-    expect((await change(desk.finish(ID, { tradeId: trade.id }))).status).toBe('done');
-    expect((await change(desk.reopen(ID, { tradeId: trade.id }))).status).toBe('open');
-    await desk.remove(ID, { tradeId: trade.id });
-    expect(state.ledger.trades).toEqual([]);
-  });
-
-  it('say why a change was refused, by a code, and keep other faults apart', async () => {
-    const { desk, trades } = world({ ledger: holding(1, 5) });
-    expect(await desk.record(ID, { tradeId: 't1', side: 'sell', quantity: 6, price: 1100 })).toEqual({ error: 'too-many-sold' });
+  it('has a trade that was written down by hand in an earlier version among them, which can be deleted', async () => {
+    const { desk, state, trades } = world({ ledger: holding(1, 100) });
+    const { log, deals } = await desk.trades(ID);
+    expect(log).toEqual([expect.objectContaining({ source: 'written', recordId: 't1', quantity: 100, price: 1000 })]);
+    expect(deals[0]).toMatchObject({ held: 100 });
     trades.change.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'newer-file' }));
-    expect(await desk.finish(ID, { tradeId: 't1' })).toEqual({ error: 'newer-file' });
+    expect(await desk.remove(ID, { tradeId: 't1' })).toEqual({ error: 'newer-file' });
     trades.change.mockRejectedValueOnce(Object.assign(new Error('C:/somewhere/secret.json'), { code: 'EBUSY' }));
-    expect(await desk.finish(ID, { tradeId: 't1' })).toEqual({ error: 'not-saved' });
-    expect(new LedgerError('full').code).toBe('full');
+    expect(await desk.remove(ID, { tradeId: 't1' })).toEqual({ error: 'not-saved' });
+    expect(await desk.remove(ID, { tradeId: 'gone' })).toEqual({ error: 'no-trade' });
+    expect(await desk.remove(ID, { tradeId: 't1' })).toEqual({ ok: true });
+    expect(state.ledger.trades).toEqual([]);
+    expect((await desk.trades(ID)).log).toEqual([]);
   });
 
-  it('keep every open one in the list and in the count, whatever item the history is narrowed to', async () => {
-    const first = holding(1);
-    const { desk } = world({ ledger: { ...first, trades: [...first.trades, { ...first.trades[0], id: 't2' }] } });
-    expect((await desk.trades(ID, { itemId: 2 })).open.map(({ id }) => id).toSorted()).toEqual(['t1', 't2']);
-    expect(await desk.view(ID)).toMatchObject({ openItems: [1], openTrades: 2 });
-  });
-
-  it('list the last finished ones, and all of one item when asked', async () => {
-    let ledger = emptyLedger();
-    for (let i = 0; i < 60; i += 1) {
-      const at = NOW - (100 - i) * MINUTE;
-      ledger = startTrade(ledger, { itemId: 1 + (i % 2), name: `Item ${1 + (i % 2)}` }, { now: at, id: `t${i}` }).ledger;
-      ledger = addFill(ledger, `t${i}`, 'buy', { quantity: 1, price: 1000 }, { now: at, id: `b${i}` }).ledger;
-      ledger = { ...ledger, trades: ledger.trades.map((trade) => ({ ...trade, status: 'done', closedAt: trade.closedAt ?? at })) };
-    }
-    const { desk } = world({ ledger });
+  it('is listed to the last fifty, and all of it when asked; one item narrows the log alone', async () => {
+    const looks = Array.from({ length: 60 }, (_, i) => [NOW - (100 - i) * MINUTE, [buying(1 + (i % 2), 1)]]);
+    const { desk } = world({ book: bookOf(...looks) });
     const all = await desk.trades(ID);
-    expect(all.finished).toHaveLength(50);
-    expect(all.finished[0].id).toBe('t59');
-    expect(all).toMatchObject({ finishedCount: 60, itemId: null });
+    expect(all.log).toHaveLength(50);
+    expect(all.log[0].at).toBe(NOW - 41 * MINUTE);
+    expect(all).toMatchObject({ logCount: 60, itemId: null, dealCount: 2 });
     const one = await desk.trades(ID, { itemId: 2 });
-    expect(one).toMatchObject({ finishedCount: 30, itemId: 2 });
-    expect(one.finished.every(({ itemId }) => itemId === 2)).toBe(true);
-    expect(one.statistics.completed).toBe(60);
-    expect((await desk.trades(ID, { all: true })).finished).toHaveLength(60);
+    expect(one).toMatchObject({ logCount: 30, itemId: 2, dealCount: 2, statistics: all.statistics });
+    expect(one.log.every(({ itemId }) => itemId === 2)).toBe(true);
+    expect((await desk.trades(ID, { all: true })).log).toHaveLength(60);
+  });
 
-    // The one that is open on the page is always there, whatever the history is narrowed to.
-    const shown = async (options) => (await desk.trades(ID, options)).finished.map(({ id }) => id);
-    expect((await shown({ itemId: 2, tradeId: 't0' })).at(-1)).toBe('t0');
-    expect(await shown({ itemId: 2, tradeId: 't0' })).toHaveLength(31);
-    expect(await shown({ tradeId: 't3' })).toHaveLength(51);
-    expect(await shown({ tradeId: 't59' })).toHaveLength(50);
-    expect(await shown({ tradeId: 'gone' })).toHaveLength(50);
-    expect(await desk.trades(ID, { itemId: 2, tradeId: 't0' })).toMatchObject({ finishedCount: 30, itemId: 2 });
+  it('cannot be told where a file cannot be read', async () => {
+    const { desk, books } = world();
+    books.get.mockRejectedValueOnce(Object.assign(new Error('locked'), { code: 'EBUSY' }));
+    await expect(desk.trades(ID)).rejects.toThrow('locked');
   });
 });
 
@@ -724,8 +751,8 @@ describe('an account outside the main game', () => {
     return addFill(bought, id, 'sell', { quantity: 100, price: sell }, { now: at + 1, id: `${id}s` }).ledger;
   };
 
-  it('cannot be asked about without a gate or without the market files', () => {
-    const parts = { gate: openGate({ datasets: { get: async () => null, refresh: async () => {}, status: () => [] } }), marketFile: () => playsIn(['main']) };
+  it('cannot be asked about without a gate, the market files or the books', () => {
+    const parts = { gate: openGate({ datasets: { get: async () => null, refresh: async () => {}, status: () => [] } }), marketFile: () => playsIn(['main']), books: { get: async () => null } };
     expect(() => createTradingDesk({ ...parts })).not.toThrow();
     for (const name of Object.keys(parts)) expect(() => createTradingDesk({ ...parts, [name]: undefined }), name).toThrow(TypeError);
   });
@@ -743,162 +770,101 @@ describe('an account outside the main game', () => {
     expect(await world({ file: playsIn([market]), mode: 'ironman' }).desk.view(ID)).toEqual({ ironman: true });
   });
 
-  it('is a matter of premium where nothing is said of prices: the trades, an item, the search', async () => {
-    const { desk } = world({ ...inHardcore, unlocked: false });
-    for (const answer of await Promise.all([desk.trades(ID), desk.item(ID, 1), desk.search(ID, 'item'), desk.start(ID, { itemId: 1 })])) expect(answer).toEqual({ locked: true });
+  it('is a matter of premium in the main game: the trades, an item, the search', async () => {
+    const { desk } = world({ unlocked: false });
+    for (const answer of await Promise.all([desk.trades(ID), desk.item(ID, 1), desk.search(ID, 'item'), desk.remove(ID, { tradeId: 't1' })])) expect(answer).toEqual({ locked: true });
   });
 
-  it.each(ELSEWHERE)('has a page for each item, where a trade is written down, without a word of prices: %s', async (market) => {
-    const { desk, read, asked } = world({ file: playsIn([market]) });
-    expect(await desk.item(ID, 2)).toEqual({
-      accountId: ID, item: { id: 2, name: 'Item 2', icon: '2.png', geLimit: 10_000, limitLeft: null }, prices: null, trade: null, verdict: null,
-      noPrices: expect.objectContaining({ market }),
-    });
-    expect(await desk.item(ID, 77)).toBeNull();
-    expect(await desk.search(ID, 'item 2')).toHaveLength(1);
-    expect(new Set(read.mock.calls.flatMap(([names]) => names))).toEqual(new Set(['mapping']));
-    // One of the main game asks for the last day of the item here.
+  it('has its trades for a player with premium alone, and no page of an item', async () => {
+    expect(await world({ ...inHardcore, unlocked: false }).desk.trades(ID)).toEqual({ locked: true });
+    const { desk, read, asked } = world(inHardcore);
+    expect(await desk.item(ID, 2)).toEqual({ noPrices: expect.objectContaining({ market: 'hardcore' }) });
+    expect(read).not.toHaveBeenCalled();
     expect(asked()).toEqual([]);
-    const main = world();
-    await main.desk.item(ID, 2);
-    expect(main.asked()).toContain(2);
-  });
-
-  it('is refused after the wait for the list of items as before it', async () => {
-    const { desk, read, state } = world(inHardcore);
-    const real = read.getMockImplementation();
-    read.mockImplementationOnce(async (...asked) => {
-      state.unlocked = false;
-      return real(...asked);
-    });
-    expect(await desk.item(ID, 2)).toEqual({ locked: true });
   });
 
   it('says where the character plays beside the trades, and of each whether the player named its market', async () => {
-    const ledger = done(holding(1, 100), 't2', { at: NOW - HOUR, itemId: 2, sell: 1200 });
-    const { desk, state, play } = world({ ledger });
-    const about = (itemId) => ({ side: null, itemId, price: null, total: null, at: null });
-    const wordsIn = (answer) => Object.fromEntries([...answer.open, ...answer.finished, ...answer.elsewhere].map(({ id, wordId }) => [id, wordId]));
+    const book = bookOf([NOW - HOUR, [buying(1, 100)]], [NOW - 50 * MINUTE, [buying(2, 100, 100, 1000, { slot: 1 })]]);
+    const { desk, state, play } = world({ book, ledger: holding(3, 100) });
+    const about = (itemId, over) => ({ side: 'buy', itemId, price: 1000, total: 100, at: null, ...over });
+    const wordsIn = (answer) => Object.fromEntries([...answer.log, ...answer.elsewhere].map(({ itemId, wordId }) => [itemId, wordId]));
     const before = await desk.trades(ID);
-    expect(before).toMatchObject({ noPrices: null, marketView: { market: 'main' } });
-    expect(wordsIn(before)).toEqual({ t1: null, t2: null });
+    expect(before).toMatchObject({ noPrices: null, marketView: { market: 'main' }, elsewhere: [] });
+    expect(wordsIn(before)).toEqual({ 1: null, 2: null, 3: null });
     play(['hardcore'], ['main', NOW - 30 * MINUTE]);
-    state.file = { ...state.file, records: { t1: { period: 'p2', about: about(1) }, t2: { period: 'gone', about: about(2) } } };
+    state.file = { ...state.file, records: {
+      o1: { period: 'p2', about: about(1, { at: book.offers.find(({ itemId }) => itemId === 1).at }) },
+      t1: { period: 'p2', about: { side: null, itemId: 3, price: null, total: null, at: null } },
+    } };
     const moved = await desk.trades(ID);
-    expect(moved.open.map(({ id }) => id)).toEqual(['t1']);
-    expect(moved.elsewhere.map(({ id }) => id)).toEqual(['t2']);
-    expect(wordsIn(moved)).toEqual({ t1: 't1', t2: null });
-    // Of a trade that stands beside the sums as well: the player said it was on Hardcore Worlds.
-    state.file = { ...state.file, records: { t2: { period: 'p1', about: about(2) } } };
-    const said = await desk.trades(ID);
-    expect(said.elsewhere.map(({ id, market }) => [id, market])).toContainEqual(['t2', 'hardcore']);
-    expect(wordsIn(said).t2).toBe('t2');
+    expect(moved.log.map(({ itemId }) => itemId).toSorted()).toEqual([1, 3]);
+    expect(moved.elsewhere.map(({ itemId, market }) => [itemId, market])).toEqual([[2, 'hardcore']]);
+    expect(wordsIn(moved)).toEqual({ 1: 'o1', 2: null, 3: 't1' });
     play(['hardcore']);
     expect((await desk.trades(ID)).marketView).toMatchObject({ market: 'hardcore' });
   });
 
   it('has every trade beside the sums, with what was paid and no figure', async () => {
-    const { desk, read } = world({ ...inHardcore, ledger: done(holding(1, 100), 't2', { at: NOW - HOUR, itemId: 2, sell: 1200 }) });
+    const book = bookOf([NOW - HOUR, [buying(1, 100)]], [NOW - 50 * MINUTE, [selling(1, 100, 100, 1200, { slot: 1 })]]);
+    const { desk, timeseries } = world({ ...inHardcore, book, ledger: holding(2, 5) });
     const answer = await desk.trades(ID);
-    expect(answer).toMatchObject({ accountId: ID, noPrices: { market: 'hardcore' }, open: [], finished: [], finishedCount: 0, statistics: null, elsewhereCount: 2 });
-    expect(answer.elsewhere.map(({ id, market, status }) => [id, market, status])).toEqual([['t1', 'hardcore', 'open'], ['t2', 'hardcore', 'done']]);
-    for (const trade of answer.elsewhere) expect(trade).toMatchObject({ plan: null, now: null, figures: null });
-    expect(answer.elsewhere[1].buys).toEqual([expect.objectContaining({ quantity: 100, price: 1000 })]);
-    expect(answer.elsewhere[1].sells).toEqual([expect.objectContaining({ quantity: 100, price: 1200, tax: null })]);
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it('keeps the plan of a trade in the file, and shows it again in the main game', async () => {
-    const { desk, state, play } = world({ ...inHardcore, ledger: holding(1, 100) });
-    expect((await desk.trades(ID)).elsewhere[0].plan).toBeNull();
-    expect(state.ledger.trades[0].plan).toEqual({ buy: 1000, sell: 1200, quantity: 100 });
-    play(['main']);
-    expect((await desk.trades(ID)).open[0].plan).toEqual({ buy: 1000, sell: 1200, quantity: 100 });
-  });
-
-  it('goes on writing trades down, and stores no plan the page sent', async () => {
-    const { desk, state } = world(inHardcore);
-    const { trade } = await desk.start(ID, { itemId: 2, plan: { buy: 1010, sell: 1190, quantity: 50 } });
-    expect(trade).toMatchObject({ itemId: 2, name: 'Item 2', status: 'open', market: 'hardcore', plan: null, now: null, figures: null });
-    expect(state.ledger.trades[0].plan).toBeNull();
-    const change = async (work) => (await work).trade;
-    const about = { tradeId: trade.id };
-    expect((await change(desk.record(ID, { ...about, side: 'buy', quantity: 10, price: 1000 }))).buys).toHaveLength(1);
-    const sold = await change(desk.record(ID, { ...about, side: 'sell', quantity: 4, price: 1100 }));
-    expect(sold.sells).toEqual([expect.objectContaining({ quantity: 4, price: 1100, tax: null })]);
-    expect(state.ledger.trades[0].sells[0].tax).toBeGreaterThan(0);
-    expect((await change(desk.takeBack(ID, { ...about, fillId: sold.sells[0].id }))).sells).toEqual([]);
-    expect((await change(desk.finish(ID, about))).status).toBe('done');
-    expect((await change(desk.reopen(ID, about))).status).toBe('open');
-    expect((await change(desk.remove(ID, about))).id).toBe(trade.id);
-    expect(state.ledger.trades).toEqual([]);
+    expect(answer).toMatchObject({ accountId: ID, noPrices: { market: 'hardcore' }, following: [], deals: [], dealCount: 0, log: [], logCount: 0, statistics: null, elsewhereCount: 3 });
+    expect(answer.elsewhere.map(({ side, name, quantity, price, total, market }) => [side, name, quantity, price, total, market])).toEqual([
+      ['sell', 'Item 1', 100, 1200, 120_000, 'hardcore'], ['buy', 'Item 1', 100, 1000, 100_000, 'hardcore'], ['buy', 'Item 2', 5, 1000, 5000, 'hardcore'],
+    ]);
+    for (const row of answer.elsewhere) for (const figure of ['tax', 'earned', 'now', 'paper']) expect(row).not.toHaveProperty(figure);
+    expect(timeseries.get).not.toHaveBeenCalled();
   });
 });
 
 describe('an account that played elsewhere before', () => {
   const MOVED = NOW - 90 * MINUTE;
   const file = playsIn(['hardcore'], ['main', MOVED]);
-  const trade = (ledger, id, { at, itemId = 1, sell }) => {
-    const started = startTrade(ledger, { itemId, name: `Item ${itemId}`, icon: null, exempt: false, plan: null }, { now: at, id }).ledger;
-    const bought = addFill(started, id, 'buy', { quantity: 100, price: 1000 }, { now: at, id: `${id}b` }).ledger;
-    return sell === undefined ? bought : closeTrade(addFill(bought, id, 'sell', { quantity: 100, price: sell }, { now: at + 1, id: `${id}s` }).ledger, id, { now: at + 2 }).ledger;
-  };
+  // Bought, and sold a minute later and collected where `sell` is given.
+  const traded = (at, itemId, sell) => [
+    [at, [buying(itemId, 100)]],
+    ...(sell === undefined ? [] : [[at + MINUTE, [selling(itemId, 100, 100, sell, { slot: 1 })]], [at + 2 * MINUTE, []], [at + 3 * MINUTE, []]]),
+  ];
 
   it('has those trades as rows without a sum, and nothing of them in its profit', async () => {
-    const ledger = trade(trade(emptyLedger(), 'h', { at: MOVED - HOUR, sell: 10_000 }), 'm', { at: MOVED + MINUTE, sell: 1200 });
-    const alone = trade(emptyLedger(), 'm', { at: MOVED + MINUTE, sell: 1200 });
-    const [both, own] = [await world({ ledger, file }).desk.trades(ID), await world({ ledger: alone, file }).desk.trades(ID)];
+    const [before, after] = [traded(MOVED - HOUR, 1, 10_000), traded(MOVED + MINUTE, 1, 1200)];
+    const [both, own] = [await world({ book: bookOf(...before, ...after), file }).desk.trades(ID), await world({ book: bookOf(...after), file }).desk.trades(ID)];
     expect(both.statistics).toEqual(own.statistics);
     expect(both.statistics.realized.all).toBeGreaterThan(0);
-    expect(both.finished).toEqual(own.finished);
+    expect(both.deals).toEqual(own.deals);
+    expect(both.logCount).toBe(2);
     expect(own).toMatchObject({ elsewhere: [], elsewhereCount: 0, noPrices: null });
-    expect(both.elsewhere).toEqual([expect.objectContaining({ id: 'h', market: 'hardcore', figures: null, plan: null })]);
-    expect(both).toMatchObject({ finishedCount: 1, elsewhereCount: 1, noPrices: null });
+    expect(both.elsewhere.map(({ side, price, market }) => [side, price, market])).toEqual([['sell', 10_000, 'hardcore'], ['buy', 1000, 'hardcore']]);
   });
 
   it('has the buy limit and the items it holds counted for the main game alone', async () => {
-    const at = NOW - 2 * HOUR; // within the four hours of the limit
-    const elsewhere = await world({ ledger: trade(emptyLedger(), 'h', { at }), file }).desk.view(ID);
-    expect(elsewhere).toMatchObject({ openItems: [], openTrades: 0 });
+    const book = bookOf(...traded(NOW - 2 * HOUR, 1)); // within the four hours of the limit
+    const elsewhere = await world({ book, slots: [], file }).desk.view(ID);
+    expect(elsewhere).toMatchObject({ openItems: [], openTrades: 0, following: [] });
     expect(elsewhere.rows.find(({ id }) => id === 1).limitLeft).toBe(10_000);
-    const main = await world({ ledger: trade(emptyLedger(), 'h', { at }) }).desk.view(ID);
+    const main = await world({ book, slots: [] }).desk.view(ID);
     expect(main).toMatchObject({ openItems: [1], openTrades: 1 });
     expect(main.rows.find(({ id }) => id === 1).limitLeft).toBe(9_900);
 
-    const item = await world({ ledger: trade(emptyLedger(), 'h', { at }), file }).desk.item(ID, 1);
-    expect(item).toMatchObject({ noPrices: null, item: { limitLeft: 10_000 }, verdict: { good: true } });
+    const item = await world({ book, slots: [], file }).desk.item(ID, 1);
+    expect(item).toMatchObject({ item: { limitLeft: 10_000 }, verdict: { good: true }, deal: null });
   });
 
-  it('has the open ones first and then the newest, the last fifty finished ones, whatever item the history is narrowed to', async () => {
-    let ledger = emptyLedger();
-    for (let i = 0; i < 60; i += 1) ledger = trade(ledger, `f${i}`, { at: MOVED - HOUR - (60 - i) * MINUTE, itemId: 1 + (i % 2), sell: 1100 });
-    ledger = trade(trade(ledger, 'o1', { at: MOVED - 5 * HOUR }), 'o2', { at: MOVED - 4 * HOUR, itemId: 2 });
-    const { desk } = world({ ledger, file });
-    const ids = async (options) => (await desk.trades(ID, options)).elsewhere.map(({ id }) => id);
-    expect((await ids()).slice(0, 4)).toEqual(['o2', 'o1', 'f59', 'f58']);
-    expect(await ids()).toHaveLength(52);
-    expect(await ids({ all: true })).toHaveLength(62);
-    expect(await desk.trades(ID)).toMatchObject({ elsewhereCount: 62, finishedCount: 0 });
-    expect(await ids({ itemId: 2 })).toEqual(await ids());
-    expect(await desk.trades(ID, { itemId: 2 })).toMatchObject({ elsewhereCount: 62 });
-    // The one that is open on the page is there in any case.
-    expect(await ids({ tradeId: 'f0' })).toContain('f0');
-    expect(await ids({ tradeId: 'f59' })).toHaveLength(52);
+  it('has the last fifty of them, the newest first, whatever item the log is narrowed to', async () => {
+    const looks = Array.from({ length: 60 }, (_, i) => traded(MOVED - HOUR - (60 - i) * MINUTE, 1 + (i % 2))).flat();
+    const { desk } = world({ book: bookOf(...looks), file });
+    const { elsewhere, elsewhereCount } = await desk.trades(ID, { itemId: 2 });
+    expect(elsewhereCount).toBe(60);
+    expect(elsewhere).toHaveLength(50);
+    expect(elsewhere.slice(0, 2).map(({ at }) => at)).toEqual([MOVED - HOUR - MINUTE, MOVED - HOUR - 2 * MINUTE]);
+    expect((await desk.trades(ID, { all: true })).elsewhere).toHaveLength(60);
   });
 
   it('has its trades of the main game beside the sums as well, once nobody knows where it plays', async () => {
-    const ledger = trade(trade(emptyLedger(), 'm', { at: MOVED - HOUR }), 'u', { at: MOVED + MINUTE });
-    const { desk } = world({ ledger, file: playsIn(['main'], ['unknown', MOVED]) });
+    const { desk } = world({ book: bookOf(...traded(MOVED - HOUR, 1), ...traded(MOVED + MINUTE, 2)), file: playsIn(['main'], ['unknown', MOVED]) });
     const answer = await desk.trades(ID);
-    expect(answer).toMatchObject({ open: [], finished: [], statistics: null, elsewhereCount: 2 });
-    expect(answer.elsewhere.map(({ id, market, figures }) => [id, market, figures])).toEqual([['u', 'unknown', null], ['m', 'main', null]]);
-    expect((await desk.finish(ID, { tradeId: 'm' })).trade).toMatchObject({ id: 'm', market: 'main', figures: null, plan: null });
-  });
-
-  it('answers a change with the form the trade has in the list', async () => {
-    const { desk } = world({ ledger: trade(trade(emptyLedger(), 'h', { at: MOVED - HOUR }), 'm', { at: MOVED + MINUTE }), file });
-    expect((await desk.finish(ID, { tradeId: 'h' })).trade).toMatchObject({ id: 'h', market: 'hardcore', figures: null, plan: null, now: null });
-    expect((await desk.finish(ID, { tradeId: 'm' })).trade).toMatchObject({ id: 'm', market: 'main', figures: { bought: 100 } });
+    expect(answer).toMatchObject({ deals: [], log: [], statistics: null, elsewhereCount: 2 });
+    expect(answer.elsewhere.map(({ itemId, market }) => [itemId, market])).toEqual([[2, 'unknown'], [1, 'main']]);
   });
 });
 
@@ -914,7 +880,7 @@ describe('a market that changes while the desk works', () => {
   });
 
   it.each(['view', 'item', 'series', 'trades', 'look'])('is seen by %s after the wait as before it', async (method) => {
-    const { desk, play, read, timeseries } = world({ ledger: holding(1) });
+    const { desk, play, read, timeseries } = world({ book: bookOf([NOW - HOUR, [buying(1, 100)]]) });
     const turn = (spy) => {
       const real = spy.getMockImplementation();
       spy.mockImplementationOnce(async (...asked) => {
@@ -926,7 +892,7 @@ describe('a market that changes while the desk works', () => {
     const answer = await desk[method](ID, ...{ item: [1], series: [1, '24h'] }[method] ?? []);
     if (method === 'look') expect(answer ?? []).toEqual([]);
     else expect(answer.noPrices).toMatchObject({ market: 'hardcore' });
-    expect(JSON.stringify(answer)).not.toMatch(/"(?:buy|sell|unrealized)":\d/);
+    expect(JSON.stringify(answer)).not.toMatch(/"(?:sell|paper|breakEven|realized)":\d/);
   });
 
   it('works an answer out again where the same market counts for other records now', async () => {
@@ -959,7 +925,7 @@ describe('a market that changes while the desk works', () => {
       play(['hardcore'], ['main', NOW - 30 * MINUTE]);
       return state.ledger;
     });
-    expect(await desk.item(ID, 1)).toMatchObject({ trade: { id: 1 }, verdict: { good: true }, noPrices: null });
+    expect(await desk.item(ID, 1)).toMatchObject({ trade: { id: 1 }, verdict: { good: true } });
   });
 
   it('is asked for in vain where it never rests', async () => {

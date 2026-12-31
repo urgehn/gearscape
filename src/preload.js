@@ -143,18 +143,12 @@ contextBridge.exposeInMainWorld('gearscape', {
     item: callWith(CHANNELS.tradingItem),
     // Items by a part of their name. → [{ id, name, icon }], or as get().
     search: callWith(CHANNELS.tradingSearch),
-    // The trades the player recorded. payload: { itemId?, all?, tradeId? } or nothing; tradeId: one that is
-    // in the answer whatever the others leave out.
-    // → { accountId, open, finished, finishedCount, itemId, statistics } | { error: 'unavailable' }, or as get().
+    // What was bought and sold in the Grand Exchange, and what came of it. payload: { itemId?, all? } or nothing.
+    // → { accountId, following, deals, dealCount, log, logCount, itemId, items, statistics, elsewhere, … } | { error: 'unavailable' }, or as
+    // get(). 'trades-seen' says when there is more of it.
     trades: callWith(CHANNELS.tradingTrades),
-    // Each change names the account it is for: { accountId, … }. → { trade } | { error: code } | null when
-    // another account is in use, or as get(). start: { itemId, plan }; record: { tradeId, side, quantity,
-    // price, at? }; takeBack: { tradeId, fillId }; the rest: { tradeId }.
-    start: callWith(CHANNELS.tradingStart),
-    record: callWith(CHANNELS.tradingRecord),
-    takeBack: callWith(CHANNELS.tradingTakeBack),
-    finish: callWith(CHANNELS.tradingFinish),
-    reopen: callWith(CHANNELS.tradingReopen),
+    // Deletes a trade that was written down by hand in an earlier version. payload: { accountId, tradeId }.
+    // → { ok: true } | { error: code } | null when another account is in use, or as get().
     remove: callWith(CHANNELS.tradingRemove),
     // Shows one alert as a trade alert looks. → { shown }, or as get().
     testAlert: call(CHANNELS.tradingTestAlert),
@@ -217,7 +211,7 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
 
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |
-  // 'progress-completed' | 'update-available' | 'update-status' | 'trading-checked' | 'trading-alert' | 'trading-open' |
+  // 'progress-completed' | 'update-available' | 'update-status' | 'trading-checked' | 'trades-seen' | 'trading-alert' | 'trading-open' |
   // 'portfolio-checked' | 'portfolio-open' | 'market-changed'. Returns a function that ends the subscription.
   on(event, callback) {
     const channel = eventChannel(event);
