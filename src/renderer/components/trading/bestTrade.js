@@ -10,7 +10,7 @@ import { tradeAlert } from './tradeAlert.js';
 
 const PROFIT_TITLE = 'How well the last trades support a profit after tax. Not a promise';
 const FILL_TITLE = 'How likely it is that the whole quantity is both bought and sold. Not a promise';
-const FOLLOWS = 'Put the offer in in the game. PvMCore sees it, follows it here and shows the next one.';
+const FOLLOWS = 'Place the offer in the game. PvMCore sees it, follows it here and shows the next one.';
 const PROMISE = 'An estimate from past trades, not a promise. You place the offers yourself, in the game.';
 
 const head = (item, open = false) => html`<div class="getrade-best-item">${itemIcon({ name: item.name, image: item.icon })}<h3 class="getrade-best-name"${open ? html` id="getrade-page" tabindex="-1"` : ''}>${item.name}</h3></div>`;
