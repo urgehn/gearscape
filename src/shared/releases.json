@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.4.2-beta.18",
+    "date": "2026-12-31",
+    "changes": [
+      "The app has a new name: PvMCore. Another product uses the old one. Your accounts, settings, trades and licence are where they were, and updates work as before.",
+      "GE Trading now shows the best trades it can find. The 1M gp is a goal and no longer a limit, so smaller good trades are shown too. When none reaches your goal, it says so and shows what comes closest.",
+      "It checks many more items, and holds each against how it traded over the last week. Falling prices, sudden margins and items that are hard to sell are left out. Expected profit is an estimate and not a promise.",
+      "Flip alerts start at 100K gp expected profit, and you can change that. You're also warned when something it recommended in the last day falls sharply."
+    ]
+  },
+  {
     "version": "2.4.2-beta.17",
     "date": "2026-12-28",
     "changes": [
