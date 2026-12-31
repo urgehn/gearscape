@@ -4,7 +4,8 @@
 //
 // What an item cost and what selling it earned is not settled here but by positionOf() (portfolio/cost.js), which Bank goes by as
 // well: weighted average cost, and the tax as it was when the sale was seen. What the player wrote down by hand in an earlier
-// version is still in the history. Where PvMCore saw the same purchase or sale, what it saw counts and the other does not.
+// version is still in the history. Where PvMCore saw the same purchase or sale, what it saw is shown and the other is not. What such
+// a trade earned stays what it was: it has an account of its own (settledBy()), in Bank as here.
 //
 // Pure, and of the main game alone: whoever calls sorts the records first (portfolio/byMarket.js).
 
@@ -13,7 +14,7 @@ import { DAYS_AFTER, DAYS_BEFORE, DAYS_BEFORE_UNSEEN, NEAR_PRICE, apart, positio
 import { dayOf, timeOfDay } from '../portfolio/days.js';
 import { ownedCounts } from '../items/owned.js';
 import { isTaxExempt } from './exempt.js';
-import { breakEvenPrice, shareOf } from './ledger.js';
+import { breakEvenPrice, shareOf, tradeFigures } from './ledger.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -35,16 +36,44 @@ const fillsOf = (trade) => [['buy', trade.buys], ['sell', trade.sells]].flatMap(
 // From when to when an offer, or a purchase typed in Bank, can have been written down in My Trades too, and at which prices. What was
 // written down there has its time. So where PvMCore saw an offer begin, it is not what was written down long before that, but the next one.
 const seenOffer = (offer) => ({
-  record: offer, units: offer.done, prices: [offer.spent / offer.done, offer.listed],
+  record: offer, units: offer.done, total: offer.spent, prices: [offer.spent / offer.done, offer.listed],
   from: offer.at - (offer.begun ? WRITTEN_EARLY_MS : DAYS_BEFORE_UNSEEN * DAY_MS), to: offer.lastAt + DAYS_AFTER * DAY_MS,
 });
 function typedEntry(entry) {
   const time = entry.day === null ? entry.recordedAt : timeOfDay(entry.day, 'noon');
-  return { record: entry, units: entry.quantity, prices: [entry.price], from: time - DAYS_BEFORE * DAY_MS, to: time + DAYS_AFTER * DAY_MS };
+  return { record: entry, units: entry.quantity, total: entry.price * entry.quantity, prices: [entry.price], from: time - DAYS_BEFORE * DAY_MS, to: time + DAYS_AFTER * DAY_MS };
 }
 
-// The purchases and sales of the trades that stand nowhere else, as entries for positionOf(). Those nobody else saw count whole,
-// and of the others what is left of them. Every unit of another record stands for one written down at most.
+// What the sales of one trade come to by its own purchases alone (tradeFigures()), put down to the records those units count in, so that
+// they are not worked out again with whatever else was bought of the item. What is left of the trade are its newest purchases, at the
+// average of the trade. partsOf(fill) → [{ id: of the record, units, gp: paid for them there }]. add(id, units, gp), as `settled` of positionOf()
+function settledBy(trade, partsOf, add) {
+  const { sold, held, kept, spent, heldCost, keptCost, sales } = tradeFigures(trade);
+  if (sold === 0) return;
+  const bought = trade.buys.toSorted((a, b) => b.at - a.at || b.seq - a.seq).flatMap(partsOf);
+  let units = held + kept;
+  // At what was really paid, where that was seen and is not what was written down.
+  let gp = shareOf(heldCost + keptCost, sum(bought, (part) => part.gp), spent);
+  for (const part of bought) {
+    const left = Math.min(part.units, units);
+    const cost = left === 0 ? 0 : shareOf(gp, left, units);
+    add(part.id, part.units - left, part.gp - cost);
+    units -= left;
+    gp -= cost;
+  }
+  for (const { id, quantity, profit } of sales) {
+    let [rest, earned] = [quantity, profit];
+    for (const part of partsOf(trade.sells.find((fill) => fill.id === id))) {
+      const share = shareOf(earned, part.units, rest);
+      add(part.id, part.units, share);
+      rest -= part.units;
+      earned -= share;
+    }
+  }
+}
+
+// written: the purchases and sales of the trades that stand nowhere else, as entries for positionOf(). Those nobody else saw count whole,
+// and of the others what is left of them. Every unit of another record stands for one written down at most. settled: see settledBy().
 function writtenOnly(trades, { offers, entries }) {
   const fills = trades.flatMap(fillsOf);
   const others = [...offers.map(seenOffer), ...entries.map(typedEntry)];
@@ -53,17 +82,28 @@ function writtenOnly(trades, { offers, entries }) {
     .map((other) => ({ fill, other, price: Math.min(...other.prices.map((price) => apart(price, fill.price))), time: Math.abs((other.record.at ?? other.from) - fill.at) }))
     .filter(({ price }) => price <= NEAR_PRICE));
   const [left, free] = [new Map(fills.map((fill) => [fill, fill.quantity])), new Map(others.map((other) => [other, other.units]))];
+  const parts = new Map(fills.map((fill) => [fill.id, []]));
   for (const { fill, other } of pairs.sort((a, b) => a.price - b.price || a.time - b.time)) {
     const units = Math.min(left.get(fill), free.get(other));
+    if (units === 0) continue;
     left.set(fill, left.get(fill) - units);
     free.set(other, free.get(other) - units);
+    parts.get(fill.id).push({ id: other.record.id, units, gp: shareOf(other.total, units, other.units) });
   }
-  return fills.filter((fill) => left.get(fill) > 0).map((fill) => {
+  for (const [fill, units] of left) if (units > 0) parts.get(fill.id).push({ id: fill.id, units, gp: fill.price * units });
+  const settled = new Map();
+  const add = (id, units, gp) => {
+    const before = settled.get(id) ?? { units: 0, gp: 0 };
+    settled.set(id, { units: before.units + units, gp: before.gp + gp });
+  };
+  for (const trade of trades) settledBy(trade, ({ id }) => parts.get(id), add);
+  const written = fills.filter((fill) => left.get(fill) > 0).map((fill) => {
     const { id, side, itemId, at, price, trade } = fill;
     const quantity = left.get(fill);
     const tax = shareOf(fill.tax, quantity, fill.quantity);
     return { id, side, itemId, quantity, price, tax, at, day: dayOf(at), recordedAt: at, ofOwned: 0, ownedThen: 0, counted: 'yes', trade };
   });
+  return { written, settled };
 }
 
 // --- how many there are ---------------------------------------------------------------------------
@@ -134,13 +174,13 @@ function sourceOf({ kind, id }, written) {
 }
 
 function dealOf(itemId, { entries, offers, written, slots }, given) {
-  const { infoOf, sellOf, twins, chosen } = given;
+  const { infoOf, sellOf, twins, chosen, settled } = given;
   const byId = new Map(written.map((entry) => [entry.id, entry]));
   const info = infoOf(itemId) ?? written.map(({ trade }) => trade).find(({ name }) => name !== '') ?? { name: `Item ${itemId}`, icon: null };
   const about = { itemId, name: info.name, icon: info.icon ?? null };
   const counted = offers.filter((offer) => offer.counted !== 'no');
   const { known, cost, average, unaccounted, realized, soldUnknown, history } = positionOf({
-    entries: [...entries, ...written], offers, trades: [], owned: mostThere(itemId, { offers: counted, written, slots }, given), bankAt: null, heldSince: null, isFollowed: true,
+    entries: [...entries, ...written], offers, trades: [], owned: mostThere(itemId, { offers: counted, written, slots }, given), bankAt: null, heldSince: null, isFollowed: true, settled,
   });
   const counts = history.filter((row) => row.counts > 0).toReversed();
   const [buys, sells] = ['buy', 'sell'].map((side) => counts.filter((row) => row.side === side));
@@ -196,14 +236,14 @@ const isWhole = ({ itemId, side, listed, total }) => [itemId, side, listed, tota
 //       null where they said nothing, open: how many are asked for in an offer that goes on, else null, isOut, isTwin }
 export function dealsOf({ book, trades, repeats, twins, chosen }, { countOf, bankAt, slots, infoOf, sellOf }) {
   const offers = book.offers.filter(({ id, done }) => done > 0 && repeats.get(id)?.isOut !== true);
-  const written = writtenOnly(trades, { offers, entries: book.entries });
+  const { written, settled } = writtenOnly(trades, { offers, entries: book.entries });
   const shown = new Set((slots ?? []).map(({ slot }) => slot));
   const filled = [...(slots ?? []), ...offers.filter(({ inSlot, slot }) => inSlot && !shown.has(slot))].filter(isWhole);
   const itemOf = ({ itemId }) => itemId;
   const [byOffer, byWritten, byEntry, bySlot] = [offers, written, book.entries, filled].map((list) => Map.groupBy(list, itemOf));
   const found = [...new Set([...byOffer.keys(), ...byWritten.keys(), ...bySlot.keys()])].map((itemId) => dealOf(itemId, {
     entries: byEntry.get(itemId) ?? [], offers: byOffer.get(itemId) ?? [], written: byWritten.get(itemId) ?? [], slots: bySlot.get(itemId) ?? [],
-  }, { countOf, bankAt, infoOf, sellOf, twins, chosen }));
+  }, { countOf, bankAt, infoOf, sellOf, twins, chosen, settled }));
   return {
     deals: found.map(({ deal }) => deal).sort((a, b) => (b.lastAt ?? Infinity) - (a.lastAt ?? Infinity) || a.itemId - b.itemId),
     log: found.flatMap(({ rows }) => rows).sort((a, b) => timeOf(b) - timeOf(a) || Number(b.side === 'sell') - Number(a.side === 'sell')),
