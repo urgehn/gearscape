@@ -31,7 +31,7 @@ import { html } from '../html.js';
 // Storage is the seed vault, the looting bag and the other small containers the exporter reads.
 const CONTAINER_LABELS = { bank: 'Bank', inventory: 'Inventory', equipment: 'Worn gear', storage: 'Storage' };
 const NO_ACCOUNT_TEXT = 'The gear of an account is listed here once an account is connected.';
-const UNLOCK_TEXT = 'Everything above works without it. It adds how prices moved over 30 days, a price chart for each item, your purchases from My Trades, which bosses need your gear, what may be worth selling, and alerts.';
+const UNLOCK_TEXT = 'Everything above works without it. It adds how prices moved over 30 days, a price chart for each item, which bosses need your gear, what may be worth selling, and alerts.';
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -88,7 +88,7 @@ export default {
   title: 'Bank',
   // The gear list is built from the wiki datasets, so it changes when they arrive. What takes longer than the list itself,
   // the prices of 30 days ago and which bosses need the gear, comes in after it.
-  reloadOn: ['data-status', 'portfolio-checked'],
+  reloadOn: ['data-status', 'portfolio-checked', 'trades-seen'],
 
   // What its entry of the navigation leads to, and an alert that was clicked: the list, with no item open.
   home: () => ({ ...closedGear(), ...closedMarket() }),

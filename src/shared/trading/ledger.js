@@ -1,4 +1,5 @@
-// The recorded trades of one account: what the player says was bought and sold, and what that earned.
+// The trades one account wrote down by hand, as GE Trading had it up to 2.4.2-beta.18: what the player says was bought and sold, and what
+// that earned. The app adds none any more (deals.js has what it sees itself), and keeps these.
 // Pure bookkeeping: no clock, no randomness and no I/O, so `now` and every new id are arguments. A
 // ledger is never changed in place; each change answers a new one, which shares the trades it left alone.
 //
@@ -24,14 +25,12 @@ const MAX_OFFER = STACK + STACK * 1000;
 export const LEDGER_LIMITS = Object.freeze({ trades: 5000, fills: 200, quantity: STACK, price: MAX_OFFER, worth: MAX_OFFER });
 
 export const LEDGER_ERRORS = Object.freeze([
-  'no-trade', 'closed', 'too-many-sold', 'needed-by-sale', 'bad-quantity', 'bad-price', 'bad-time', 'full',
+  'no-trade', 'closed', 'too-many-sold', 'bad-quantity', 'bad-price', 'bad-time', 'full',
 ]);
 
 const STATUSES = ['open', 'done', 'cancelled'];
 
 const HOUR_MS = 60 * 60 * 1000;
-const WEEK_MS = 7 * 24 * HOUR_MS;
-const MONTH_MS = 30 * 24 * HOUR_MS;
 const LIMIT_WINDOW_MS = 4 * HOUR_MS;
 
 // A change the ledger refuses. `code` is one of LEDGER_ERRORS; the words for the player are the page's.
@@ -166,25 +165,10 @@ export function addFill(ledger, tradeId, side, { quantity, price, at }, { now, i
   return replaceTrade(ledger, finished ? { ...next, status: 'done', closedAt: now } : next);
 }
 
-// Takes back one recorded buy or sale. A fill that is not there (any more) changes nothing.
-export function removeFill(ledger, tradeId, fillId) {
-  const trade = openTrade(ledger, tradeId);
-  const without = (fills) => fills.filter((fill) => fill.id !== fillId);
-  const next = { ...trade, buys: without(trade.buys), sells: without(trade.sells) };
-  if (next.buys.length === trade.buys.length && next.sells.length === trade.sells.length) return { ledger, trade };
-  if (!isCovered(next)) refuse('needed-by-sale');
-  return replaceTrade(ledger, next);
-}
-
 // The player is through with a trade. What was not sold was kept (tradeFigures).
 export function closeTrade(ledger, tradeId, { now }) {
   const trade = openTrade(ledger, tradeId);
   return replaceTrade(ledger, { ...trade, status: closedStatus(trade.buys), closedAt: now });
-}
-
-export function reopenTrade(ledger, tradeId) {
-  const trade = findTrade(ledger, tradeId);
-  return trade.status === 'open' ? { ledger, trade } : replaceTrade(ledger, { ...trade, status: 'open', closedAt: null });
 }
 
 // → { ledger, trade }: the ledger without the trade, and the trade that went.
@@ -263,75 +247,6 @@ export function tradeFigures(trade, { sellPrice = null } = {}) {
     breakEven: held > 0 ? breakEvenPrice(Math.ceil(heldCost / held), trade) : null,
     unrealized: unrealizedOf({ held, heldCost }, trade, sellPrice),
     roi: soldCost > 0 ? realized / soldCost : null,
-  };
-}
-
-// Every trade together. sellPriceOf(itemId, exempt) → what an item could be sold for now, or null; it is
-// asked for held items alone. A cancelled trade counts nowhere, the sales of an open one count as
-// realized. Sums over many trades may pass 2^53: they are then as near as a number gets.
-//   realized: by the time of the sale. today: since midnight on this machine; week and month: the last
-//     7 and 30 times 24 hours.
-//   completed, wins, winRate, averageProfit: of the finished trades. A win earned more than 0.
-//   spentAll: every buy. tiedUp: the cost of what open trades hold. unrealized: of the same; null while
-//     one of them has no price, `unpriced` being how many.
-//   items: one entry for each item bought, the one that earned most first.
-export function statistics(ledger, { now, sellPriceOf }) {
-  const from = { today: new Date(now).setHours(0, 0, 0, 0), week: now - WEEK_MS, month: now - MONTH_MS, all: -Infinity };
-  const realized = { today: 0, week: 0, month: 0, all: 0 };
-  const sums = { completed: 0, open: 0, wins: 0, spentAll: 0, tiedUp: 0, unrealized: 0, unpriced: 0 };
-  let completedProfit = 0;
-  const items = new Map();
-
-  for (const trade of ledger.trades) {
-    if (trade.status === 'cancelled') continue;
-    const figures = tradeFigures(trade);
-    const done = trade.status === 'done';
-    const won = done && figures.realized > 0;
-    for (const { at, profit } of figures.sales) {
-      for (const span of Object.keys(realized)) if (at >= from[span]) realized[span] += profit;
-    }
-    if (done) completedProfit += figures.realized;
-    sums[done ? 'completed' : 'open'] += 1;
-    sums.wins += Number(won);
-    sums.spentAll += figures.spent;
-    sums.tiedUp += figures.heldCost;
-    if (figures.held > 0) {
-      const value = unrealizedOf(figures, trade, sellPriceOf(trade.itemId, trade.exempt));
-      if (value === null) sums.unpriced += 1;
-      else sums.unrealized += value;
-    }
-
-    if (figures.bought === 0) continue;
-    const { itemId, name, icon } = trade;
-    const item = items.get(itemId) ?? { trades: 0, completed: 0, wins: 0, bought: 0, sold: 0, held: 0, spent: 0, realized: 0 };
-    items.set(itemId, {
-      itemId,
-      name,
-      icon,
-      trades: item.trades + 1,
-      completed: item.completed + Number(done),
-      wins: item.wins + Number(won),
-      bought: item.bought + figures.bought,
-      sold: item.sold + figures.sold,
-      held: item.held + figures.held,
-      spent: item.spent + figures.spent,
-      realized: item.realized + figures.realized,
-    });
-  }
-
-  const { completed, open, wins, spentAll, tiedUp, unrealized, unpriced } = sums;
-  return {
-    realized,
-    completed,
-    open,
-    wins,
-    winRate: completed > 0 ? wins / completed : null,
-    averageProfit: completed > 0 ? completedProfit / completed : null,
-    spentAll,
-    tiedUp,
-    unrealized: unpriced > 0 ? null : unrealized,
-    unpriced,
-    items: [...items.values()].sort((a, b) => b.realized - a.realized || a.itemId - b.itemId),
   };
 }
 

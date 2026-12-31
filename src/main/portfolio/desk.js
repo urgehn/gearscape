@@ -16,15 +16,13 @@
 
 import { IRON_MODES } from '../../shared/account.js';
 import { marketNow } from '../../shared/market/file.js';
-import { marketsOf, namesMarket, onlyMarket, sayLeftOut, wordsOf } from '../../shared/market/records.js';
+import { sayLeftOut } from '../../shared/market/records.js';
 import { worthTelling } from '../../shared/portfolio/alerts.js';
 import { asideRows } from '../../shared/portfolio/aside.js';
 import { BookError, addEntry, removeEntry, setCounted, setMark } from '../../shared/portfolio/book.js';
-import { cutsOf, joinCuts } from '../../shared/portfolio/cuts.js';
+import { sortByMarket } from '../../shared/portfolio/byMarket.js';
 import { dayOf } from '../../shared/portfolio/days.js';
-import { repeatsOf } from '../../shared/portfolio/repeats.js';
 import { readPortfolioSettings } from '../../shared/portfolio/settings.js';
-import { twinsOf } from '../../shared/portfolio/states.js';
 import { emptyUse, markTold } from '../../shared/portfolio/use.js';
 import { ACCESS, joinMarks, marksOf, portfolioItem, portfolioNews, portfolioView, readAt } from '../../shared/portfolio/view.js';
 
@@ -35,50 +33,10 @@ const UNREAD = Object.freeze({
   book: 'Could not read what was bought and sold:', use: 'Could not read the days gear was used:', trades: 'Could not read the recorded trades:',
 });
 const NO_NEEDS = Object.freeze({ state: 'off', needs: null, unchecked: [], done: null });
-const NO_RECORDS = Object.freeze({ entries: [], offers: [], trades: [] });
 const ANY_MARKET = Object.freeze(['main', 'hardcore', 'unknown']);
 
 const seesMore = (access, than) => ACCESS.indexOf(access) > ACCESS.indexOf(than);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const byId = (offers) => new Map(offers.map((offer) => [offer.id, offer]));
-
-// The purchases, sales and offers the player named a market for. offers: what joinCuts() made of those of the book. One that is made of several parts
-// is among them for a word about any of its parts: the market of a second one is often not known until the player names it, and by that the two become
-// one. A part without a row of its own is in the row of the part before it, unless nothing came in it. Then that row ends where the part begins.
-// → Map(id of the row → id of the record the word was said of, by which it can be taken back)
-function chosenOf(file, book, offers, wordOf) {
-  const [parts, rows, cuts] = [byId(book.offers), byId(offers), cutsOf(book.offers, file.cuts)];
-  const rowOf = ({ id, at }) => {
-    if (rows.has(id) || !cuts.has(id)) return id;
-    const before = rowOf(parts.get(cuts.get(id)));
-    return rows.get(before)?.closedAt === at ? id : before;
-  };
-  const isNamed = (record) => namesMarket(file, wordOf(record));
-  return new Map([...book.entries.filter(isNamed).map(({ id }) => [id, id]), ...book.offers.filter(isNamed).map((offer) => [rowOf(offer), offer.id])]);
-}
-
-// The records of an account by the market they are of. book, trades: as they are stored, null where they could not be read.
-// market: the one whose records count, or null where none may.
-// → { book, trades: with those alone, null where they were, aside: the other records, as stored,
-//     repeats, twins, chosen: as view.js wants them. What stood in a slot before an offer can be of another market or another item, so these are
-//     told of the whole book, before it is sorted }
-function sortByMarket(file, market, { book, trades }) {
-  // An offer that a change of market cut in two is put together first: whether it is one or two hangs on where both parts are of.
-  const [{ ofRecord, ofTrade }, words] = [marketsOf(file, book), wordsOf(file, book)];
-  const offers = book === null ? [] : joinCuts(book.offers, file.cuts, ofRecord);
-  const all = { entries: book?.entries ?? [], offers };
-  const own = market === null ? { ...NO_RECORDS, aside: all } : onlyMarket(file, market, all, book);
-  const isOwn = (trade) => market !== null && ofTrade(trade) === market;
-  return {
-    book: book === null ? null : { ...book, entries: own.entries, offers: own.offers },
-    trades: trades === null ? null : trades.filter(isOwn),
-    aside: { ...own.aside, trades: (trades ?? []).filter((trade) => !isOwn(trade)) },
-    repeats: repeatsOf(offers, { leftOutAt: words.leftOutAt }),
-    twins: twinsOf(offers),
-    chosen: book === null ? new Map() : chosenOf(file, book, offers, words.wordOf),
-  };
-}
 
 // gate: createPriceGate(). marketFile(accountId): → the market file of the account. changeMarket(accountId, fn): → a promise of { file, isSaved }, fn
 // being a function from that file to what it is after the change (main/market/store.js). onTyped(accountId, at): told of a purchase or sale that
@@ -86,12 +44,12 @@ function sortByMarket(file, market, { book, trades }) {
 // bank(accountId): the Bank view of the engines. itemData(accountId): → { index, mapping, latest }, read as bank() reads it.
 // skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs, unchecked,
 //   done }, answered from what is held; done: a promise of the try whose outcome the answer lacks, true once that is over, or null.
-// files: createPortfolioFiles(). trades: createTrades(). setupsOf, leftOut: of the watch. saves: whose save RuneLite shows, as the
+// files: createPortfolioFiles(). trades: createTrades(). setupsOf, leftOut, slotsOf: of the watch. saves: whose save RuneLite shows, as the
 // judge says it (sync/judge.js): isOther(accountId), keptOut(accountId) → the parts of the newest snapshot that were left out as
 // older than another save, claim(accountId) and unclaim(accountId) → whether the word of the player could be taken.
 // emit(event, payload): to the page. wait(ms): → a promise that resolves after that time.
 export function createPortfolioDesk({
-  gate, marketFile, changeMarket, onTyped = () => {}, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, saves, emit = () => {}, now = Date.now, wait = pause,
+  gate, marketFile, changeMarket, onTyped = () => {}, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, slotsOf = () => null, saves, emit = () => {}, now = Date.now, wait = pause,
 }) {
   if (gate === undefined || typeof marketFile !== 'function' || typeof changeMarket !== 'function') {
     throw new TypeError('createPortfolioDesk: gate, marketFile and changeMarket are needed');
@@ -166,7 +124,7 @@ export function createPortfolioDesk({
     const marketView = gate.viewOf(accountId);
     const given = {
       accountId, access, today: dayOf(at), now: at, settings: readPortfolioSettings(settings.get()), bank: bankView, ...items, skilling,
-      use, leftOut: leftOut(accountId), otherSave: saves.isOther(accountId), keptOut: saves.keptOut(accountId), ...records,
+      use, leftOut: leftOut(accountId), slots: slotsOf(accountId), otherSave: saves.isOther(accountId), keptOut: saves.keptOut(accountId), ...records,
       aside: asideRows(file, aside, { bankAt: readAt(bankView, 'bank'), book }), noPrices: none === null ? null : marketView, marketView, setups: premium ? setupsOf(accountId) : null,
       past: premium ? past.held()?.prices ?? null : null, needs: premium ? needed.needs : null, unchecked: premium ? needed.unchecked : [],
       states: { month, needs: premium ? needed.state : 'off' }, unread,

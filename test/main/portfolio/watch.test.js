@@ -110,7 +110,7 @@ describe('createGearWatch', () => {
     expect(() => createGearWatch({ ...parts, isSpokenFor: () => false })).not.toThrow();
     expect(() => createGearWatch({ ...parts, isSpokenFor: 'yes' })).toThrow(TypeError);
     // Nor need anybody be told of what it finds.
-    for (const name of ['onCut', 'onWatched']) {
+    for (const name of ['onCut', 'onWatched', 'onSeen']) {
       expect(() => createGearWatch({ ...parts, [name]: () => {} })).not.toThrow();
       expect(() => createGearWatch({ ...parts, [name]: 5 }), name).toThrow(TypeError);
     }
@@ -118,7 +118,31 @@ describe('createGearWatch', () => {
 
   // Whose save a snapshot is of has one judge for the whole app, and it is not this one.
   it('is asked for nothing else than what the snapshots showed', () => {
-    expect(Object.keys(watch).sort()).toEqual(['leftOut', 'seen', 'setupsOf']);
+    expect(Object.keys(watch).sort()).toEqual(['leftOut', 'seen', 'setupsOf', 'slotsOf']);
+  });
+
+  it('has the filled slots of the newest look, also what is only asked for yet, and nothing before one', async () => {
+    expect(watch.slotsOf(MAIN.id)).toBeNull();
+    await see(T0, { offers: [buying(0)] });
+    expect(watch.slotsOf(MAIN.id)).toEqual([expect.objectContaining({ itemId: WHIP, done: 0, total: 10 })]);
+    expect(await offers()).toEqual([]);
+    expect(watch.slotsOf(IRON.id)).toBeNull();
+  });
+
+  it('tells of a look that brought something, once it is written, and of no other', async () => {
+    const told = [];
+    watch = createGearWatch({
+      files, isGear: async () => gear, isOn: () => on, isKnown: (id) => known.has(id),
+      onSeen: async (account) => told.push([account.id, watch.slotsOf(account.id).map(({ done }) => done)]),
+    });
+    await see(T0, { offers: [] });
+    told.length = 0;
+    await see(T0 + MINUTE, { offers: [buying(0)] });
+    await see(T0 + 2 * MINUTE, { offers: [buying(0)] });
+    await see(T0 + 3 * MINUTE, { offers: [buying(4)] });
+    await see(T0 + 4 * MINUTE, { offers: [buying(4)] });
+    expect(told).toEqual([[MAIN.id, [0]], [MAIN.id, [4]]]);
+    expect((await offers()).map(({ done }) => done)).toEqual([4]);
   });
 });
 

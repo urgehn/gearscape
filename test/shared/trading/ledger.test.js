@@ -12,10 +12,7 @@ import {
   emptyLedger,
   limitUsed,
   mergeLedgers,
-  removeFill,
-  reopenTrade,
   startTrade,
-  statistics,
   tradeFigures,
 } from '../../../src/shared/trading/ledger.js';
 
@@ -57,7 +54,7 @@ function codeOf(work) {
 describe('LedgerError', () => {
   it('carries a code of the list, and says no more than that', () => {
     expect(LEDGER_ERRORS).toEqual([
-      'no-trade', 'closed', 'too-many-sold', 'needed-by-sale', 'bad-quantity', 'bad-price', 'bad-time', 'full',
+      'no-trade', 'closed', 'too-many-sold', 'bad-quantity', 'bad-price', 'bad-time', 'full',
     ]);
     const error = new LedgerError('closed');
     expect(error).toBeInstanceOf(Error);
@@ -295,38 +292,7 @@ describe('addFill', () => {
   });
 });
 
-describe('removeFill', () => {
-  it('takes back one buy or sale', () => {
-    const { ledger } = tradeOf([['buy', 10, 90], ['buy', 5, 95], ['sell', 4, 100]]);
-    expect(removeFill(ledger, 't1', 'f3').trade.sells).toEqual([]);
-    const { ledger: next, trade } = removeFill(ledger, 't1', 'f2');
-    expect(trade.buys.map((fill) => fill.id)).toEqual(['f1']);
-    expect(next.trades).toEqual([trade]);
-    expect(ledger.trades[0].buys).toHaveLength(2);
-  });
-
-  it('refuses to take back a buy that a sale depends on, also one that was dated later', () => {
-    const { ledger } = tradeOf([['buy', 10, 90], ['sell', 4, 100], ['buy', 10, 95]]);
-    // 10 are left without it, but not yet at the time of the sale.
-    expect(codeOf(() => removeFill(ledger, 't1', 'f1'))).toBe('needed-by-sale');
-    expect(removeFill(ledger, 't1', 'f3').trade.buys).toHaveLength(1);
-  });
-
-  it('changes nothing when the fill is not there any more', () => {
-    const { ledger, trade } = tradeOf([['buy', 10, 90]]);
-    const again = removeFill(ledger, 't1', 'gone');
-    expect(again.ledger).toBe(ledger);
-    expect(again.trade).toBe(trade);
-  });
-
-  it('refuses a finished trade and one that is not there', () => {
-    const { ledger } = tradeOf([['buy', 10, 90]]);
-    expect(codeOf(() => removeFill(closeTrade(ledger, 't1', { now: NOW }).ledger, 't1', 'f1'))).toBe('closed');
-    expect(codeOf(() => removeFill(ledger, 'other', 'f1'))).toBe('no-trade');
-  });
-});
-
-describe('closeTrade, reopenTrade and deleteTrade', () => {
+describe('closeTrade and deleteTrade', () => {
   it('finishes a trade in which something was bought', () => {
     const { ledger } = tradeOf([['buy', 10, 90], ['sell', 4, 100]]);
     const { ledger: next, trade } = closeTrade(ledger, 't1', { now: NOW + 9 });
@@ -337,28 +303,6 @@ describe('closeTrade, reopenTrade and deleteTrade', () => {
 
   it('cancels a trade in which nothing was bought', () => {
     expect(closeTrade(tradeOf().ledger, 't1', { now: NOW }).trade).toMatchObject({ status: 'cancelled', closedAt: NOW });
-  });
-
-  it('opens a finished or cancelled trade again', () => {
-    for (const steps of [[], [['buy', 10, 90]]]) {
-      const { ledger, trade } = tradeOf(steps);
-      const reopened = reopenTrade(closeTrade(ledger, 't1', { now: NOW }).ledger, 't1');
-      expect(reopened.trade).toEqual(trade);
-      expect(reopened.ledger).toEqual(ledger);
-    }
-  });
-
-  it('lets the last sale of a trade that finished by itself be corrected', () => {
-    const { ledger } = tradeOf([['buy', 10, 90], ['sell', 10, 10]], { plan: { buy: 90, sell: 100, quantity: 10 } });
-    expect(ledger.trades[0].status).toBe('done');
-    const open = removeFill(reopenTrade(ledger, 't1').ledger, 't1', 'f2');
-    const right = addFill(open.ledger, 't1', 'sell', { quantity: 10, price: 100 }, { now: NOW + 9 * MINUTE, id: 'x' });
-    expect(right.trade).toMatchObject({ status: 'done', sells: [{ price: 100 }] });
-  });
-
-  it('leaves an open trade as it is when it is opened again', () => {
-    const { ledger } = tradeOf();
-    expect(reopenTrade(ledger, 't1').ledger).toBe(ledger);
   });
 
   it('deletes a trade, open or finished, and answers the one that went', () => {
@@ -373,7 +317,6 @@ describe('closeTrade, reopenTrade and deleteTrade', () => {
   it('refuses a trade that is not there', () => {
     const { ledger } = tradeOf();
     expect(codeOf(() => closeTrade(ledger, 'other', { now: NOW }))).toBe('no-trade');
-    expect(codeOf(() => reopenTrade(ledger, 'other'))).toBe('no-trade');
     expect(codeOf(() => deleteTrade(ledger, 'other'))).toBe('no-trade');
   });
 });
@@ -656,109 +599,6 @@ describe('cleanLedger', () => {
   it('keeps more trades than may be added, so that a fold loses nothing', () => {
     const trades = Array.from({ length: LEDGER_LIMITS.trades + 1 }, (_, index) => ({ ...TRADE, id: `n${index}` }));
     expect(cleanLedger({ trades })).toMatchObject({ ledger: { trades: { length: trades.length } }, dropped: 0 });
-  });
-});
-
-describe('statistics', () => {
-  const NOON = new Date(2026, 11, 20, 12, 0, 0).getTime(); // local, as the day of the player is
-  const MIDNIGHT = new Date(2026, 11, 20, 0, 0, 0).getTime();
-  const CLOSE = 'close';
-
-  // Trades recorded at NOON. Each: { item?, steps: [[side, quantity, price, at?] | CLOSE, ...] }
-  function ledgerOf(...trades) {
-    let ledger = emptyLedger();
-    trades.forEach(({ item, steps }, index) => {
-      const id = `t${index + 1}`;
-      ({ ledger } = startTrade(ledger, { ...RUNE, ...item }, { now: NOON, id }));
-      steps.forEach((step, at) => {
-        if (step === CLOSE) ({ ledger } = closeTrade(ledger, id, { now: NOON }));
-        else ({ ledger } = addFill(ledger, id, step[0], { quantity: step[1], price: step[2], at: step[3] }, { now: NOON, id: `${id}-${at}` }));
-      });
-    });
-    return ledger;
-  }
-  const WHIP = { itemId: 4151, name: 'Abyssal whip', icon: 'Abyssal whip.png' };
-  const noPrice = () => null;
-
-  it('is all zeroes and unknowns for an empty ledger', () => {
-    expect(statistics(emptyLedger(), { now: NOON, sellPriceOf: noPrice })).toEqual({
-      realized: { today: 0, week: 0, month: 0, all: 0 }, completed: 0, open: 0, wins: 0, winRate: null, averageProfit: null,
-      spentAll: 0, tiedUp: 0, unrealized: 0, unpriced: 0, items: [],
-    });
-  });
-
-  it('counts the profit of a sale on the day of the sale', () => {
-    const start = NOON - 60 * DAY;
-    // Bought for 10 each and exempt from tax, so that each sale of one item earns its price less 10.
-    const sales = [[1, start], [10, NOON - 30 * DAY], [100, NOON - 7 * DAY], [1000, MIDNIGHT - 1], [10_000, MIDNIGHT], [100_000, NOON]];
-    const ledger = ledgerOf({ item: { exempt: true }, steps: [['buy', 6, 10, start], ...sales.map(([profit, at]) => ['sell', 1, 10 + profit, at])] });
-    expect(statistics(ledger, { now: NOON, sellPriceOf: noPrice }).realized).toEqual({ today: 110_000, week: 111_100, month: 111_110, all: 111_111 });
-  });
-
-  it('counts completed trades, and as won the ones with a profit', () => {
-    const ledger = ledgerOf(
-      { steps: [['buy', 10, 90], ['sell', 10, 100], CLOSE] }, // 980 - 900 = 80
-      { steps: [['buy', 10, 100], ['sell', 10, 102], CLOSE] }, // 1,000 - 1,000 = 0, no profit
-      { steps: [['buy', 10, 100], ['sell', 10, 81], CLOSE] }, // 800 - 1,000 = -200
-      { steps: [['buy', 1, 5], CLOSE] }, // kept
-    );
-    expect(statistics(ledger, { now: NOON, sellPriceOf: noPrice })).toMatchObject({
-      completed: 4, open: 0, wins: 1, winRate: 0.25, averageProfit: -30, realized: { all: -120 }, tiedUp: 0, unrealized: 0, unpriced: 0,
-    });
-  });
-
-  it('counts the sale of an open trade as earned, but the trade not as completed', () => {
-    const ledger = ledgerOf({ steps: [['buy', 10, 90], ['sell', 4, 100]] });
-    expect(statistics(ledger, { now: NOON, sellPriceOf: noPrice })).toMatchObject({
-      realized: { today: 32, all: 32 }, completed: 0, open: 1, wins: 0, winRate: null, averageProfit: null, spentAll: 900, tiedUp: 540,
-    });
-  });
-
-  it('counts a cancelled trade nowhere', () => {
-    expect(statistics(ledgerOf({ steps: [CLOSE] }), { now: NOON, sellPriceOf: noPrice })).toEqual(statistics(emptyLedger(), { now: NOON, sellPriceOf: noPrice }));
-  });
-
-  it('values what is held at the price it is given for the item, after tax', () => {
-    const ledger = ledgerOf(
-      { steps: [['buy', 10, 90]] },
-      { item: { ...WHIP, exempt: true }, steps: [['buy', 1, 1000]] },
-      { item: WHIP, steps: [['buy', 1, 5], CLOSE] },
-      { steps: [] },
-    );
-    const asked = [];
-    const sellPriceOf = (itemId, exempt) => {
-      asked.push([itemId, exempt]);
-      return itemId === 561 ? 100 : 900;
-    };
-    expect(statistics(ledger, { now: NOON, sellPriceOf })).toMatchObject({ open: 3, spentAll: 1905, tiedUp: 1900, unrealized: 80 - 100, unpriced: 0 });
-    expect(asked).toEqual([[561, false], [4151, true]]); // only for what is held
-  });
-
-  it('does not know the unrealized result while one holding has no price, and says how many', () => {
-    const ledger = ledgerOf({ steps: [['buy', 10, 90]] }, { item: WHIP, steps: [['buy', 1, 1000]] }, { item: WHIP, steps: [['buy', 1, 1000]] });
-    const sellPriceOf = (itemId) => (itemId === 561 ? 100 : null);
-    expect(statistics(ledger, { now: NOON, sellPriceOf })).toMatchObject({ unrealized: null, unpriced: 2, tiedUp: 2900 });
-  });
-
-  it('sums up per item, the one that earned most first', () => {
-    const ledger = ledgerOf(
-      { steps: [['buy', 10, 90], ['sell', 10, 100], CLOSE] },
-      { item: WHIP, steps: [['buy', 2, 1000], ['sell', 1, 2000]] },
-      { steps: [['buy', 10, 100], ['sell', 5, 81]] },
-      { item: { itemId: 2, name: 'Cannonball' }, steps: [] },
-    );
-    expect(statistics(ledger, { now: NOON, sellPriceOf: noPrice }).items).toEqual([
-      { ...WHIP, trades: 1, completed: 0, wins: 0, bought: 2, sold: 1, held: 1, spent: 2000, realized: 960 },
-      { itemId: 561, name: 'Nature rune', icon: 'Nature rune.png', trades: 2, completed: 1, wins: 1, bought: 20, sold: 15, held: 5, spent: 1900, realized: 80 - 100 },
-    ]);
-  });
-
-  it('answers finite numbers also for sums no whole number can hold exactly', () => {
-    const [full] = ledgerOf({ steps: Array.from({ length: 200 }, () => ['buy', 1, LEDGER_LIMITS.price]) }).trades;
-    const trades = Array.from({ length: 100 }, (_, index) => ({ ...full, id: `n${index}` }));
-    const { spentAll, tiedUp, unrealized } = statistics({ version: 1, trades }, { now: NOON, sellPriceOf: () => LEDGER_LIMITS.price });
-    expect([spentAll, tiedUp, unrealized].every(Number.isFinite)).toBe(true);
-    expect(spentAll).toBeGreaterThan(Number.MAX_SAFE_INTEGER);
   });
 });
 

@@ -117,11 +117,10 @@ The paid version is a one-time **$7** and unlocks:
 
 - The boss helper on every boss, with the way there, and the glow on the gear you already have on you.
 - The **Upgrades** view, which tells you what in your bank to equip next for the biggest jump.
-- **GE Trading**: what to flip on the Grand Exchange, your trades and their profit, and alerts. It isn't
-  shown for ironmen.
-- The rest of Bank: how prices moved over 30 days, price charts, your purchases from My Trades, which
-  bosses need your gear, what may be worth selling, and alerts when a price moves or valuable gear
-  isn't seen in use.
+- **GE Trading**: what to flip on the Grand Exchange, and alerts. It follows what you buy and sell by
+  itself, up to the profit after tax. It isn't shown for ironmen.
+- The rest of Bank: how prices moved over 30 days, price charts, which bosses need your gear, what may be
+  worth selling, and alerts when a price moves or valuable gear isn't seen in use.
 - Five more themes.
 
 Buy a key on [Gumroad](https://urge.gumroad.com/l/gearscape), paste it into Settings, and
@@ -164,15 +163,15 @@ app. When it can't tell, it asks you, and shows no prices until it knows.
 What it keeps about your gear and your offers is in `%APPDATA%\GearScape` on your computer, with a file for
 each account:
 
-- `portfolio`: what you paid and sold for, the offers it saw for gear and when, and what you marked. It holds
-  5,000 offers for each account. When it's full, the oldest gear you bought and sold again goes first, and
-  what you earned on it no longer counts in "Earned by selling".
+- `portfolio`: what you paid and sold for, the offers it saw in the Grand Exchange and when, and what you
+  marked. It holds 20,000 offers for each account. When it's full, the oldest things you bought and sold
+  again go first, and what you earned on them no longer counts.
 - `gear-use`: the days you wore a piece or had it in a fight, only the days, never times or places. It also
   has when PvMCore first saw each piece, when it was gone, since when it's been in your bank, the days
   PvMCore could look, and what an alert told you and when. Older versions kept your experience here too. It
   stays, and isn't used any more. You can turn the days off under Limits at the bottom of Bank. With the days
   turned off, only what alerts told you is still noted. What's there already stays.
-- `trades`: what you wrote down in GE Trading.
+- `trades`: what you wrote down in GE Trading before PvMCore kept your trades by itself.
 - `market`: where each of your characters plays: main game or Hardcore Worlds, from when to when, whether
   PvMCore saw it or you chose it, what you changed, and your last answer. It also has the records you left
   out or answered for: item, price, amount and time, and which two records are one offer that ran while you

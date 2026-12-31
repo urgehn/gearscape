@@ -263,13 +263,6 @@ export function onlyMarket(file, market, { entries, offers }, book) {
 
 export const onlyMain = (file, records, book) => onlyMarket(file, 'main', records, book);
 
-// → { ledger, aside }: the ledger with the trades of the main game alone, itself where those are all, and the others.
-export function onlyMainTrades(file, ledger) {
-  const { ofTrade } = marketsOf(file);
-  const [trades, aside] = split(ledger.trades, (trade) => ofTrade(trade) === 'main');
-  return { ledger: trades === ledger.trades ? ledger : { ...ledger, trades }, aside };
-}
-
 // --- whether anything of it changed ---------------------------------------------------------------
 
 // A short name for a text: two numbers of 32 bits, so that two texts that differ have two names as good as always.

@@ -173,7 +173,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
   };
   // A desk answers for the account it is asked for, so a test sees which one that was.
   const deskOf = (names) => Object.fromEntries(names.map((name) => [name, vi.fn(async (id) => ({ accountId: id }))]));
-  const trading = deskOf(['item', 'search', 'trades', 'start', 'record', 'takeBack', 'finish', 'reopen', 'remove']);
+  const trading = deskOf(['item', 'search', 'trades', 'remove']);
   const portfolio = deskOf(['view', 'item', 'ownSave', 'record', 'remove', 'count', 'mark', 'notable', 'told']);
   const marketDesk = deskOf(['view', 'answer', 'undo', 'record', 'wantsListed', 'looked', 'changed']);
   const testAlert = vi.fn(async () => true);
@@ -282,11 +282,6 @@ describe('channel names', () => {
       tradingItem: 'gs:trading:item',
       tradingSearch: 'gs:trading:search',
       tradingTrades: 'gs:trading:trades',
-      tradingStart: 'gs:trading:start',
-      tradingRecord: 'gs:trading:record',
-      tradingTakeBack: 'gs:trading:takeBack',
-      tradingFinish: 'gs:trading:finish',
-      tradingReopen: 'gs:trading:reopen',
       tradingRemove: 'gs:trading:remove',
       tradingTestAlert: 'gs:trading:testAlert',
       portfolioGet: 'gs:portfolio:get',
@@ -302,7 +297,7 @@ describe('channel names', () => {
       marketRecord: 'gs:market:record',
       checkFileSave: 'gs:check-file:save',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(73);
+    expect(Object.keys(CHANNELS)).toHaveLength(68);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -312,6 +307,7 @@ describe('channel names', () => {
       updateAvailable: 'gs:event:update-available',
       updateStatus: 'gs:event:update-status',
       tradingChecked: 'gs:event:trading-checked',
+      tradesSeen: 'gs:event:trades-seen',
       tradingAlert: 'gs:event:trading-alert',
       tradingOpen: 'gs:event:trading-open',
       portfolioChecked: 'gs:event:portfolio-checked',
@@ -342,7 +338,7 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(13);
+    expect(Object.keys(EVENTS)).toHaveLength(14);
   });
 
   it('ipc: eventChannel knows progress-completed', () => {
@@ -2004,7 +2000,7 @@ describe('GE trading watchlist', () => {
   });
 });
 
-describe('GE trading: one item, search and the recorded trades', () => {
+describe('GE trading: one item, search and what was bought and sold', () => {
   const OTHER = 'rsn:other';
 
   it('read for the active account, whatever the page sends', async () => {
@@ -2016,8 +2012,7 @@ describe('GE trading: one item, search and the recorded trades', () => {
     await call(CHANNELS.tradingTrades, { accountId: OTHER, itemId: 4151, all: true, more: 1 });
     expect(trading.item.mock.calls).toEqual([[ID, 4151]]);
     expect(trading.search.mock.calls).toEqual([[ID, 'whip']]);
-    await call(CHANNELS.tradingTrades, { tradeId: 't1' });
-    expect(trading.trades.mock.calls).toEqual([[ID, { itemId: null, all: false, tradeId: null }], [ID, { itemId: 4151, all: true, tradeId: null }], [ID, { itemId: null, all: false, tradeId: 't1' }]]);
+    expect(trading.trades.mock.calls).toEqual([[ID, { itemId: null, all: false }], [ID, { itemId: 4151, all: true }]]);
   });
 
   it('answer null with no active account', async () => {
@@ -2048,7 +2043,6 @@ describe('GE trading: one item, search and the recorded trades', () => {
     ['tradingTrades', 'all'],
     ['tradingTrades', { itemId: 0 }],
     ['tradingTrades', { all: 'yes' }],
-    ['tradingTrades', { tradeId: 5 }],
   ])('%s refuses %j', async (name, asked) => {
     const { call, trading } = setup();
 
@@ -2056,16 +2050,12 @@ describe('GE trading: one item, search and the recorded trades', () => {
     for (const method of Object.values(trading)) expect(method).not.toHaveBeenCalled();
   });
 
-  const CHANGES = [
-    ['tradingStart', 'start', { itemId: 4151, plan: { buy: 1000, sell: 1100, quantity: 5 } }],
-    ['tradingStart', 'start', { itemId: 4151, plan: null }],
-    ['tradingRecord', 'record', { tradeId: 't1', side: 'buy', quantity: 5, price: 1000 }],
-    ['tradingRecord', 'record', { tradeId: 't1', side: 'sell', quantity: 5, price: 1000, at: 1_800_000_000_000 }],
-    ['tradingTakeBack', 'takeBack', { tradeId: 't1', fillId: 'f1' }],
-    ['tradingFinish', 'finish', { tradeId: 't1' }],
-    ['tradingReopen', 'reopen', { tradeId: 't1' }],
-    ['tradingRemove', 'remove', { tradeId: 't1' }],
-  ];
+  // What was written down by hand in an earlier version can be deleted, and nothing else can be changed from the page.
+  const CHANGES = [['tradingRemove', 'remove', { tradeId: 't1' }]];
+
+  it('has no way to write down a trade by hand', () => {
+    expect(Object.keys(CHANNELS).filter((name) => /^trading(Start|Record|TakeBack|Finish|Reopen)/.test(name))).toEqual([]);
+  });
 
   it.each(CHANGES)('%s passes on what it knows of, for the account the page names when that is the active one', async (name, method, asked) => {
     const { call, trading } = setup();
@@ -2085,18 +2075,10 @@ describe('GE trading: one item, search and the recorded trades', () => {
   });
 
   it.each([
-    ['tradingStart', { itemId: 0, plan: null }],
-    ['tradingStart', { itemId: 4151, plan: { buy: '1000', sell: 1100, quantity: 5 } }],
-    ['tradingStart', { itemId: 4151, plan: [] }],
-    ['tradingRecord', { tradeId: 't1', side: 'both', quantity: 5, price: 1000 }],
-    ['tradingRecord', { tradeId: 't1', side: 'buy', quantity: '5', price: 1000 }],
-    ['tradingRecord', { tradeId: 't1', side: 'buy', quantity: 5, price: null }],
-    ['tradingRecord', { tradeId: 't1', side: 'buy', quantity: 5, price: 1000, at: 'now' }],
-    ['tradingRecord', { tradeId: '', side: 'buy', quantity: 5, price: 1000 }],
-    ['tradingTakeBack', { tradeId: 't1' }],
-    ['tradingFinish', { tradeId: 5 }],
-    ['tradingReopen', { tradeId: 'x'.repeat(101) }],
     ['tradingRemove', {}],
+    ['tradingRemove', { tradeId: 5 }],
+    ['tradingRemove', { tradeId: '' }],
+    ['tradingRemove', { tradeId: 'x'.repeat(101) }],
   ])('%s refuses %j', async (name, asked) => {
     const { call, trading } = setup();
 

@@ -2,6 +2,7 @@
 // the page that shows its answers.
 import { vi } from 'vitest';
 import { createTradingDesk } from '../../../src/main/trading/desk.js';
+import { emptyBook, seeOffers } from '../../../src/shared/portfolio/book.js';
 import { addFill, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
 import { marketView } from '../../../src/shared/market/view.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
@@ -22,8 +23,9 @@ export const playsIn = (...markets) => playsAt(NOW, ...markets);
 
 // day: what the items cost a day ago, { [id]: { high, low } }, or null for a world that does not know. An item can bring the last
 // days of its price as `days`, and what it traded at all week as `past`, where that is not what it trades at now. file: the market file of the account, that of one that always played in the main game unless told otherwise. The gate goes by
-// `market`, which is that of the last period.
-export function world({ items = specs(3), mode = 'main', unlocked = true, prefs = {}, ledger = emptyLedger(), hold = false, source, file = playsIn(['main']), day = null } = {}) {
+// `market`, which is that of the last period. book: what was seen in the Grand Exchange, as bookOf() makes it. slots: what stands in it
+// now, null where nobody looked yet. ledger: what an earlier version let the player write down.
+export function world({ items = specs(3), mode = 'main', unlocked = true, prefs = {}, book = emptyBook(), slots = null, ledger = emptyLedger(), hold = false, source, file = playsIn(['main']), day = null } = {}) {
   const clock = { now: NOW };
   const given = inputs(items);
   const data = {
@@ -34,7 +36,7 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   };
   const account = { id: ID, rsn: 'Test Main', mode, manual: { trading: { watchlist: [] } } };
   const accounts = new Map([[ID, account]]);
-  const state = { unlocked, file, broken: new Set(), stale: new Set(), ledger, prefs: { ...TRADING_DEFAULTS, budget: 100_000_000, minTradeProfit: 0, ...prefs }, day };
+  const state = { unlocked, file, broken: new Set(), stale: new Set(), book, slots, holdings: { countOf: null, bankAt: null }, ledger, prefs: { ...TRADING_DEFAULTS, budget: 100_000_000, minTradeProfit: 0, ...prefs }, day };
   const waiting = [];
   const held = new Map();
   const fetchSeries = async (id, lookback) => {
@@ -58,6 +60,7 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
       return { ledger: next, ...rest };
     }),
   };
+  const books = { get: vi.fn(async () => state.book) };
   const emit = vi.fn();
   // source: a data registry to read from instead, { read, status }.
   const read = vi.fn(source?.read ?? (async (names) => Object.fromEntries(names.map((name) => [name, data[name] ?? null]))));
@@ -75,10 +78,25 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   };
   const desk = createTradingDesk({
     gate, marketFile: () => state.file, store: { get: (id) => accounts.get(id) ?? null },
-    settings: { get: () => ({ tradingPrefs: state.prefs, ...state.other }) }, trades, isUnlocked: () => state.unlocked, emit, now: () => clock.now, waitMs: 20,
+    settings: { get: () => ({ tradingPrefs: state.prefs, ...state.other }) }, books, slotsOf: () => state.slots, holdingsOf: async () => state.holdings, trades, isUnlocked: () => state.unlocked, emit, now: () => clock.now, waitMs: 20,
   });
   const asked = () => timeseries.get.mock.calls.map(([id]) => id);
-  return { desk, gate, play, clock, data, accounts, account, state, timeseries, dayPrices, trades, emit, read, asked, release: () => waiting.splice(0).forEach((go) => go()) };
+  return { desk, gate, play, clock, data, accounts, account, state, timeseries, dayPrices, books, trades, emit, read, asked, release: () => waiting.splice(0).forEach((go) => go()) };
+}
+
+// An offer as the slots show it.
+export const buying = (itemId, done, total = done, price = 1000, over = {}) =>
+  ({ slot: 0, side: 'buy', itemId, listed: price, total, done, spent: done * price, state: done === total ? 'finished' : 'running', ...over });
+export const selling = (itemId, done, total = done, price = 1200, over = {}) => ({ ...buying(itemId, done, total, price), side: 'sell', ...over });
+
+// The book after looks at the slots, [time, [offer]], one after the other.
+export function bookOf(...looks) {
+  let [book, before, ids] = [emptyBook(), [], 0];
+  for (const [at, offers] of looks) {
+    book = seeOffers(book, { at, offers }, { before, newId: () => `o${(ids += 1)}` });
+    before = offers;
+  }
+  return book;
 }
 
 // A ledger with one open trade in an item: `quantity` bought at 1,000 an hour ago.

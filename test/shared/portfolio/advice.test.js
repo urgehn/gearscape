@@ -45,9 +45,9 @@ describe('what is judged at all', () => {
 });
 
 describe('the assessment, by the first rule that fits', () => {
-  it('leaves to My Trades what an open trade holds, whatever else is known', () => {
+  it('leaves to My Trades what is being sold, whatever else is known', () => {
     expect(advise({ inTrade: true, mark: { keep: true, cost: null }, qty: 3 })).toMatchObject({
-      state: 'trade', about: 3, line: 'You have an open trade with it, and My Trades follows that.',
+      state: 'trade', about: 3, line: 'You are selling it in the Grand Exchange, and My Trades follows that.',
     });
   });
 

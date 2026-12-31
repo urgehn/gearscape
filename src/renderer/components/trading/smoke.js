@@ -1,6 +1,6 @@
-// What a smoke run does with the trading assistant: takes the recommended trade from its start to its
-// result, and looks at every part of the page. A part that does not come up is logged, which fails the run.
-import { TRADE_ACTIONS, openTradeOf } from './handlers.js';
+// What a smoke run does with the trading assistant: opens the recommended trade, and looks at what was bought and sold and at
+// every other part of the page. A part that does not come up is logged, which fails the run.
+import { TRADE_ACTIONS } from './handlers.js';
 
 const CHECK_MS = 5000;
 const POLL_MS = 100;
@@ -28,17 +28,10 @@ export async function smokeAssistant(getContext, failed) {
   }
 
   await act('trading-pick', { item: String(best.id) });
-  expectSeen(`#trading-start-${best.id}`, 'the page of the recommended item');
-  await act('trading-start', { item: String(best.id) });
-  expectSeen('#trade-buy-quantity', 'the first step of a trade');
-  await act('trade-record', { side: 'buy' });
-  expectSeen('#trade-sell-quantity', 'the second step of a trade');
-  await act('trade-record', { side: 'sell' });
-  expectSeen('#trade-reopen', 'the result of a trade');
-  const { data, state: shown } = getContext();
-  if (openTradeOf(data, shown)?.status !== 'done') failed('a trade that is bought and sold is not finished');
+  expectSeen('#getrade-page', 'the page of the recommended item');
   await act('trading-tab', { tab: 'mine' });
-  expectSeen('#trades-item', 'the history of the trades');
+  expectSeen('#trades-items', 'what was traded, item by item');
+  expectSeen('#trades-log', 'what was bought and sold');
   await act('trading-tab', { tab: 'alerts' });
   expectSeen('#alert-toggle', 'the switch of the alerts');
   await act('trading-tab', { tab: 'find' });

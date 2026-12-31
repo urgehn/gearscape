@@ -1,13 +1,13 @@
 // GE Trading view: three tabs. Find trades has the best trade right now on top, the other good ones and those to stay away from, and under them all the flips
-// the engine found, with why each is there and what to be wary of; My trades has what the player wrote
-// down of their own trades; Alerts has when to be told of a trade. The page of one item, or of one
-// recorded trade, stands in place of a tab. The parts are in components/trading; this file loads what they
+// the engine found, with why each is there and what to be wary of; My trades has what the
+// player bought and sold in the game and what it earned, which PvMCore sees by itself; Alerts has when to be told of a trade. The page of one
+// item stands in place of a tab. The parts are in components/trading; this file loads what they
 // show and lays out the list. The main process sends the ranked rows (engines.geTrading), and the order is
 // the engine's unless another is chosen: nothing is ever ordered by the spread. A row can be watched (the
 // star) and opened for its price chart, which is asked for then and dropped when the row is closed.
 //
 // The prices are those of the main game. A character that plays elsewhere, or of whom that is not known, has why there are none
-// in their place, and under it the trades it wrote down with a way to write down more: no tabs, no list and no alerts.
+// in their place, and under it what it bought and sold: no tabs, no list and no alerts.
 import '../styles/blocks.css';
 import '../styles/ge-trading.css';
 import { formatAge, formatNumber } from '../../shared/format.js';
@@ -22,12 +22,11 @@ import { priceChart } from '../components/priceChart.js';
 import { alertSettings } from '../components/trading/alertSettings.js';
 import { bestTrade, itemPage } from '../components/trading/bestTrade.js';
 import { recentAlerts } from '../components/trading/tradeAlert.js';
-import { TABS, TRADE_ACTIONS, TRADE_FIELDS, TRADE_INPUTS, changesSeen, closedPages, openTradeOf, tabOf } from '../components/trading/handlers.js';
+import { TABS, TRADE_ACTIONS, TRADE_FIELDS, TRADE_INPUTS, closedPages, tabOf } from '../components/trading/handlers.js';
 import { intro } from '../components/trading/intro.js';
 import { myTrades } from '../components/trading/myTrades.js';
 import { button, exact, levelBadge, note, percent, stat } from '../components/trading/parts.js';
 import { smokeAssistant } from '../components/trading/smoke.js';
-import { tradePage } from '../components/trading/tradeSteps.js';
 import { unlockNudge } from '../components/unlockNudge.js';
 import { html } from '../html.js';
 
@@ -286,22 +285,15 @@ const showsIntro = (data, state) => data.introSeen === false || state.introOpen 
 
 function body(data, state) {
   if (data.picked !== undefined) return itemPage(data, state);
-  const trade = openTradeOf(data, state);
-  if (trade !== undefined) return tradePage(trade, state, data.trades.marketView);
   if (tabOf(state) === 'mine') return myTrades(data.trades, state);
   if (tabOf(state) === 'alerts') return html`${alertSettings(readAlertSettings({ tradingAlerts: data.alerts }), (data.prefs ?? TRADING_DEFAULTS).minTradeProfit, state)}${recentAlerts(data.recentAlerts ?? [], state.now)}`;
   return findTrades(data, state);
 }
 
-// An account that may not see what it wrote down has nothing but the reason: nobody is sent to buy what they then cannot use.
+// An account that may not see its trades has nothing but the reason: nobody is sent to buy what they then cannot use.
 const isShut = (data) => data.noPrices !== undefined && data.trades?.locked === true;
 
-function withoutPrices(data, state) {
-  if (isShut(data)) return '';
-  const trade = openTradeOf(data, state);
-  if (data.picked !== undefined) return itemPage(data, state);
-  return trade === undefined ? myTrades(data.trades, state) : tradePage(trade, state, data.trades.marketView);
-}
+const withoutPrices = (data, state) => (isShut(data) ? '' : myTrades(data.trades, state));
 
 // market: what came of an answer to where the character plays, '' where nothing is said of it.
 function assistant(data, state, market) {
@@ -320,30 +312,23 @@ async function markMissingData(api, answer) {
   return mapping?.fetchedAt === null ? { ...answer, mappingMissing: true } : answer;
 }
 
-// The recorded trades, with the one that is open whatever item the history is narrowed to. Where nothing is
-// left of that item in the history, or there is none to be narrowed, all of them.
+// What was bought and sold. Where nothing is left of the item the list is narrowed to, all of it.
 async function tradesFor(api, state) {
-  const { openTrade, tradesItem } = state;
-  const ask = (itemId) => api.geTrading.trades({ itemId: itemId ?? null, all: state.tradesAll === true, tradeId: openTrade ?? null });
-  let trades = await ask(tradesItem);
-  if (!Array.isArray(trades?.open)) return trades;
-  if (tradesItem !== undefined && state.tradesItem === tradesItem && !trades.statistics?.items.some(({ itemId }) => itemId === tradesItem)) {
-    delete state.tradesItem;
-    trades = await ask();
-  }
-  // A trade that is no longer there (deleted, or of another file) leaves the list. One that was opened
-  // while this answer was on its way was not asked for.
-  if (openTrade !== undefined && state.openTrade === openTrade && openTradeOf({ trades }, state) === undefined) delete state.openTrade;
-  return trades;
+  const { tradesItem } = state;
+  const ask = (itemId) => api.geTrading.trades({ itemId: itemId ?? null, all: state.tradesAll === true });
+  const trades = await ask(tradesItem);
+  if (!Array.isArray(trades?.items) || tradesItem === undefined || state.tradesItem !== tradesItem || trades.items.some(({ itemId }) => itemId === tradesItem)) return trades;
+  delete state.tradesItem;
+  return ask();
 }
 
-// What the page on screen needs beside the list: the recorded trades, and the item that was picked. The
+// What the page on screen needs beside the list: the trades, and the item that was picked. The
 // answer itself where it needs neither, or the account may have neither. Without prices the trades are the page.
 async function withPages(api, state, answer) {
   if (!isRecord(answer) || answer.locked === true || answer.ironman === true) return answer;
   const [trades, picked] = await Promise.all([
-    tabOf(state) === 'mine' || state.openTrade !== undefined || answer.noPrices !== undefined ? tradesFor(api, state) : undefined,
-    state.picked === undefined ? undefined : api.geTrading.item({ itemId: state.picked }),
+    tabOf(state) === 'mine' || answer.noPrices !== undefined ? tradesFor(api, state) : undefined,
+    state.picked === undefined || answer.noPrices !== undefined ? undefined : api.geTrading.item({ itemId: state.picked }),
   ]);
   return trades === undefined && picked === undefined ? answer : { ...answer, ...(trades === undefined ? {} : { trades }), ...(picked === undefined ? {} : { picked: isRecord(picked) && isRecord(picked.item) ? picked : null }) };
 }
@@ -401,7 +386,8 @@ const view = {
   title: 'GE Trading',
   // The rows are built from the wiki's price datasets.
   // The check of the best trade comes in after them. An alert is listed on its tab.
-  reloadOn: ['data-status', 'trading-checked', 'trading-alert'],
+  // What is bought and sold in the game shows up as it happens.
+  reloadOn: ['data-status', 'trading-checked', 'trades-seen', 'trading-alert'],
   // It shows how old the prices, the volumes and every item's last trade are.
   renews: true,
   // A list holds good for as long as its 5-minute averages do.
@@ -418,20 +404,18 @@ const view = {
     return Number.isInteger(itemId) && itemId > 0 ? { ...view.home(), picked: itemId } : { ...view.home(), tradingTab: 'alerts' };
   },
 
-  // The item or the trade that is open, with the way back.
+  // The item that is open, with the way back.
   crumb(data, state) {
     if (!isRecord(data) || data.locked === true || data.ironman === true || isShut(data)) return null;
-    const label = data.picked !== undefined ? data.picked?.item.name ?? 'Item' : openTradeOf(data, state)?.name;
-    return label === undefined ? null : { label, back: 'trading-back' };
+    return data.picked === undefined ? null : { label: data.picked?.item.name ?? 'Item', back: 'trading-back' };
   },
 
   // Resolves to what geTrading.get() answers, null while no account is active. The answer names no
   // account, so the active one is read before and after: where it changed, the list is asked again.
-  // While the recorded trades or one item are on screen: the same with `trades`, what geTrading.trades()
+  // While the trades or one item are on screen: the same with `trades`, what geTrading.trades()
   // answers, and `picked`, what geTrading.item() does (null where it knows nothing of the item). For an account without prices:
-  // { noPrices, trades, picked? }, noPrices being what the page is told of its market (a MarketView).
+  // { noPrices, trades }, noPrices being what the page is told of its market (a MarketView).
   async load(api, state) {
-    const seen = changesSeen(state);
     let answer = null;
     let accountId = null;
     for (let asked = 0; asked < ASKS; asked += 1) {
@@ -450,12 +434,11 @@ const view = {
     if (state.chart !== undefined && !pausedHere && !rowsOfData(answer).some((row) => row.id === state.chart.id)) delete state.chart;
     let data = await withPages(api, state, await markMissingData(api, answer));
     for (let asked = 1; asked < ASKS && isMixed(data); asked += 1) data = await withPages(api, state, await markMissingData(api, await api.geTrading.get()));
-    return isRecord(data) && seen.tradeChanges !== undefined ? { ...data, ...seen } : data;
+    return data;
   },
 
   // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly?, filterDraft?, chart?: { id, lookback, series? },
-  //          tradingTab?, picked?: item id, openTrade?: trade id, tradeProblem?: code, askDelete?: trade id,
-  //          fillDrafts?: { [trade id]: { buy?, sell? } }, tradesItem?, tradesAll?, tradesFrom?, elsewhereFrom?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen?,
+  //          tradingTab?, picked?: item id, tradeProblem?: code, askDelete?: id of a row, tradesItem?, tradesAll?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen?,
   //          marketOpen?, marketPick?, marketProblem? }
   render(data, state) {
     if (!isRecord(data)) return connectPointer(NO_ACCOUNT_TEXT);
@@ -551,8 +534,8 @@ const view = {
     }])),
   },
 
-  // A smoke run searches for the first pick and clears the search again, then takes the recommended trade
-  // through its steps (components/trading/smoke.js). Nothing is done in a locked
+  // A smoke run searches for the first pick and clears the search again, then looks at the
+  // recommended trade and at what was bought and sold (components/trading/smoke.js). Nothing is done in a locked
   // app or without the latest prices. A profile that holds those is a seeded one, which lists flips.
   async smoke(getContext) {
     const { data } = getContext();

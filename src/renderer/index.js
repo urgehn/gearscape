@@ -770,6 +770,11 @@ async function start() {
   api.on('trading-checked', () => {
     if (reloadsOn(loader.shown().view, 'trading-checked') && !renewal.holds()) loader.reloadSoon();
   });
+  // Something was bought, sold or put up in the Grand Exchange, and it is written down (main/portfolio/watch.js).
+  api.on('trades-seen', ({ accountId }) => {
+    if (accountId !== store.get().account?.id) return;
+    if (reloadsOn(loader.shown().view, 'trades-seen') && !renewal.holds()) loader.reloadSoon();
+  });
   // A trade alert was sent (main/trading/alerts.js): it stands on top of whichever page is open.
   api.on('trading-alert', (payload) => {
     store.set({ tradeAlerts: alertsAfter(store.get().tradeAlerts, payload, toldOf) });

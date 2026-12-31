@@ -58,6 +58,7 @@ export function assemble({
     countedOf: (accountId, book) => countedOffers(markets.held(accountId), book),
     onCut: (account, restId, firstId) => change(account, (file) => noteCuts(file, [[restId, firstId]])),
     onWatched: (account, { periodId, at }) => change(account, (file) => noteWatched(file, periodId, at)),
+    onSeen: ({ id }) => emit('trades-seen', { accountId: id }),
   });
 
   const sync = createSync({

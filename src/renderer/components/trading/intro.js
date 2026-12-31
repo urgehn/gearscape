@@ -1,14 +1,13 @@
-// The introduction of GE Trading: seven short points, on the first visit and whenever it is asked for.
+// The introduction of GE Trading: short points, on the first visit and whenever it is asked for.
 import { html } from '../../html.js';
 import { button } from './parts.js';
 
 const POINTS = [
   ['Best opportunity', 'The trade that should bring the most gp right now, checked against its last week. The other good ones stand under it, and then the ones to stay away from.'],
-  ['Start trade', 'Makes a page for that trade. PvMCore never trades for you: you put in the offers in the game. They are meant to wait there for hours while you play.'],
-  ['Write down what you bought', 'How many, and the price you paid. In several goes if it takes that.'],
+  ['You trade in the game', 'PvMCore never trades for you: you put in the offers yourself. They are meant to wait there for hours while you play.'],
+  ['PvMCore keeps the books', 'It sees your offers through RuneLite: what you bought, how much is left, what you sold and what you really paid. You fill in nothing, and the next opportunity comes up by itself.'],
   ['Break-even', 'The lowest price that gets your money back after the 2% tax. Below it you lose money.'],
-  ['Write down what you sold', 'You see at once what you earned.'],
-  ['My trades', 'The trades you write down and your real profit. Kept on this computer only.'],
+  ['My trades', 'Everything you bought and sold, what you still have and your real profit after tax. Kept on this computer only.'],
   ['Confidence', 'How well past trades support the plan. High is not certain: prices move, and offers may not fill.'],
 ];
 

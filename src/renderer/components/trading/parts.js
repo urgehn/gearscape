@@ -31,22 +31,15 @@ export const lastTrades = ({ highAgeMs, lowAgeMs }, asOf, now) => {
 
 // A text field with its name above it. A text field, not a number one: the view can be written anew while
 // it is typed in, and only a text field keeps its caret through that.
-export const field = ({ id, label, value, enter, hint = '' }) => html`<label class="getrade-filter">${label}<input type="text" inputmode="decimal" class="input-full" id="${id}" data-input="${id}" data-enter="${enter}"${enter === 'trade-record' ? html` data-side="${id.split('-')[1]}"` : ''} autocomplete="off" spellcheck="false" value="${value}">${hint === '' ? '' : html`<span class="getrade-hint">${hint}</span>`}</label>`;
+export const field = ({ id, label, value, enter, hint = '' }) => html`<label class="getrade-filter">${label}<input type="text" inputmode="decimal" class="input-full" id="${id}" data-input="${id}" data-enter="${enter}" autocomplete="off" spellcheck="false" value="${value}">${hint === '' ? '' : html`<span class="getrade-hint">${hint}</span>`}</label>`;
 
 // about: what it is for, said to a screen reader after the label, where the same label stands there many times.
 export const button = (action, label, { id = action, primary = false, danger = false, small = false, data = {}, about = null } = {}) =>
   html`<button type="button" class="btn${small ? ' btn-sm' : ''}${primary ? ' btn-primary' : ''}${danger ? ' btn-danger' : ''}" id="${id}" data-action="${action}"${Object.entries(data).map(([key, value]) => html` data-${key}="${value}"`)}${about === null ? '' : html` aria-label="${label}, ${about}"`}>${label}</button>`;
 
-// Why a change of the recorded trades was refused, by the code the main process gives.
+// Why a trade that was written down by hand could not be deleted, by the code the main process gives.
 const PROBLEMS = {
-  'bad-quantity': 'Type how many as a whole number of 1 or more.',
-  'bad-price': 'Type the price of one as a whole number of gp, 1 or more.',
-  'too-many-sold': 'You cannot sell more than you have recorded as bought.',
-  'needed-by-sale': 'A sale you recorded needs this buy. Take that sale back first.',
-  closed: 'This trade is finished. Open it again to change it.',
   'no-trade': 'This trade is no longer there.',
-  'no-item': 'The item could not be found. Check your connection and try again.',
-  full: 'There is no room for more trades or records here. Delete old ones first.',
   'newer-file': 'These trades were saved by a newer version of PvMCore. Update PvMCore to change them.',
   'not-saved': 'It could not be saved on this computer, so nothing was changed. Try again.',
 };

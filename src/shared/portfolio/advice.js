@@ -120,7 +120,7 @@ const hasSpare = ({ qty, spent }) => !spent && qty > 1;
 // The first rule that fits. → { state, line, about? }, `about` where it speaks of some of the copies alone.
 function verdictOn(facts, settings) {
   const { price, qty, mark, use, inTrade, sale } = facts;
-  if (inTrade === true) return { state: 'trade', line: 'You have an open trade with it, and My Trades follows that.' };
+  if (inTrade === true) return { state: 'trade', line: 'You are selling it in the Grand Exchange, and My Trades follows that.' };
   if (mark !== null && mark.keep) return { state: 'keep', line: 'You marked it "Keep this".' };
 
   if (hasSpare(facts)) {
@@ -199,7 +199,7 @@ function reasonsOf(facts, settings) {
   // Of gear that is used where GearScape does not look, that nothing was found says nothing against it.
   const weigh = (reason) => (reason?.good === false && cannotJudge(facts) !== null ? fact(reason.text) : reason);
   return [
-    inTrade === true ? fact('It is in an open trade in My Trades.') : null,
+    inTrade === true ? fact('You are selling it in the Grand Exchange right now.') : null,
     hasSpare(facts) ? con(`You have ${qty}, and only one can be worn at a time.`) : null,
     weigh(useReason(facts, settings)),
     boughtDaysAgo !== null && boughtDaysAgo <= NEW_DAYS ? pro(boughtWords(boughtDaysAgo)) : null,

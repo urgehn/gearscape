@@ -58,16 +58,17 @@ function containersOf(sections, { partial, strangeAt }) {
 //   The records alone do not show it, so this comes before the book is written, and whoever is told has to know it at once.
 // onWatched(account, { periodId, at }): told whenever the exchange was watched for ten more minutes in that period, with the time
 //   of the look that made it ten.
+// onSeen(account): told once the book is written, where the look changed something of it or the slots show something else than before.
 // countedOf(accountId, book): → the offers of that account's book that changed how many of an item it has (countedOffers() in
 //   shared/portfolio/aside.js). Unless given, those the player did not leave out.
 export function createGearWatch({
   files, isGear, isOn, isKnown, isSpokenFor = () => false, countedOf = (_accountId, { offers }) => offers.filter(({ counted }) => counted !== 'no'),
-  onCut = () => {}, onWatched = () => {},
+  onCut = () => {}, onWatched = () => {}, onSeen = () => {},
 }) {
   if (typeof files?.book?.change !== 'function' || typeof files?.use?.change !== 'function') {
     throw new TypeError('createGearWatch: files must be the files of the portfolio');
   }
-  for (const [name, given] of Object.entries({ isGear, isOn, isKnown, isSpokenFor, countedOf, onCut, onWatched })) {
+  for (const [name, given] of Object.entries({ isGear, isOn, isKnown, isSpokenFor, countedOf, onCut, onWatched, onSeen })) {
     if (typeof given !== 'function') throw new TypeError(`createGearWatch: ${name} must be a function`);
   }
 
@@ -147,14 +148,17 @@ export function createGearWatch({
     // The look before says how many there were before an offer was given. One just after a login shows every slot empty.
     const { sections } = account;
     const before = last === null || (last.isFirst && last.offers.length === 0) ? null : last;
+    let isNews = JSON.stringify(offers) !== JSON.stringify(exchange?.offers ?? null);
     const isWritten = await changeBook(account, (stored, newId) => {
       // Another period can be another market, and nothing is counted from the one into the other.
       const kept = Object.entries(stored.stock ?? {}).filter(([, start]) => !isFromBefore(start));
       const book = withStock(stored, Object.fromEntries(kept));
       // How many there are is followed for gear, which is what Bank counts.
-      return followStock(seeOffers(book, { at, offers }, { ...follows, newId }), book, { at, offers, sections }, {
+      const next = followStock(seeOffers(book, { at, offers }, { ...follows, newId }), book, { at, offers, sections }, {
         before, isBlank: last === null && offers.length === 0, isGear: isGearId, countedOf: (some) => countedOf(account.id, some),
       });
+      isNews ||= next !== stored;
+      return next;
     });
     // A snapshot the book does not know of is not the one before the next.
     if (!isWritten) {
@@ -164,6 +168,7 @@ export function createGearWatch({
     Object.assign(held, { exchange: { world, at, offers, sections, isFirst: last === null }, blank: afterLook(blank, seen), periodId: period?.id ?? held.periodId });
     if (period === null) stopWatching(held);
     else keepWatching(account, held, seen, period.id);
+    if (isNews) tell(onSeen, account);
   }
 
   async function take(account, held, { timestamp: at, live }, verdict) {
@@ -217,5 +222,9 @@ export function createGearWatch({
   // are turned off in the plugin: without all three no day of use is noted. null where no snapshot was seen.
   const leftOut = (accountId) => accounts.get(accountId)?.leftOut ?? null;
 
-  return { seen, setupsOf, leftOut };
+  // → the filled slots of the Grand Exchange at the newest look at that account, with what of an offer is not bought or sold yet, null where
+  // this run saw none. The book has only those of which something is done.
+  const slotsOf = (accountId) => accounts.get(accountId)?.exchange?.offers ?? null;
+
+  return { seen, setupsOf, leftOut, slotsOf };
 }

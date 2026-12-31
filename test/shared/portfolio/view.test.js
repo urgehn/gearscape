@@ -396,9 +396,16 @@ describe('what is made of an item', () => {
   const held = { bank: [[CLAWS]], inventory: [], equipment: [] };
   const claws = (over) => viewOf(held, { use: usedOf({ [CLAWS]: {} }), ...over }).items['dragon claws'].advice;
 
-  it('takes in what My Trades and the records say of it', () => {
+  it('takes in what the Grand Exchange and the records say of it', () => {
     expect(claws()).toMatchObject({ state: 'sell' });
-    expect(claws({ trades: [tradeOf(CLAWS, 1, 40 * M, ago(5), { closed: false })] })).toMatchObject({ state: 'trade' });
+    const slot = { slot: 0, side: 'sell', itemId: CLAWS, listed: 40 * M, total: 1, done: 0, spent: 0, state: 'running' };
+    expect(claws({ slots: [slot] })).toMatchObject({ state: 'trade' });
+    for (const other of [{ side: 'buy' }, { state: 'cancelled' }, { itemId: 4151 }]) expect(claws({ slots: [{ ...slot, ...other }] }).state).not.toBe('trade');
+    // Nobody looked yet since PvMCore was started: as the book has it.
+    const book = { ...bookOf(), offers: [{ ...offerOf(CLAWS, 1, 40 * M, ago(5)), side: 'sell', total: 2, state: 'running' }] };
+    expect(claws({ book }).state).toBe('trade');
+    // One that was written down by hand and never finished.
+    expect(claws({ trades: [tradeOf(CLAWS, 1, 40 * M, ago(5), { closed: false })] }).state).not.toBe('trade');
     // Another copy was here before.
     expect(claws({ book: bookOf(['buy', CLAWS, 1, 40 * M, ago(5)]) })).toMatchObject({ state: 'keep', line: 'You only just bought it.' });
   });

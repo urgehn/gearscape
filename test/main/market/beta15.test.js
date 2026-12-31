@@ -9,6 +9,8 @@ const isRecording = process.env.GEARSCAPE_RECORD_BETA15 === '1';
 const isRenewing = process.env.GEARSCAPE_RECORD_BETA15 === 'recommended';
 // Where a held item of Zamorak is put on against his followers (src/shared/setup/aggression.js), which the version before did not do.
 const PROTECTED = 'an ironman without the Wilderness rule: setup boss:kril-tsutsaroth';
+// Bank leaves an item to My Trades while it stands for sale in the Grand Exchange, and no more because a trade was written down by hand.
+const LEFT_ALONE = ['Bank: premium view', 'Bank: premium item 4151'];
 
 // Of the version before there is no gate, and its engines are handed the sources themselves.
 async function builder() {
@@ -43,14 +45,16 @@ describe('a character of the main game', () => {
 
   it('is recommended trades, so that their names say something', () => {
     const { best } = found.answers['GE Trading: view'];
-    expect(best).toMatchObject({ state: 'ready', best: { id: 1 } });
+    // The first two were bought within the last week.
+    expect(best).toMatchObject({ state: 'ready', best: { id: 3 } });
     expect(best.alternatives.length).toBeGreaterThan(5);
   });
 
   it.skipIf(isRecording)('has the answers of 2.4.2-beta.15 on every page', () => {
     const before = JSON.parse(readFileSync(FILE, 'utf8'));
     expect(Object.keys(found.names)).toEqual(Object.keys(before));
-    expect(Object.keys(before).filter((name) => found.names[name] !== before[name])).toEqual([PROTECTED]);
+    expect(Object.keys(before).filter((name) => found.names[name] !== before[name])).toEqual([PROTECTED, ...LEFT_ALONE]);
+    expect(found.answers[LEFT_ALONE[1]].advice.state).not.toBe('trade');
     const { result } = found.answers[PROTECTED];
     expect(result.protection).toMatchObject([{ god: 'Zamorak', swap: { slot: 'legs', name: 'Zamorak monk bottom', instead: "Monk's robe", loss: 0 } }]);
     expect(Object.keys(result.slots).filter((slot) => result.slots[slot].reason?.params?.against === 'the followers of Zamorak around the boss')).toEqual(['legs']);

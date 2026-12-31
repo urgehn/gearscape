@@ -264,7 +264,7 @@ export function profileRaw() {
 }
 
 // How many items get a history: more than the app asks for at once, for the items that take the place
-// of one the run starts a trade in.
+// of one that did not pass.
 const HISTORIES = 24;
 
 // Writes the profile into `dir`: wiki-cache/<name>.json, fetched now, for every persisted dataset and

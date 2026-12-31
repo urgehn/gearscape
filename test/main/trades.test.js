@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeJsonAtomic } from '../../src/main/jsonFile.js';
 import { createTrades } from '../../src/main/trades.js';
-import { LedgerError, addFill, deleteTrade, emptyLedger, removeFill, startTrade } from '../../src/shared/trading/ledger.js';
+import { LedgerError, addFill, deleteTrade, emptyLedger, startTrade } from '../../src/shared/trading/ledger.js';
 
 // The one function that writes is wrapped, so that a test can make it fail. Unless a test says so it is
 // the real one, working in a temp folder. Reading, renaming and removing are spied on in `fs` itself.
@@ -122,9 +122,9 @@ describe('get and change', () => {
   });
 
   it('writes nothing when the change left the ledger as it was', async () => {
-    const { trade } = await trades.change(MAIN, start());
+    await trades.change(MAIN, start());
     vi.mocked(writeJsonAtomic).mockClear();
-    await trades.change(MAIN, (ledger) => removeFill(ledger, trade.id, 'gone'));
+    await trades.change(MAIN, (ledger) => ({ ledger }));
     expect(writeJsonAtomic).not.toHaveBeenCalled();
   });
 
