@@ -4,8 +4,10 @@ import { toString } from '../../../src/renderer/html.js';
 import help from '../../../src/renderer/views/help.js';
 import { emptyMarket } from '../../../src/shared/market/file.js';
 
-// The README as running text: without the ends of its lines and its marks for bold text and names.
-const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ').replace(/[*`]/g, '');
+// As running text: without the ends of its lines and its marks for bold text and names.
+const running = (file) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8').replace(/\s+/g, ' ').replace(/[*`]/g, '');
+const readme = running('README.md');
+const yourData = running('docs/YOUR-DATA.md'); // where the README sends whoever wants to know what is read and kept
 
 // What both say of the files, in the same words.
 const APART = ['in total and in each skill', 'hiscores', 'League', '"This is my own save"'];
@@ -132,8 +134,8 @@ describe('the Help view', () => {
   });
 
   // An alt, a second main or an iron has a save of its own as well.
-  it('speaks of no main save, and neither does the README', () => {
-    for (const text of [markup, readme]) expect(text).not.toMatch(/main save/i);
+  it('speaks of no main save, and neither do the README and the page on your data', () => {
+    for (const text of [markup, readme, yourData]) expect(text).not.toMatch(/main save/i);
   });
 
   // All that the file of the days holds (shared/portfolio/use.js). What tells another save from the account's own, and what an alert told,
@@ -144,7 +146,7 @@ describe('the Help view', () => {
     const notes = answerTo(markup, 'What are the notes of my Grand Exchange offers?');
     for (const text of ['ge-notes', ...IN_THE_NOTES, ...TO_DELETE.slice(0, 1)]) expect(notes).toContain(text);
     // What the notes no longer hold is not said of them either.
-    for (const text of [notes, readme]) expect(text).not.toContain('part of the map');
+    for (const text of [notes, yourData]) expect(text).not.toContain('part of the map');
   });
 
   it('has words for every field of the file of the market', () => {
@@ -165,14 +167,15 @@ describe('the Help view', () => {
 
   // The owner took the risk of the prices and of the list of worlds. Nobody cleared either.
   it('claims no permission for the prices or for the list of worlds', () => {
-    for (const text of [readme, markup]) expect(text).not.toMatch(/\b(?:cleared|approved|permitted|permission|authori[sz]ed)\b/i);
+    for (const text of [readme, yourData, markup]) expect(text).not.toMatch(/\b(?:cleared|approved|permitted|permission|authori[sz]ed)\b/i);
   });
 
-  it('says in the README what it says here of the files, and which hosts are asked for what', () => {
-    for (const text of ['portfolio', 'gear-use', 'trades', 'market', 'ge-notes', ...Object.values(IN_THE_MARKET_FILE), NOT_IN_IT, ASKS_AGAIN, '%APPDATA%\\GearScape', THE_MAP, ...RUNELITES_OWN, ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...IN_THE_NOTES, ...TO_DELETE]) expect(readme).toContain(text);
-    for (const text of ['Grand Exchange prices', 'earlier prices', 'the hiscores, to look up your levels by your name, those of Hardcore Worlds too for a character that plays or may play there', 'GitHub, to check for a newer release', 'Gumroad, to check a license key']) expect(readme).toContain(text);
+  it('says on the page on your data what it says here of the files, and which hosts are asked for what', () => {
+    expect(readme).toContain('(docs/YOUR-DATA.md)');
+    for (const text of ['portfolio', 'gear-use', 'trades', 'market', 'ge-notes', ...Object.values(IN_THE_MARKET_FILE), NOT_IN_IT, ASKS_AGAIN, '%APPDATA%\\GearScape', THE_MAP, ...RUNELITES_OWN, ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...IN_THE_NOTES, ...TO_DELETE]) expect(yourData).toContain(text);
+    for (const text of ['Grand Exchange prices', 'earlier prices', 'the hiscores, to look up your levels by your name, those of Hardcore Worlds too for a character that plays or may play there', 'GitHub, to check for a newer release', 'Gumroad, to check a license key']) expect(yourData).toContain(text);
     // Nobody's own folder.
-    for (const text of [readme, markup]) expect(text).not.toMatch(/[A-Z]:\\Users/i);
+    for (const text of [readme, yourData, markup]) expect(text).not.toMatch(/[A-Z]:\\Users/i);
   });
 
   it('carries the Jagex disclaimer verbatim', () => {

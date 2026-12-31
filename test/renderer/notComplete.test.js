@@ -27,7 +27,7 @@ const PAGES = {
   'My Trades': () => ASSISTANT_SAMPLES.filter(({ trades }) => trades).map(({ trades }) => read(myTrades(trades, { now: NOW }))),
   'the introduction of GE Trading': () => [read(intro())],
   'the notifications of Bank': () => [news, ...news.map((one) => [one])].map((found) => Object.values(alertText(found)).join(' ')),
-  'README.md': () => [readFileSync(new URL('../../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ')],
+  'README.md and the page on your data': () => ['README.md', 'docs/YOUR-DATA.md'].map((file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8').replace(/\s+/g, ' ')),
   'the newest release': () => [releases[0].changes.join(' ')],
 };
 
