@@ -1,4 +1,4 @@
-// The best trade right now, up to three others, and the page of one item the player picked. What is said
+// The best trade right now, the other good ones, those to stay away from, and the page of one item the player picked. What is said
 // here was settled in the main process (shared/trading/best.js): this file lays it out, the action first.
 import { formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
@@ -43,6 +43,9 @@ function figures(trade) {
   ]}</div>`;
 }
 
+// What the player wants a trade to bring (prefs.js), 0 where they want nothing in particular.
+const goalOf = (data) => data.prefs?.minTradeProfit ?? 0;
+
 const actionLine = (trade) => html`<p class="getrade-action">Buy up to <strong>${formatNumber(trade.quantity)}</strong> at <strong>${gp(trade.buy)}</strong> or less each. Sell them at <strong>${gp(trade.sell)}</strong> each.</p>`;
 
 // The labels already name what speaks against it: here stands the rest.
@@ -57,24 +60,59 @@ function details(trade, asOf, now) {
 
 const startButton = (id, label, primary = true) => button('trading-start', label, { id: `trading-start-${id}`, primary, data: { item: id } });
 
-const alternative = (trade) => html`<article class="card getrade-other">${head(trade)}<p class="getrade-action">Buy up to <strong>${formatNumber(trade.quantity)}</strong> at <strong>${gp(trade.buy)}</strong>, sell at <strong>${gp(trade.sell)}</strong>.</p><p class="getrade-other-facts">About ${exact(trade.expectedProfit)} expected${trade.profitPerHour === null ? '' : html`, ${exact(trade.profitPerHour)} an hour`}</p><p class="getrade-other-facts">${exact(trade.capital)} needed, ROI ${percent(trade.roi)}</p>${trade.timeText === null ? '' : html`<p class="getrade-other-facts">${trade.timeText}</p>`}<p class="getrade-other-facts" title="${trade.riskLevel.why}">${RISK_WORDS[trade.riskLevel.level]} risk</p><p class="getrade-other-facts">Profit ${levelBadge(trade.profitConfidence.level)} Fill ${levelBadge(trade.fillConfidence.level)}</p><div class="getrade-buttons">${startButton(trade.id, 'Start trade', false)}${button('trading-pick', 'Details', { id: `trading-look-${trade.id}`, data: { item: trade.id } })}</div></article>`;
+const fact = (label, value) => html`<div class="getrade-fact"><dt>${label}</dt><dd>${value}</dd></div>`;
+
+// One of the other good trades: everything needed to put in the offers, in short.
+const alternative = (trade) => html`<article class="card getrade-other">${head(trade)}${actionLine(trade)}<dl class="getrade-facts">${[
+  fact('Expected profit', html`<strong>about ${exact(trade.expectedProfit)}</strong> after tax`),
+  fact('Per hour', anHour(trade)),
+  fact('Money tied up', html`${exact(trade.capital)}, ROI ${percent(trade.roi)}`),
+  fact('Time', trade.timeText ?? 'Unknown'),
+  fact('Traded per hour', `${formatNumber(trade.volumePerHour.low)} sold, ${formatNumber(trade.volumePerHour.high)} bought`),
+]}</dl><p class="getrade-other-facts">${limitText(trade)}</p><p class="getrade-other-facts"><strong>Risk ${RISK_WORDS[trade.riskLevel.level]}.</strong> ${trade.riskLevel.why}</p><p class="getrade-other-facts">Profit ${levelBadge(trade.profitConfidence.level)} Fill ${levelBadge(trade.fillConfidence.level)}</p><div class="getrade-buttons">${startButton(trade.id, 'Start trade', false)}${button('trading-pick', 'Details', { id: `trading-look-${trade.id}`, data: { item: trade.id } })}</div></article>`;
 
 const quiet = (title, text) => html`<section class="card getrade-best is-quiet">${emptyState(title, text)}</section>`;
 
 const NO_TRADES_TITLE = 'Your recorded trades could not be read';
 const NO_TRADES_TEXT = 'So items you already trade in may be recommended, and what you have used of the buy limits is not counted.';
 
+const section = (title, text, body) => html`<div><h2 class="section-title getrade-heading">${title}</h2><p class="getrade-estimates">${text}</p></div>${body}`;
+const cards = (trades) => (trades.length === 0 ? '' : html`<div class="getrade-others">${trades.map(alternative)}</div>`);
+
+// The good ones behind the best: first those that reach what the player wants of a trade, then the rest. That there is none
+// of the first is said with what the most is, and never leaves the page empty.
+function opportunities({ best, alternatives }, goal) {
+  const [high, other] = goal > 0 ? [alternatives.filter(({ reaches }) => reaches), alternatives.filter(({ reaches }) => !reaches)] : [[], alternatives];
+  const wanted = html`the ${exact(goal)} gp you want`;
+  let said = html`Expected to bring at least ${wanted} from a trade, after tax.`;
+  if (!best.reaches) said = html`None right now. No trade that passes the checks is expected to bring ${wanted}. The most is about ${exact(best.expectedProfit)} gp, from ${best.name}.`;
+  else if (high.length === 0) said = 'Only the one above right now.';
+  const small = goal > 0 ? 'They bring less, and pass the same checks.' : 'They pass the same checks.';
+  return html`${goal > 0 ? section('Higher profit opportunities', said, cards(high)) : ''}${other.length === 0 ? '' : section('Other opportunities', small, cards(other))}`;
+}
+
+const refused = (item) => html`<li class="getrade-avoided">${itemIcon({ name: item.name, image: item.icon })}<strong>${item.name}</strong> <span class="getrade-paper">${exact(item.onPaper)} on paper</span> <span class="getrade-avoided-why">${item.text}</span> ${button('trading-pick', 'Details', { id: `trading-avoid-${item.id}`, small: true, data: { item: item.id }, about: item.name })}</li>`;
+const avoided = ({ avoid = [] }) => (avoid.length === 0 ? '' : section('Not recommended', 'These look best on paper of those that did not pass the checks. A large margin that nobody trades at is no profit.', html`<ul class="card getrade-avoid">${avoid.map(refused)}</ul>`));
+
+// How much of the list was looked at. Each round takes a few more, since each item costs a request.
+function progress({ checked = 0, renewing }, listed) {
+  if (checked === 0) return '';
+  const all = checked >= listed;
+  const said = all ? `All ${formatNumber(listed)} flips checked against their last week.` : `${formatNumber(checked)} of ${formatNumber(listed)} flips checked against their last week so far. The next ones follow every few minutes.`;
+  return html`<p class="getrade-estimates">${said}${renewing === true ? ' Checking the next ones now.' : ''}</p>`;
+}
+
 // state: { now, tradeProblem? }. '' where the answer holds no recommendation, or the flips are paused, which
 // the page says itself.
 export function bestTrade(data, state) {
-  const { state: found, best, alternatives, reason } = data.best ?? {};
+  const { state: found, best, reason } = data.best ?? {};
+  const listed = data.counts?.ranked ?? data.rows?.length ?? 0;
   const unread = data.tradesFailed === true ? note(NO_TRADES_TITLE, NO_TRADES_TEXT) : '';
-  if (found === 'checking') return html`${unread}${quiet('Checking the best candidates', 'Each is held against its own last 24 hours. This takes a few seconds.')}`;
-  if (found === 'none') return html`${unread}${quiet('No sufficiently profitable trades right now', html`${reason} Waiting costs nothing: PvMCore looks again by itself every few minutes.`)}`;
+  if (found === 'checking') return html`${unread}${quiet('Checking the best candidates', 'Each is held against its own last week. This takes a few seconds.')}`;
+  if (found === 'none') return html`${unread}${quiet('No trade passes the checks right now', html`${reason} Waiting costs nothing: PvMCore goes on looking by itself, further down the list every few minutes.`)}${progress(data.best, listed)}${avoided(data.best)}`;
   if (found === 'unavailable') return html`${unread}${quiet('The best trade cannot be worked out', reason)}`;
   if (found !== 'ready') return unread;
-  const others = alternatives.length === 0 ? '' : html`<h2 class="section-title getrade-heading">Also good right now</h2><div class="getrade-others">${alternatives.map(alternative)}</div>`;
-  return html`${unread}${problem(state.tradeProblem)}<section class="card getrade-best" aria-labelledby="getrade-best-title"><div class="getrade-best-top"><h2 class="card-title" id="getrade-best-title">Best trade right now</h2>${startButton(best.id, 'Start trade')}</div>${head(best)}${details(best, data.asOf, state.now)}</section>${others}`;
+  return html`${unread}${problem(state.tradeProblem)}<section class="card getrade-best" aria-labelledby="getrade-best-title"><div class="getrade-best-top"><h2 class="card-title" id="getrade-best-title">Best opportunity</h2>${startButton(best.id, 'Start trade')}</div>${head(best)}${details(best, data.asOf, state.now)}</section>${progress(data.best, listed)}${opportunities(data.best, goalOf(data))}${avoided(data.best)}`;
 }
 
 // The last alert about the item. A price that fell and has steadied is another thing than a flip of a few hours, and the verdict
@@ -83,7 +121,7 @@ const alertAbout = (data, itemId) => (data.recentAlerts ?? []).find((alert) => a
 function alertOf(data, itemId, now) {
   const alert = alertAbout(data, itemId);
   if (alert === undefined) return '';
-  const other = alert.kind === 'flip' ? '' : html`<p class="getrade-hint">Below, PvMCore judges the item as a flip of a few hours. That is another matter than a price that fell.</p>`;
+  const other = ['flip', 'sinking'].includes(alert.kind) ? '' : html`<p class="getrade-hint">Below, PvMCore judges the item as a flip of a few hours. That is another matter than a price that fell.</p>`;
   return html`<section class="card getrade-alerts">${tradeAlert(alert, now)}${other}</section>`;
 }
 
@@ -95,8 +133,9 @@ export function itemPage(data, state) {
   if (picked === null) return emptyState('This item could not be looked up', 'Its prices have not loaded, or it cannot be traded on the Grand Exchange.');
   const { item, trade, verdict, prices } = picked;
   if (verdict === null) return html`${problem(state.tradeProblem)}<section class="card getrade-best">${head(item, true)}<p class="getrade-hint">PvMCore counts no profit on your trades here.</p><div class="getrade-buttons">${startButton(item.id, 'Write down a trade in it')}</div></section>`;
+  const less = trade?.reaches === false ? html`It is expected to bring less than the ${exact(goalOf(data))} gp you want from a trade. ` : '';
   const said = verdict.good
-    ? html`<div class="note-box getrade-verdict is-good"><strong>This trade passes every check.</strong> See below what speaks for it and what can go wrong.</div>`
+    ? html`<div class="note-box getrade-verdict is-good"><strong>This trade passes every check.</strong> ${less}See below what speaks for it and what can go wrong.</div>`
     : html`<div class="note-box getrade-verdict"><strong>Not recommended.</strong> ${verdict.text}</div>`;
   let body = '';
   if (trade !== null && trade.quantity >= 1) body = details(trade, data.asOf, state.now);

@@ -1,7 +1,8 @@
 // The trade alerts: on or off, how often is looked, and the player's own limits. What is typed is kept until
 // Apply; on and off work at once.
 import { parseAmount } from '../../../shared/trading/amount.js';
-import { ALERT_CONFIDENCE, ALERT_MINUTES } from '../../../shared/trading/alerts.js';
+import { formatGp } from '../../../shared/format.js';
+import { ALERT_CONFIDENCE, ALERT_MINUTES, leastToTell } from '../../../shared/trading/alerts.js';
 import { html } from '../../html.js';
 import { button, field } from './parts.js';
 
@@ -12,7 +13,7 @@ const TESTED = {
 };
 
 const FIELDS = [
-  { id: 'alert-min-profit', key: 'minProfit', label: 'Expected profit of at least (gp)' },
+  { id: 'alert-min-profit', key: 'minProfit', label: 'Expected profit (gp, 0 = automatic)' },
   { id: 'alert-min-roi', key: 'minRoi', label: 'Return of at least (%)' },
   { id: 'alert-min-volume', key: 'minVolume', label: 'Traded per hour, at least' },
 ];
@@ -46,11 +47,11 @@ export function alertsFrom(stored, draft = {}) {
 
 const choice = (id, label, options, chosen) => html`<label class="getrade-filter">${label}<select class="input-full" id="${id}" data-input="${id}">${options.map(([value, word]) => html`<option value="${value}"${String(value) === String(chosen) ? html` selected` : ''}>${word}</option>`)}</select></label>`;
 
-// alerts: the stored settings. state: { alertDraft?, alertTest? }.
-export function alertSettings(alerts, state) {
+// alerts: the stored settings. goal: the profit wanted of a trade. state: { alertDraft?, alertTest? }.
+export function alertSettings(alerts, goal, state) {
   const draft = state.alertDraft ?? {};
   const shown = (key) => draft[key] ?? shownValue(key, alerts[key]);
-  return html`<section class="card getrade-alerts"><div class="getrade-best-top"><h2 class="card-title">${alerts.enabled ? 'Alerts are on' : 'Alerts are off'}</h2>${button('alert-toggle', alerts.enabled ? 'Turn off' : 'Turn on', { primary: !alerts.enabled })}</div><p>PvMCore tells you when a trade passes every check, brings the least profit you set under Find trades, and stays within your limits below. You get a Windows notification and a notice on the page you are on, also while PvMCore is minimised.</p><p>${alerts.drops ? 'You also hear of items whose price fell unusually far, and again if one steadies. A fall is not a reason to buy.' : 'You do not hear of prices that fell.'} ${button('alert-drops', alerts.drops ? 'Turn off price drops' : 'Turn on price drops', { small: true })}</p><p class="getrade-hint">Nothing is checked while PvMCore is closed. You hear of the same chance once, and again only if it went away and came back after at least 4 hours. While alerts are on, PvMCore asks the OSRS Wiki for prices as often as you choose here.</p><div class="getrade-filters" role="group" aria-label="Limits of the alerts">${[
+  return html`<section class="card getrade-alerts"><div class="getrade-best-top"><h2 class="card-title">${alerts.enabled ? 'Alerts are on' : 'Alerts are off'}</h2>${button('alert-toggle', alerts.enabled ? 'Turn off' : 'Turn on', { primary: !alerts.enabled })}</div><p>PvMCore tells you when a trade passes every check, is expected to bring at least ${formatGp(leastToTell(alerts, goal))} gp and stays within your limits below. It warns you when an item it recommended in the last day falls 7% or more. You get a Windows notification and a notice on the page you are on, also while PvMCore is minimised.</p><p>${alerts.drops ? 'You also hear of other items whose price fell unusually far, and again if one steadies. A fall is not a reason to buy.' : 'You do not hear of prices that fell.'} ${button('alert-drops', alerts.drops ? 'Turn off price drops' : 'Turn on price drops', { small: true })}</p><p class="getrade-hint">Nothing is checked while PvMCore is closed. You hear of the same chance once, and again only if it went away and came back after at least 4 hours. While alerts are on, PvMCore asks the OSRS Wiki for prices as often as you choose here.</p><div class="getrade-filters" role="group" aria-label="Limits of the alerts">${[
     choice('alert-minutes', 'Look every', ALERT_MINUTES.map((minutes) => [minutes, `${minutes} minutes`]), shown('minutes')),
     ...FIELDS.map(({ id, key, label }) => field({ id, label, value: shown(key), enter: 'alert-apply' })),
     choice('alert-confidence', 'Confidence', ALERT_CONFIDENCE.map((level) => [level, CONFIDENCE_WORDS[level]]), shown('minConfidence')),

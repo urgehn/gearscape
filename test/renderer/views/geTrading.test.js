@@ -522,7 +522,7 @@ describe('the budget and the filters', () => {
     // Text fields: a number field loses the caret when it is written anew, and the typing with it.
     for (const name of FIELDS) expect(inputOf(markup, name)).toMatch(/type="text" inputmode="(numeric|decimal)"/);
     expect(markup).toContain('Budget (gp)');
-    expect(markup).toContain('Min expected profit per trade (gp)');
+    expect(markup).toContain('Profit you want per trade (gp)');
     expect(markup).toContain('Min net profit per item (gp)');
     expect(markup).toContain('Min ROI (%)');
     expect(markup).toContain('Min hourly volume');

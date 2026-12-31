@@ -2,35 +2,44 @@ import { describe, expect, it } from 'vitest';
 import { checkTrade } from '../../../src/shared/trading/check.js';
 import { netSell } from '../../../src/shared/ge.js';
 import { rankOpportunities } from '../../../src/shared/trading/signals.js';
-import { MINUTE, NOW, avg, inputs, prefs, series } from './data.js';
+import { MINUTE, NOW, avg, inputs, prefs, week } from './data.js';
 
 const LOW = 1000;
 const HIGH = 1100;
+const DAY = 24;
 const spec = (over = {}) => ({ id: 1, name: 'Steady', low: LOW, high: HIGH, limit: 10_000, avg5m: avg(HIGH, LOW, 100, 100), avg1h: avg(HIGH, LOW, 1200, 1200), ...over });
 const rowOf = (over, wanted) => rankOpportunities({ ...inputs([spec(over)]), prefs: prefs(wanted) }).rows[0];
-const steady = () => series(() => avg(HIGH, LOW, 100, 100));
+const steady = () => week(() => avg(HIGH, LOW, 1200, 1200));
 const check = (points, { row = rowOf(), ...rest } = {}) => checkTrade({ row, points, now: NOW, budget: 100_000_000, risk: 'medium', ...rest });
 
 describe('checkTrade on a market that stands still', () => {
   const result = check(steady());
 
-  it('plans at the cautious prices of the row', () => {
-    const row = rowOf();
-    expect(result).toMatchObject({ buy: row.buy, sell: row.sell, netPerUnit: netSell(row.sell) - row.buy });
+  it('plans at the prices of the last day, less the caution the player set', () => {
+    // 5% of the 100 between the prices, half on each side.
+    expect(result).toMatchObject({ buy: 1002, sell: 1098, netPerUnit: netSell(1098) - 1002 });
+    expect(check(steady(), { risk: 'low' }).netPerUnit).toBeLessThan(result.netPerUnit);
   });
 
-  it('sizes the trade by the volumes of the day', () => {
-    // 1,200 an hour on each side: 10% of it, one after the other, is 60 an hour for 3 hours.
-    expect(result.quantity).toBe(180);
-    expect(result.capital).toBe(180 * result.buy);
-    expect(result.hours).toEqual({ buy: 1.5, sell: 1.5 });
+  it('sizes the trade to what one player can buy and sell in half a working day', () => {
+    // 1,200 an hour on each side: 10% of it, one after the other, is 60 an hour for 6 hours.
+    expect(result.quantity).toBe(360);
+    expect(result.capital).toBe(360 * result.buy);
     expect(result.volumePerHour).toEqual({ low: 1200, high: 1200 });
   });
 
   it('wins every try and keeps the whole plan', () => {
-    expect(result).toMatchObject({ tries: 39, wins: 39, kept: 1, filled: 1, soldOut: 39, traded: 39 });
+    expect(result).toMatchObject({ tries: 67, acted: 67, wins: 67, kept: 1, filled: 1, soldOut: 67, traded: 67 });
     expect(result.expectedProfit).toBe(result.potentialProfit);
     expect(result.potentialProfit).toBe(result.quantity * result.netPerUnit);
+  });
+
+  it('gives the time its own tries took', () => {
+    expect(result.hours).toEqual({ buy: 3, sell: 3 });
+    // Buyers only every fourth hour: it is not sold in the three hours that the volumes alone would say.
+    const waits = check(week((i) => avg(HIGH, LOW, i % 4 === 3 ? 4800 : 0, 1200)));
+    expect(waits.hours.sell).toBeGreaterThan(1);
+    expect(waits.hours.buy).toBe(3);
   });
 
   it('says what selling everything at once would cost', () => {
@@ -38,95 +47,90 @@ describe('checkTrade on a market that stands still', () => {
   });
 });
 
-describe('checkTrade held to the last 24 hours', () => {
-  it('expects little of a margin that was only there now and then', () => {
-    // A margin in every sixth point only; the rest of the day both sides trade at the low price.
-    const now = check(series((i) => (i % 6 === 0 ? avg(HIGH, LOW, 100, 100) : avg(LOW + 2, LOW, 100, 100))));
-    expect(now === null || now.expectedProfit < now.potentialProfit * 0.35).toBe(true);
+describe('checkTrade with offers that wait for their price', () => {
+  // Both prices swing by 60 over the day, as those of most items do.
+  const swing = (i) => 60 * Math.sin((i / DAY) * 2 * Math.PI);
+  const swinging = () => week((i) => avg(1030 + swing(i), 1000 + swing(i), 1200, 1200));
+
+  it('finds the profit of a day in which the prices of any one hour leave none', () => {
+    const waited = check(swinging(), { row: rowOf({ low: 1000, high: 1030, avg5m: avg(1030, 1000, 100, 100), avg1h: avg(1030, 1000, 1200, 1200) }, { minProfit: 0 }) });
+    expect(netSell(1030) - 1000).toBeLessThan(11);
+    expect(waited.buy).toBeLessThan(975);
+    expect(waited.sell).toBeGreaterThan(1050);
+    expect(waited.netPerUnit).toBeGreaterThan(50);
   });
 
-  it('holds the profit of now to what the tries of the day really made', () => {
-    // 40 gp between the prices all day, 200 for the last 75 minutes: a try of the day made a tenth of the plan of now.
-    const row = rowOf({ high: 1200, avg5m: avg(1200, LOW, 500, 500), avg1h: avg(1200, LOW, 6000, 6000) });
-    const widened = check(series((i) => avg(i >= 273 ? 1200 : 1040, LOW, 500, 500)), { row });
-    expect(widened).toMatchObject({ wins: 39, tries: 39 });
-    expect(widened.kept).toBeLessThan(0.2);
-    expect(widened.expectedProfit).toBeLessThan(widened.potentialProfit * 0.2);
-    // One large sale far below the price of the day is no margin either.
-    const dumped = check(series((i) => (i === 287 ? avg(1040, 900, 500, 20_000) : avg(1040, LOW, 500, 500))), { row: rowOf({ low: 900, high: 1040, avg5m: avg(1040, 900, 500, 20_000), avg1h: avg(1040, 920, 6000, 25_500) }) });
-    expect(dumped.netPerUnit).toBeGreaterThan(80);
-    expect(dumped.kept).toBeLessThan(0.35);
-    // A day that was better than now is no reason to expect more than the plan of now.
-    const narrowed = check(series((i) => avg(i >= 250 ? HIGH : 1200, LOW, 100, 100)));
+  it('counts a try that bought nothing as nothing won, and not as a loss', () => {
+    const waited = check(swinging());
+    expect(waited.acted).toBeLessThan(waited.tries);
+    expect(waited.expectedProfit).toBeLessThan(waited.potentialProfit);
+  });
+
+  it('is not led by one lucky sale', () => {
+    const spiked = check(week((i) => avg(i === 160 ? 3000 : HIGH, LOW, i === 160 ? 5 : 1200, 1200)));
+    expect(spiked.sell).toBeLessThanOrEqual(HIGH);
+  });
+});
+
+describe('checkTrade held to the last week', () => {
+  it('expects little of a margin that has only just appeared', () => {
+    const widened = check(week((i) => avg(i >= 150 ? 1200 : 1010, LOW, 6000, 6000)));
+    expect(widened.netPerUnit).toBeGreaterThan(100);
+    expect(widened.kept).toBeLessThan(0.3);
+    expect(widened.expectedProfit).toBeLessThan(widened.potentialProfit * 0.3);
+  });
+
+  it('never expects more than the plan of now, however good the week was', () => {
+    const narrowed = check(week((i) => avg(i >= 140 ? HIGH : 1300, LOW, 1200, 1200)));
     expect(narrowed.expectedProfit).toBeLessThanOrEqual(narrowed.potentialProfit);
   });
 
-  it('sees a fall that has only begun, and one that has been there for an hour', () => {
-    const at = (price) => ({ row: rowOf({ low: price, high: price + 100, avg5m: avg(price + 100, price, 100, 100), avg1h: avg(price + 100, price, 1200, 1200) }) });
-    const crashed = check(series((i) => (i >= 274 ? avg(900, 800, 100, 100) : avg(HIGH, LOW, 100, 100))), at(800));
-    expect(crashed.trend).toBeLessThan(-0.15);
-    const begun = check(series((i) => (i >= 283 ? avg(1050, 950, 100, 100) : avg(HIGH, LOW, 100, 100))), at(950));
-    expect(begun.trend).toBeLessThan(-0.04);
-    expect(check(steady()).trend).toBe(0);
-    const risen = check(series((i) => (i >= 283 ? avg(1150, 1050, 100, 100) : avg(HIGH, LOW, 100, 100))), at(1050));
-    expect(risen.trend).toBeGreaterThanOrEqual(0);
-  });
-
-  it('calls it a fall only while the price goes down, and only from 1 gp on', () => {
-    // Lower than in the morning, and the same for eleven hours since.
-    const settled = check(series((i) => (i < 156 ? avg(HIGH, LOW, 100, 100) : avg(1045, 950, 100, 100))), { row: rowOf({ low: 950, high: 1045, avg5m: avg(1045, 950, 100, 100), avg1h: avg(1045, 950, 1200, 1200) }) });
-    expect(settled.trend).toBeGreaterThan(-0.01);
-    // A rune at 5 and 6 gp: a few of them sold for 4 are no fall, both prices 1 gp lower are.
-    const rune = (over) => rowOf({ low: 5, high: 6, avg5m: avg(6, 5, 90_000, 90_000), avg1h: avg(6, 5, 1_000_000, 1_000_000), ...over });
-    expect(check(series((i) => avg(6, i < 264 ? 5 : 4.2, 90_000, 90_000)), { row: rune() }).trend).toBe(0);
-    expect(check(series((i) => (i < 264 ? avg(6, 5, 90_000, 90_000) : avg(5, 4, 90_000, 90_000))), { row: rune({ low: 4, high: 5 }) }).trend).toBeLessThan(-0.1);
-  });
-
-  it('still calls it a fall where it goes on slowly for hours, or most of the trade came with it', () => {
-    const falling = (at, over) => check(series(at), { row: rowOf({ low: Math.round(at(287).avgLowPrice), high: Math.round(at(287).avgHighPrice), avg5m: at(287), avg1h: at(282), ...over }) }).trend;
-    // 0.7% an hour for the last seven hours: the hours before are lower as well.
-    const slow = (i) => 0.993 ** (Math.max(0, i - 204) / 12);
-    expect(falling((i) => avg(HIGH * slow(i), LOW * slow(i), 100, 100))).toBeLessThanOrEqual(-0.03);
-    // 8% three hours ago with four times the trade, and 1% an hour since.
-    const sudden = (i) => (i < 252 ? 1 : 0.92 * 0.99 ** ((i - 252) / 12));
-    expect(falling((i) => avg(HIGH * sudden(i), LOW * sudden(i), i < 252 ? 100 : 400, i < 252 ? 100 : 400))).toBeLessThanOrEqual(-0.03);
-    // 4% half an hour ago, to where it had been from five to two hours ago already.
-    const again = (i) => ((i >= 228 && i < 264) || i >= 282 ? 0.96 : 1);
-    expect(falling((i) => avg(HIGH * again(i), LOW * again(i), 100, 100))).toBeLessThanOrEqual(-0.03);
-  });
-
   it('counts a loss in full, however much larger it was than the profit of now', () => {
-    // 15% higher until thirteen hours ago: a try of that time bought at 1,150 and had to sell at 1,000.
-    const dropped = check(series((i) => (i < 132 ? avg(1190, 1150, 500, 500) : avg(1040, LOW, 500, 500))), { row: rowOf({ high: 1040, avg5m: avg(1040, LOW, 500, 500), avg1h: avg(1040, LOW, 6000, 6000) }) });
-    expect(dropped.wins / dropped.tries).toBeGreaterThan(0.6);
-    expect(dropped.expectedProfit).toBeLessThan(0);
-  });
-
-  it('loses the tries before a fall, and expects less for it', () => {
-    const falling = check(series((i) => avg(HIGH - i, LOW - i, 100, 100)), { row: rowOf({ low: LOW - 287, high: HIGH - 287, avg5m: avg(HIGH - 287, LOW - 287, 100, 100), avg1h: avg(HIGH - 280, LOW - 280, 1200, 1200) }) });
-    expect(falling.kept).toBeLessThan(1);
-    expect(falling.trend).toBeLessThan(-0.05);
+    // 15% higher until three days ago: the tries before the fall bought there and had to sell below.
+    const dropped = check(week((i) => (i < 96 ? avg(1190, 1150, 6000, 6000) : avg(1040, LOW, 6000, 6000))));
+    expect(dropped.wins).toBeLessThan(dropped.acted);
+    expect(dropped.kept).toBeLessThan(dropped.wins / dropped.tries);
   });
 
   it('counts a sale only where buyers paid the price', () => {
-    // Ten hours without a buyer: a try that starts just before them buys and cannot sell.
-    const dry = check(series((i) => avg(HIGH, LOW, i < 100 || i >= 220 ? 100 : 0, 100)));
-    expect(dry.traded).toBeGreaterThan(0);
+    const dry = check(week((i) => avg(HIGH, LOW, i < 60 || i >= 90 ? 1200 : 0, 1200)));
     expect(dry.soldOut).toBeLessThan(dry.traded);
   });
 
-  it('holds the prices to the middle of the last two hours, not to one lucky trade', () => {
-    const row = rowOf({ high: 1500, avg5m: avg(1500, LOW, 100, 100) });
-    const spiked = check(series((i) => avg(i === 287 ? 1500 : HIGH, LOW, 100, 100)), { row });
-    expect(row.sell).toBeGreaterThan(1400);
-    expect(spiked.sell).toBeLessThanOrEqual(HIGH);
+  it('takes the lower of the last day and the whole week for the volumes', () => {
+    expect(check(week((i) => avg(HIGH, LOW, i >= 144 ? 120 : 1200, 1200))).volumePerHour.high).toBe(120);
+    expect(check(week((i) => avg(HIGH, LOW, i >= 144 ? 12_000 : 1200, 1200))).volumePerHour.high).toBeLessThan(3000);
+  });
+});
+
+describe('the trend of checkTrade', () => {
+  const now = (low, high) => ({ row: rowOf({ low, high, avg5m: avg(high, low, 100, 100), avg1h: avg(high, low, 1200, 1200) }) });
+
+  it('is none where the price stands', () => {
+    expect(check(steady()).trend).toBe(0);
   });
 
-  it('takes the lower of the last three hours and the whole day for the volumes', () => {
-    const quiet = check(series((i) => avg(HIGH, LOW, i >= 252 ? 10 : 100, 100)));
-    expect(quiet.volumePerHour.high).toBe(120);
-    const busy = check(series((i) => avg(HIGH, LOW, i >= 252 ? 1000 : 100, 100)));
-    expect(busy.volumePerHour.high).toBeLessThan(2600);
+  it('sees a fall of hours, one that has only begun, and one of this moment', () => {
+    expect(check(week((i) => (i >= 160 ? avg(900, 800, 1200, 1200) : avg(HIGH, LOW, 1200, 1200))), now(800, 900)).trend).toBeLessThan(-0.15);
+    expect(check(week((i) => (i >= 167 ? avg(1000, 900, 1200, 1200) : avg(HIGH, LOW, 1200, 1200))), now(900, 1000)).trend).toBeLessThan(-0.08);
+    // No whole hour has it yet: the 5-minute averages do.
+    expect(check(steady(), now(900, 1000)).trend).toBeLessThan(-0.08);
+  });
+
+  it('sees a fall that goes on slowly for days', () => {
+    const slow = (i) => 0.998 ** i;
+    expect(check(week((i) => avg(HIGH * slow(i), LOW * slow(i), 1200, 1200)), now(Math.round(LOW * slow(167)), Math.round(HIGH * slow(167)))).trend).toBeLessThanOrEqual(-0.03);
+  });
+
+  it('still counts a price that came down during the last day: the day it goes by was another one', () => {
+    expect(check(week((i) => (i < 155 ? avg(HIGH, LOW, 1200, 1200) : avg(1045, 940, 1200, 1200))), now(940, 1045)).trend).toBeLessThanOrEqual(-0.03);
+  });
+
+  it('is no fall where it is higher than before, nor where less than 1 gp is gone', () => {
+    expect(check(week((i) => (i >= 160 ? avg(1150, 1050, 1200, 1200) : avg(HIGH, LOW, 1200, 1200))), now(1050, 1150)).trend).toBeGreaterThanOrEqual(0);
+    const rune = (low, high) => ({ row: rowOf({ low, high, avg5m: avg(high, low, 90_000, 90_000), avg1h: avg(high, low, 1_000_000, 1_000_000) }) });
+    expect(check(week((i) => avg(6, i < 160 ? 5 : 4.2, 90_000, 90_000)), rune(5, 6)).trend).toBe(0);
+    expect(check(week((i) => (i < 160 ? avg(6, 5, 90_000, 90_000) : avg(5, 4, 90_000, 90_000))), rune(4, 5)).trend).toBeLessThan(-0.1);
   });
 });
 
@@ -144,36 +148,34 @@ describe('checkTrade within the player\'s own limits', () => {
   });
 
   it('counts on half as much where the profit is 1 gp, and tries it that way too', () => {
-    const tight = check(series(() => avg(6, 5, 100, 100)), { row: rowOf({ low: 5, high: 6, avg5m: avg(6, 5, 100, 100), avg1h: avg(6, 5, 1200, 1200) }) });
-    expect(tight).toMatchObject({ netPerUnit: 1, share: 0.05, quantity: 90, hours: { buy: 1.5, sell: 1.5 }, filled: 1 });
+    const tight = check(week(() => avg(6, 5, 1200, 1200)), { row: rowOf({ low: 5, high: 6, avg5m: avg(6, 5, 100, 100), avg1h: avg(6, 5, 1200, 1200) }) });
+    expect(tight).toMatchObject({ netPerUnit: 1, share: 0.05, quantity: 180, hours: { buy: 3, sell: 3 }, filled: 1 });
   });
 
   it('takes no tax for an item that has none', () => {
-    const row = rowOf({ id: 379 });
-    expect(check(steady(), { row }).netPerUnit).toBe(row.sell - row.buy);
+    expect(check(steady(), { row: rowOf({ id: 379 }) }).netPerUnit).toBe(1098 - 1002);
   });
 });
 
 describe('checkTrade without enough to go by', () => {
-  it('says nothing of an item that did not trade on both sides in the last two hours', () => {
+  it('says nothing of an item that did not trade on both sides in the last three hours', () => {
     expect(check([])).toBeNull();
-    expect(check(series((i) => (i < 200 ? avg(HIGH, LOW, 100, 100) : null)))).toBeNull();
-    expect(check(series((i) => avg(i < 200 ? HIGH : null, LOW, 100, 100)))).toBeNull();
+    expect(check(week((i) => (i < 160 ? avg(HIGH, LOW, 1200, 1200) : null)))).toBeNull();
+    expect(check(week((i) => avg(i < 160 ? HIGH : null, LOW, 1200, 1200)))).toBeNull();
   });
 
   it('has fewer tries for an item with a short history', () => {
-    const young = check(series((i) => (i >= 180 ? avg(HIGH, LOW, 100, 100) : null)));
-    expect(young.tries).toBeLessThan(15);
+    expect(check(week((i) => (i >= 100 ? avg(HIGH, LOW, 1200, 1200) : null))).tries).toBeLessThan(20);
   });
 
   it('is not moved by points out of order, doubled or from the future', () => {
     const points = steady();
-    const mixed = [...points].reverse().concat(points[5], { ...points[5], timestamp: Math.floor(NOW / 1000) + 3600, avgHighPrice: 9e9 });
+    const mixed = [...points].reverse().concat(points[5], { ...points[5], timestamp: Math.floor(NOW / 1000) + 36_000, avgHighPrice: 9e9 });
     expect(check(mixed)).toEqual(check(points));
   });
 
-  it('reads an old series as old, not as the last two hours', () => {
-    const old = steady().map((point) => ({ ...point, timestamp: point.timestamp - (180 * MINUTE) / 1000 }));
+  it('reads an old series as old', () => {
+    const old = steady().map((point) => ({ ...point, timestamp: point.timestamp - (300 * MINUTE) / 1000 }));
     expect(check(old)).toBeNull();
   });
 });

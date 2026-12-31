@@ -71,6 +71,23 @@ function atMost(promise, ms) {
   });
 }
 
+// The averages of the last whole hour. Asked for without a time, the wiki goes on answering for a good while with the hour
+// before it, so the hour is named. Where that one is not worked out yet, or the clock of this computer is so far off that it
+// names another hour than the server's would, what the wiki calls the newest is taken.
+async function loadLastHour(http) {
+  const lastHour = (at) => (Math.floor(at / HOUR_MS) - 1) * (HOUR_MS / 1000);
+  const asked = lastHour(Date.now());
+  let sentAt = null;
+  const ask = (query) => http.getJson(`${PRICES_BASE}/1h${query}`, { noStore: true, onDate: (at) => { sentAt = at; } });
+  try {
+    const averages = parse1h(await ask(`?timestamp=${asked}`));
+    if (sentAt === null || lastHour(sentAt) === asked) return averages;
+  } catch {
+    // The plain request below says what is wrong, if anything is.
+  }
+  return parse1h(await ask(''));
+}
+
 export const DATASETS = {
   mapping: {
     ttlMs: DAY_MS,
@@ -98,10 +115,11 @@ export const DATASETS = {
   },
   'prices-1h': {
     persist: false,
-    ttlMs: HOUR_MS,
+    // An hour ends at any time within these minutes, and its figures decide what is worth a check.
+    ttlMs: 15 * MINUTE_MS,
     // There is no copy of it after a start without a network, and no trade is chosen before it is there.
     maxPauseMs: 5 * MINUTE_MS,
-    load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`, { noStore: true })),
+    load: loadLastHour,
   },
   equipment: {
     ttlMs: DAY_MS,

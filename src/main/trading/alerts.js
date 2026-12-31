@@ -1,13 +1,16 @@
-// Tells the player of a good trade, of a price that fell unusually far and of one that has steadied after such a fall, while
+// Tells the player of a good trade, of a recommended one whose price falls, of a price that fell unusually far and of one that has steadied after such a fall, while
 // GearScape runs, also when it is minimised or shows another page. On until the player turns it off, and it looks as often as
-// the player set and not more. What counts as a good trade or as a fall is the desk's own answer (desk.look, desk.drops); the
+// the player set and not more. What counts as a good trade or as a fall is the desk's own answer (desk.look, desk.sinking, desk.drops); the
 // player's limits and the words are shared/trading/alerts.js. Nothing runs once the app is closed, and nothing of what was
 // told is stored.
 
-import { alertOf, alertText, asTold, dropsToTell, readAlertSettings, stillTold, tradesToTell } from '../../shared/trading/alerts.js';
+import { alertOf, alertText, asTold, dropsToTell, leastToTell, readAlertSettings, sinkingToTell, stillTold, tradesToTell } from '../../shared/trading/alerts.js';
+import { readTradingPrefs } from '../../shared/trading/prefs.js';
 
 const MINUTE_MS = 60 * 1000;
-const NOTHING_TOLD = Object.freeze({ flips: Object.freeze({}), drops: Object.freeze({}) });
+const NOTHING_TOLD = Object.freeze({ flips: Object.freeze({}), sinking: Object.freeze({}), drops: Object.freeze({}) });
+// Which of these an alert of a kind is noted under.
+const SORTS = Object.freeze({ flip: 'flips', sinking: 'sinking', falling: 'drops', steady: 'drops' });
 
 // The prices are those of the main game, so nothing is looked for while the account plays in another market or in one nobody
 // knows, and nothing is told where that changed during the look. Such a turn is not used up.
@@ -15,37 +18,41 @@ const NOTHING_TOLD = Object.freeze({ flips: Object.freeze({}), drops: Object.fre
 // activeId() → the id of the account in use, or null. marketOf(accountId) and stampOf(accountId): where it plays, and what
 // changes with every change of that (main/market/store.js). look(accountId) → Promise of the trades that
 // pass right now, best first, [] for an account that may not use GE Trading, null while there are no
-// prices of now to judge by. drops(accountId) → Promise of the falls of now, [] where there are none or they cannot be told.
+// prices of now to judge by. sinking(accountId) → Promise of the recommended items that fell since. drops(accountId) → Promise of the falls of now, [] where there are none or they cannot be told.
 // notify({ itemId, title, body, picture }) → Promise of whether the computer showed it. onAlert(accountId, alert): told of every
 // alert, shown by the computer or not (alertOf() of shared/trading/alerts.js).
-export function createTradeAlerts({ settings, activeId, marketOf, stampOf, look, drops, notify, onAlert, now = Date.now, setIntervalImpl = setInterval, clearIntervalImpl = clearInterval }) {
-  for (const [name, given] of Object.entries({ marketOf, stampOf, drops, onAlert })) {
+export function createTradeAlerts({ settings, activeId, marketOf, stampOf, look, sinking, drops, notify, onAlert, now = Date.now, setIntervalImpl = setInterval, clearIntervalImpl = clearInterval }) {
+  for (const [name, given] of Object.entries({ marketOf, stampOf, sinking, drops, onAlert })) {
     if (typeof given !== 'function') throw new TypeError(`createTradeAlerts: expected ${name}`);
   }
   let timer = null;
   let lookedAt = null;
   let looking = false;
-  const told = new Map(); // account id → { flips, drops }, each { [item id]: { kind, at, gone } }
+  const told = new Map(); // account id → { flips, sinking, drops }, each { [item id]: { kind, at, gone } }
 
   // → Promise of whether there was anything to judge by.
   async function tell(accountId) {
     const stamp = stampOf(accountId);
     const trades = await look(accountId);
     if (trades === null) return false;
+    const sunk = activeId() === accountId ? await sinking(accountId) : [];
     const fallen = readAlertSettings(settings.get()).drops && activeId() === accountId ? await drops(accountId) : [];
     // Another account may have come into use, or the alerts been changed, during the wait.
     if (activeId() !== accountId) return true;
     if (marketOf(accountId) !== 'main' || stampOf(accountId) !== stamp) return false;
     const before = told.get(accountId) ?? NOTHING_TOLD;
-    const known = { flips: stillTold(before.flips, trades), drops: stillTold(before.drops, fallen) };
+    const known = { flips: stillTold(before.flips, trades), sinking: stillTold(before.sinking, sunk), drops: stillTold(before.drops, fallen) };
     const limits = readAlertSettings(settings.get());
-    // The best one of each sort alone: the next look tells of the next.
-    const [trade] = tradesToTell(trades, limits, known.flips, now());
-    const falls = dropsToTell(fallen, limits, known.drops, now());
-    // The trade last: the newest alert is the one on top.
-    const chosen = [falls.find(({ kind }) => kind === 'falling'), falls.find(({ kind }) => kind === 'steady'), trade].filter(Boolean);
+    const minProfit = leastToTell(limits, readTradingPrefs(settings.get()).minTradeProfit);
+    // The best one of each sort alone: the next look tells of the next. What was recommended and falls is told of at once, all
+    // of it, and not a second time as a fall.
+    const warnings = sinkingToTell(sunk, limits, known.sinking, now());
+    const [trade] = tradesToTell(trades, { ...limits, minProfit }, known.flips, now());
+    const falls = dropsToTell(fallen.filter(({ id }) => !sunk.some((item) => item.id === id)), limits, known.drops, now());
+    // The newest alert is the one on top: the warnings, then the trade.
+    const chosen = [falls.find(({ kind }) => kind === 'falling'), falls.find(({ kind }) => kind === 'steady'), trade, ...warnings].filter(Boolean);
     for (const subject of chosen) {
-      const sort = subject.kind === undefined ? 'flips' : 'drops';
+      const sort = SORTS[subject.kind ?? 'flip'];
       known[sort] = asTold(known[sort], subject, now());
     }
     told.set(accountId, known);

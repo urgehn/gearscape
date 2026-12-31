@@ -1,6 +1,6 @@
 // What the GE Trading Assistant takes for realistic, in one place: the ranking, the check against the
-// last 24 hours and the recommendation all go by these. They were set against live prices of one day
-// (the design of 2.0, section 3), so they are careful guesses and no facts about the market.
+// last week and the recommendation all go by these. They were set against live prices, the times below on
+// 30 December 2026 (docs/DATA-SOURCES.md), so they are careful guesses and no facts about the market.
 
 // The share of the trades of others an own offer is thought to get.
 export const SHARE = 0.1;
@@ -9,10 +9,11 @@ export const SHARE = 0.1;
 export const isTight = (netPerUnit) => netPerUnit <= 1;
 export const shareOf = (netPerUnit) => (isTight(netPerUnit) ? SHARE / 2 : SHARE);
 // A trade is sized to be bought and sold in this time, and judged after TRADE_HOURS, of which buying
-// may take BUY_HOURS.
-export const FILL_HOURS = 3;
-export const BUY_HOURS = 2;
-export const TRADE_HOURS = 4;
+// may take BUY_HOURS. Half a day is for a player who puts in an offer and comes back later: longer trades
+// looked better on paper, and lost what they won to prices that moved meanwhile.
+export const FILL_HOURS = 6;
+export const BUY_HOURS = 6;
+export const TRADE_HOURS = 12;
 // What a trade has to earn for tying up money, as a share of what is paid.
 export const CAPITAL_COST = 0.001;
 

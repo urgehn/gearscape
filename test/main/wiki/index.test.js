@@ -846,7 +846,7 @@ describe('createDatasets: status and events', () => {
       { name: 'mapping', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'prices', fetchedAt: null, ttlMs: 5 * MINUTE, error: null, stale: false },
       { name: 'prices-5m', fetchedAt: null, ttlMs: 5 * MINUTE, error: null, stale: false },
-      { name: 'prices-1h', fetchedAt: null, ttlMs: 60 * MINUTE, error: null, stale: false },
+      { name: 'prices-1h', fetchedAt: null, ttlMs: 15 * MINUTE, error: null, stale: false },
       { name: 'equipment', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'aliases', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'gear-tables', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
@@ -1038,7 +1038,7 @@ describe('registry', () => {
       ['mapping', DAY, 'shared'],
       ['prices', 5 * MINUTE, 'shared'],
       ['prices-5m', 5 * MINUTE, 'shared'],
-      ['prices-1h', 60 * MINUTE, 'shared'],
+      ['prices-1h', 15 * MINUTE, 'shared'],
       ['equipment', DAY, 'shared'],
       ['aliases', DAY, 'shared'],
       ['gear-tables', DAY, 'wiki'],
@@ -1401,9 +1401,47 @@ describe('DATASETS: prices-5m and the time of its block', () => {
   });
 });
 
+// Asked for without a time, the wiki answers with an hour that ended up to an hour and a half ago.
+describe('DATASETS: prices-1h and the hour it is of', () => {
+  const HOUR = 60 * MINUTE;
+  const lastHour = (at) => (Math.floor(at / HOUR) - 1) * 3600;
+  // sentAt: what the server says the time is. answers: by the hour asked for, else the plain one.
+  const load = async ({ sentAt = Date.now(), empty = [] } = {}) => {
+    const asked = [];
+    const value = await DATASETS['prices-1h'].load({
+      getJson: async (url, { noStore, onDate }) => {
+        asked.push(url.slice(PRICES_BASE.length));
+        expect(noStore).toBe(true);
+        onDate?.(sentAt);
+        return empty.includes(asked.length) ? { data: {}, timestamp: 1 } : averaged(100, asked.length * 1000);
+      },
+    });
+    return { asked, from: value[1].avgHighPrice / 1000 };
+  };
+
+  it('asks for the last whole hour by its time', async () => {
+    const wanted = lastHour(Date.now());
+    expect(await load()).toEqual({ asked: [`/1h?timestamp=${wanted}`], from: 1 });
+  });
+
+  it('takes the newest the wiki has where that hour is not worked out yet', async () => {
+    const { asked, from } = await load({ empty: [1] });
+    expect(asked).toEqual([expect.stringMatching(/^\/1h\?timestamp=\d+$/), '/1h']);
+    expect(from).toBe(2);
+  });
+
+  it('does the same on a computer whose clock names another hour than that of the server', async () => {
+    for (const off of [-3, 2]) expect(await load({ sentAt: Date.now() + off * HOUR })).toMatchObject({ asked: [expect.anything(), '/1h'], from: 2 });
+  });
+
+  it('is asked for again well within the hour', () => {
+    expect(DATASETS['prices-1h'].ttlMs).toBe(15 * MINUTE);
+  });
+});
+
 describe.each([
-  ['prices-5m', '5m', 5 * MINUTE, '5m prices'],
-  ['prices-1h', '1h', 60 * MINUTE, '1h prices'],
+  ['prices-5m', '/5m', 5 * MINUTE, '5m prices'],
+  ['prices-1h', '/1h?timestamp=', 15 * MINUTE, '1h prices'],
 ])('DATASETS: %s', (name, path_, ttlMs, label) => {
   const make = (http, cache = fakeCache()) => createDatasets({ http, wikiHttp: { getJson: vi.fn() }, cache, now: () => T0, defs: { [name]: DATASETS[name] } });
 
@@ -1413,7 +1451,7 @@ describe.each([
 
     const entry = await datasets.get(name);
 
-    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/${path_}`, { noStore: true, ...(name === 'prices-5m' && { onDate: expect.any(Function) }) });
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`${PRICES_BASE}${path_}`), { noStore: true, onDate: expect.any(Function) });
     expect(Object.keys(entry.value)).toHaveLength(100);
     expect(entry.value[1]).toEqual({ avgHighPrice: 100, avgLowPrice: 99.5, highPriceVolume: 3, lowPriceVolume: 0 });
     expect(datasets.status()).toEqual([{ name, fetchedAt: T0, ttlMs, error: null, stale: false }]);

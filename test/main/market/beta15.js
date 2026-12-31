@@ -5,8 +5,9 @@
 // beta15.json was recorded by running beta15.test.js inside a checkout of that version with GEARSCAPE_RECORD_BETA15=1 (this file,
 // the test and nothing else copied into it). It holds no answers, only names, so no text or figure of the wiki stands in it.
 //
-// GE Trading has other defaults since, and checks more items at once. So it is asked with the settings of that version, and with
-// no more items than that version checked.
+// GE Trading has other defaults since, so it is asked with the settings of that version. What it recommends rests on another
+// check by now, the last week in place of the last 24 hours: the names of those answers (RECOMMENDED) are of the version after
+// 2.4.2-beta.17. Whoever changes what is recommended records them again, and nothing else, with GEARSCAPE_RECORD_BETA15=recommended.
 import { createHash } from 'node:crypto';
 import { DEFAULT_SETTINGS } from '../../../src/main/settings.js';
 import { addDays } from '../../../src/shared/portfolio/days.js';
@@ -14,12 +15,15 @@ import { xpForLevel } from '../../../src/shared/skills.js';
 import * as portfolio from '../../shared/portfolio/data.js';
 import { goalAccount, milestones, progressDatasetValues, questNames, transports } from '../../shared/progress/goalData.js';
 import * as fx from '../../shared/setup/data.js';
-import { avg, inputs, series } from '../../shared/trading/data.js';
+import { avg, inputs, series, week } from '../../shared/trading/data.js';
 
 // The fields that came with the second market and the one judge of whose save RuneLite shows, and with what each sale earned and what
 // was sold out of an older copy of storage. A page of the main game may have them, and nothing else that is new.
 // Then what came with the least profit of a trade, the alerts of falls, and the protection from the followers of the gods.
 export const NEW_FIELDS = Object.freeze(['minTradeProfit', 'profitPerHour', 'riskLevel', 'drops', 'recentAlerts', 'protection', 'noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount', 'keptOut', 'without', 'repeats', 'marketView', 'wordId', 'earned', 'earnedOn', 'lessCopy', 'dealings', 'unknownSold']);
+
+// The answers that rest on what GE Trading recommends.
+export const RECOMMENDED = /^GE Trading: (?:view|look|item \d+)$/;
 
 export const NOW = portfolio.NOW;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -115,8 +119,12 @@ async function ofTrading(build, say) {
     return { id: i + 1, name: `Item ${i + 1}`, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, units, units), avg1h: avg(1200, 1000, units * 12, units * 12) };
   });
   const given = inputs(items, NOW);
-  const points = new Map(items.map((item) => [item.id, series(() => avg(1200, 1000, item.avg5m.highPriceVolume, item.avg5m.lowPriceVolume), NOW)]));
-  const timeseries = { get: async (id) => ({ timestep: 300, points: points.get(id) }), held: (id) => ({ timestep: 300, points: points.get(id) }) };
+  const historyOf = (id, lookback) => {
+    const { avg5m: { highPriceVolume: units }, avg1h: { highPriceVolume: unitsAnHour } } = items.find((item) => item.id === id);
+    if (lookback === '7d') return { timestep: 3600, points: week(() => avg(1200, 1000, unitsAnHour, unitsAnHour), NOW) };
+    return { timestep: 300, points: series(() => avg(1200, 1000, units, units), NOW) };
+  };
+  const timeseries = { get: async (...asked) => historyOf(...asked), held: historyOf };
   const account = { id: 'hash:1', rsn: 'Test Main', mode: 'main', sections: {}, manual: { trading: { watchlist: [{ id: 3, addedAt: 1 }] } }, revision: 1 };
   const ledger = {
     version: 1,

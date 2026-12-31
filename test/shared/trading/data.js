@@ -85,3 +85,13 @@ export function series(at, now = NOW) {
     .filter(({ traded }) => traded !== null)
     .map(({ step, traded }) => ({ timestamp: step * 300, ...traded }));
 }
+
+// The last seven days of an item in steps of an hour, oldest first, as parseTimeseries() gives them.
+// at(i): what traded in hour i of 168, an avg(...), or null for an hour without a trade.
+export const WEEK = 168;
+export function week(at, now = NOW) {
+  const last = Math.floor(now / SECOND / 3600) - 1;
+  return Array.from({ length: WEEK }, (_, i) => ({ hour: last - WEEK + 1 + i, traded: at(i) }))
+    .filter(({ traded }) => traded !== null)
+    .map(({ hour, traded }) => ({ timestamp: hour * 3600, ...traded }));
+}

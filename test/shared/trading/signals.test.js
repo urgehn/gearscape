@@ -410,16 +410,16 @@ describe('the realistic size of a trade', () => {
 
   it('is what the volumes of both sides fill, with the money and the time it takes', () => {
     const row = rowFor();
-    expect(row.quantity).toBe(180);
+    expect(row.quantity).toBe(360);
     expect(row.unitsPerCycle).toBe(10_000);
-    expect(row.capital).toBe(180 * row.buy);
-    expect(row.potentialProfit).toBe(180 * row.netPerUnit);
-    expect(row.hours).toEqual({ buy: 1.5, sell: 1.5 });
+    expect(row.capital).toBe(360 * row.buy);
+    expect(row.potentialProfit).toBe(360 * row.netPerUnit);
+    expect(row.hours).toEqual({ buy: 3, sell: 3 });
   });
 
   it('is half as much where the profit is 1 gp, and says why', () => {
     const row = rowFor({ low: 5, high: 6, avg5m: avg(6, 5, 90, 90), avg1h: avg(6, 5, 1200, 1200) });
-    expect(row).toMatchObject({ netPerUnit: 1, quantity: 90, hours: { buy: 1.5, sell: 1.5 } });
+    expect(row).toMatchObject({ netPerUnit: 1, quantity: 180, hours: { buy: 3, sell: 3 } });
     expect(row.fillConfidence.factors.map(({ text }) => text).join()).toMatch(/only 1 gp/);
     expect(rowFor().fillConfidence.factors.map(({ text }) => text).join()).not.toMatch(/only 1 gp/);
   });
@@ -461,6 +461,19 @@ describe('the order of the list', () => {
     expect(byId(result)[1]).toMatchObject({ score: 0, profitConfidence: { level: 'low' } });
   });
 
+  // Fire rune on 30 December 2026: 5 and 6 gp, sold for 5.64 on average. An average between two prices says that both were
+  // paid, and it was never looked at, though it was among the best trades there were.
+  it('does not take an average less than 1 gp away for another price', () => {
+    const cheap = (low, high) => rank([{ id: 1, low: 5, high: 6, limit: 50_000, avg5m: avg(6, 5, 90_000, 90_000), avg1h: avg(high, low, 1_200_000, 1_200_000) }]).rows[0];
+    const same = cheap(5, 6);
+    expect(same.score).toBeGreaterThan(0);
+    for (const [low, high] of [[4.77, 5.64], [5.3, 6.2], [5.9, 5.1]]) {
+      expect(cheap(low, high).score, `${low} and ${high}`).toBe(same.score);
+      expect(cheap(low, high).profitConfidence.factors).toEqual(same.profitConfidence.factors);
+    }
+    for (const [low, high] of [[5, 5], [6, 7], [6.5, 6], [4, 4.9]]) expect(cheap(low, high).score, `${low} and ${high}`).toBe(0);
+  });
+
   it('charges for tied-up money, so a thin return on a large sum ranks behind a small good one', () => {
     const result = rank([
       { ...base, id: 1, low: 100_000_000, high: 102_150_000, limit: 8, avg5m: avg(102_150_000, 100_000_000, 9, 9), avg1h: avg(102_150_000, 100_000_000, 300, 300) },
@@ -485,7 +498,7 @@ describe('the tax of an item that has none', () => {
 });
 
 // Two labels: whether there is a profit in it, and whether it can be bought and sold. From the lists of
-// all items alone neither can be high: the item's own last 24 hours have not been looked at.
+// all items alone neither can be high: the item's own last week has not been looked at.
 describe('the two confidence labels of a row', () => {
   const good = { id: 1, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, 90, 90), avg1h: avg(1200, 1000, 1200, 1200) };
   const labels = (over = {}, wanted, extra) => {
@@ -497,7 +510,7 @@ describe('the two confidence labels of a row', () => {
   it('are medium at best, and say what was not checked', () => {
     const result = labels();
     expect(result).toMatchObject({ profit: 'medium', fill: 'medium', both: 'medium' });
-    expect(bad(result)).toMatch(/last 24 hours have not been checked/);
+    expect(bad(result)).toMatch(/last week has not been checked/);
   });
 
   it('say apart what is wrong with the price and what is wrong with the trade', () => {

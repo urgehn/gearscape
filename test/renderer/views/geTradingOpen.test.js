@@ -48,8 +48,9 @@ describe('the GE Trading page while it is open', () => {
   async function start({ cached = {}, answer = null, opensIn = 0, watchlist = [] } = {}) {
     const requests = [];
     const network = { price: 2_000_000, answer };
+    // The hour the app names is that of its request, so an answer of it is as good as the wiki's.
     const http = { getJson: vi.fn(async (url) => {
-      const name = url.split('/').at(-1);
+      const name = url.split('/').at(-1).split('?')[0];
       requests.push({ name, at: (Date.now() - NOW) / MINUTE });
       if (network.answer !== null) return network.answer(name);
       return name === 'latest' ? latest(network.price) : averaged(network.price);
@@ -151,17 +152,16 @@ describe('the GE Trading page while it is open', () => {
     const { seen, asked, pass } = await start();
     asked();
 
-    await pass(50);
+    await pass(14);
     const inBetween = asked();
     expect(inBetween).not.toContain('1h');
     expect(inBetween).not.toContain('mapping');
     // About every five minutes, not every time the page is renewed.
-    expect(inBetween.filter((name) => name === 'latest').length).toBeGreaterThanOrEqual(8);
-    expect(inBetween.filter((name) => name === 'latest').length).toBeLessThanOrEqual(10);
-    expect(seen()).toMatchObject({ latestOld: false, volumes: '50 min ago', volumesOld: false });
+    expect(inBetween.filter((name) => name === 'latest')).toHaveLength(2);
+    expect(seen()).toMatchObject({ latestOld: false, volumes: '14 min ago', volumesOld: false });
     expect(Number.parseInt(seen().latest.replace('&lt;', ''), 10)).toBeLessThanOrEqual(5);
 
-    await pass(10.6);
+    await pass(1.6);
     expect(asked().filter((name) => name === '1h')).toHaveLength(1);
     expect(seen()).toMatchObject({ volumes: '&lt;1 min ago', volumesOld: false });
   });
@@ -207,8 +207,8 @@ describe('the GE Trading page while it is open', () => {
     network.price = 2_400_000;
     hide(false);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(asked()).toEqual(['5m', 'latest']);
-    expect(seen()).toMatchObject({ latest: '&lt;1 min ago', volumes: '30 min ago' });
+    expect(asked()).toEqual(['1h', '5m', 'latest']);
+    expect(seen()).toMatchObject({ latest: '&lt;1 min ago', volumes: '&lt;1 min ago' });
     expect(vi.getTimerCount()).toBe(1);
   });
 
@@ -228,7 +228,7 @@ describe('the GE Trading page while it is open', () => {
 
     for (let n = 0; n < 4; n += 1) await open();
     expect(vi.getTimerCount()).toBe(1);
-    expect(asked()).toEqual(['5m', 'latest']);
+    expect(asked()).toEqual(['1h', '5m', 'latest']);
     api.geTrading.get.mockClear();
     await pass(3);
     expect(api.geTrading.get).toHaveBeenCalledTimes(alone);
@@ -308,10 +308,10 @@ describe('the GE Trading page while it is open', () => {
       await pass(56);
       expectPaused(page, OLD);
       expect(seen()).toMatchObject({ latestOld: false, averages: '1 h ago', averagesOld: true, volumesOld: false });
-      expect(Number.parseInt(seen().volumes.replace('&lt;', ''), 10)).toBeLessThanOrEqual(2);
+      expect(Number.parseInt(seen().volumes.replace('&lt;', ''), 10)).toBeLessThanOrEqual(15);
       const times = (name) => requests.filter((request) => request.name === name).length;
       expect(times('latest')).toBeGreaterThanOrEqual(10);
-      expect(times('1h')).toBe(1);
+      expect(times('1h')).toBe(4);
 
       // The wiki is back: the list returns untouched, with the chart that was open.
       network.answer = null;
@@ -431,7 +431,7 @@ describe('the GE Trading page while it is open', () => {
         expect(seen()).toMatchObject({ volumes: 'Unavailable', averagesOld: false });
         expect(page.markup).toContain('getrade-row');
         expect(page.markup).toContain('hourly volume unknown');
-        expect(page.markup).not.toMatch(/0 \/ 0|0\/hr|0 bought|still loading|Best trade right now/);
+        expect(page.markup).not.toMatch(/0 \/ 0|0\/hr|0 bought|still loading|getrade-best-title/);
       }
       network.answer = null;
       await pass(61);

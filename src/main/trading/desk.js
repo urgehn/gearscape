@@ -1,6 +1,6 @@
-// The GE Trading Assistant of the main process: the ranked list with the best trade right now, the plan
+// The GE Trading Assistant of the main process: the ranked list with the best trades right now, the plan
 // for one item, and the trades the player records. It decides nothing about a trade itself: the ranking
-// (shared/trading/signals.js), the check against the last 24 hours (check.js), the choice (best.js) and
+// (shared/trading/signals.js), the check against the last week (check.js), the choice (best.js) and
 // the bookkeeping (ledger.js) are pure and shared; what is here is when to ask for what, and for whom.
 //
 // Every call names an account and is refused for one that cannot trade or while the app is locked. The prices are those of
@@ -8,13 +8,14 @@
 // not known, gets no advice. Its trades are written down all the same, and stand beside the sums without a figure.
 // Price histories are asked for the short list alone, once for each set of 5-minute averages (or when
 // the player changes what the list is made from, or it was made from old prices), and for the few items that fell
-// unusually far when the alerts look. They live in the memory of the cache of timeseries.
+// unusually far when the alerts look. They live in the memory of the cache of timeseries. Each round of checks goes on where
+// the one before it ended: what passed is looked at again, and what did not makes room for the next ones of the list.
 
 import { IRON_MODES } from '../../shared/account.js';
 import { marketOfTrade, namesMarket, onlyMainTrades, wordsOf } from '../../shared/market/records.js';
 import { isCurrentPrices } from '../../shared/prices.js';
 import { readAlertSettings } from '../../shared/trading/alerts.js';
-import { describeTrade, judge, pickTrades, shortlist } from '../../shared/trading/best.js';
+import { describeTrade, judge, judgeTrades, pickTrades, shortlist } from '../../shared/trading/best.js';
 import { checkTrade } from '../../shared/trading/check.js';
 import { describeDrop, dropCandidates, dropOf } from '../../shared/trading/drops.js';
 import { isTaxExempt } from '../../shared/trading/exempt.js';
@@ -36,16 +37,22 @@ const WAIT_MS = 1500;
 const PATIENT_MS = 30 * 1000;
 // A ranking holds the ages of its trades, so it is made again this often even while no new prices arrive.
 const RERANK_MS = 60 * 1000;
-// A history is a day in steps of five minutes: one this old still says the same of the day.
-const HISTORY = '24h';
-const HISTORY_AGE_MS = 10 * 60 * 1000;
+// A history is a week in steps of an hour, so a copy serves for a good part of one.
+const HISTORY = '7d';
+const HISTORY_AGE_MS = 20 * 60 * 1000;
 // Where a newer one did not come, the one before it still says enough for this long.
-const OLD_HISTORY_MS = 25 * 60 * 1000;
+const OLD_HISTORY_MS = 60 * 60 * 1000;
+// What did not pass is not looked at again for this long: the hours it was refused for are still there.
+const REFUSED_MS = 30 * 60 * 1000;
 // A history of one item that could not be fetched is asked for again after this long.
 const RETRY_MS = 2 * 60 * 1000;
-// The last days of an item that fell. They are in steps of an hour, so a copy serves for a good part of one.
-const DAYS = '7d';
-const DAYS_AGE_MS = 20 * 60 * 1000;
+// What was recommended is kept an eye on for as long as a trade in it may take, twice over: the player may have bought it late.
+// The price it is held to is the highest of the last half day it was recommended at.
+const ADVISED_MS = 24 * 60 * 60 * 1000;
+const ADVISED_AT_MS = 12 * 60 * 60 * 1000;
+// It is told of from this far below that, and from 1 gp, the smallest step there is. On 30 December 2026 items that swing
+// by habit came no further down over half a day, by the measure of averagedPrices().
+const SINKING = 0.07;
 // How many alerts the page can list again.
 const ALERTS_KEPT = 20;
 const FOUND = 20;
@@ -76,6 +83,10 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   // old: which prices it was made from that were out of date. told: whether a page was answered "checking" and
   // is to hear of the end.
   let batch = null;
+  // What the rounds of checks have shown so far for one budget, one set of open trades and so on: { standing, passed: Set of
+  // item ids, refused: Map of item id to { at, refused: of judgeTrades() } }. In memory alone, and half an hour at the most.
+  let rounds = null;
+  const advised = new Map(); // account id → Map of item id to { at, last, price, name, icon }: what it was recommended
   const failedAt = new Map(); // item id → when the history that item() asked for did not come
   let saidUnread = false;
   const alerted = new Map(); // account id → the alerts it was sent since the app was started, the newest first
@@ -170,12 +181,23 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   const checkOf = (row, points, prefs, at) =>
     checkTrade({ row, points, now: at, budget: budgetOf(prefs), maxPerItem: maxPerItemOf(prefs), risk: prefs.riskTolerance });
 
+  function roundsOf(standing) {
+    if (rounds?.standing !== standing) rounds = { standing, passed: new Set(), refused: new Map() };
+    return rounds;
+  }
+
+  // Those that did not pass a short while ago, without the ones that are looked at now.
+  function refusedLately({ refused }, at, but = new Set()) {
+    for (const [id, entry] of refused) if (at < entry.at || at - entry.at >= REFUSED_MS) refused.delete(id);
+    return [...refused].filter(([id]) => !but.has(id));
+  }
+
   // Asks for the histories of the best rows, once for each `key`, and once more where the first time was
   // with old latest prices or hourly figures and they are new now. A request that fails is asked again with the next list
   // and not before: a page that is loaded every half minute must not become a stream of requests while
   // the prices cannot be reached.
-  function check(key, rows, { open, accountId, old, prices, least }) {
-    const ids = shortlist(rows, { open, least }).map(({ id }) => id);
+  function check(key, rows, { open, accountId, old, prices, seen, at }) {
+    const ids = shortlist(rows, { open, first: seen.passed, skip: new Set(refusedLately(seen, at).map(([id]) => id)) }).map(({ id }) => id);
     // Where nothing was in reach before, a price that moved may have brought something there.
     if (batch?.key === key && batch.old.every((name) => old.includes(name)) && (batch.ids.length > 0 || ids.length === 0)) return batch;
     const started = { key, ids, old, over: false, told: false };
@@ -193,10 +215,11 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     return started;
   }
 
-  const NOTHING = Object.freeze({ best: null, alternatives: [], checked: 0, refused: {}, reason: null });
+  const NOTHING = Object.freeze({ best: null, alternatives: [], avoid: [], against: {}, checked: 0, refused: {}, reason: null, renewing: false });
 
-  // The best trade out of `rows` as the histories held now have it.
-  function pick(rows, { ids }, { open, prefs, at, prices }) {
+  // The best trades out of `rows` as the histories held now have it: those of `ids` are judged, and what the rounds before
+  // refused counts as well. isRound: this is what the round found, to go on from, unless it was made with old prices.
+  function pick(rows, ids, { open, prefs, at, prices, seen, isRound = false }) {
     const byId = new Map(rows.map((row) => [row.id, row]));
     const candidates = ids.map((id) => byId.get(id)).filter(Boolean);
     const checks = new Map();
@@ -204,13 +227,49 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
       const series = prices.series.held(row.id, HISTORY, { maxAgeMs: OLD_HISTORY_MS });
       if (series !== null) checks.set(row.id, checkOf(row, series.points, prefs, at));
     }
-    return pickTrades({ rows: ids.length === 0 ? rows : candidates, checks, open, budget: budgetOf(prefs), least: prefs.minTradeProfit, listed: rows.length });
+    const { good, refused } = judgeTrades({ rows: candidates, checks, open, budget: budgetOf(prefs), least: prefs.minTradeProfit });
+    const before = refusedLately(seen, at, new Set(ids)).map(([, entry]) => entry.refused);
+    if (isRound) {
+      seen.passed = new Set(good.map(({ id }) => id));
+      for (const entry of refused) seen.refused.set(entry.id, { at, refused: entry });
+    }
+    return pickTrades({ good, refused: [...refused, ...before], listed: rows.length, failed: candidates.length - checks.size });
+  }
+
+  // What an account was recommended in the last day.
+  function adviceOf(accountId, at) {
+    const known = advised.get(accountId) ?? new Map();
+    for (const [id, { last }] of known) if (at < last || at - last >= ADVISED_MS) known.delete(id);
+    return known;
+  }
+
+  // What an item costs between its two sides, by the averages of five minutes and by those of the last hour: either alone
+  // jumps about. → one or two prices, none where neither has both sides.
+  function averagedPrices({ data }, itemId) {
+    return ['prices-5m', 'prices-1h'].map((name) => data[name]?.value?.[itemId])
+      .filter((entry) => entry?.avgHighPrice > 0 && entry.avgLowPrice > 0)
+      .map(({ avgHighPrice, avgLowPrice }) => (avgHighPrice + avgLowPrice) / 2);
+  }
+
+  // Keeps what the account is recommended now, for sinking(): at the lower of its two prices, as the higher one counts there.
+  function noteAdvice(accountId, market, { best, alternatives }) {
+    const { at } = market;
+    const known = adviceOf(accountId, at);
+    for (const { id, name, icon } of [best, ...alternatives]) {
+      const prices = averagedPrices(market, id);
+      if (prices.length === 0) continue;
+      const price = Math.min(...prices);
+      const before = known.get(id);
+      const keeps = before !== undefined && before.price > price && at - before.at < ADVISED_AT_MS;
+      known.set(id, { name, icon: icon ?? null, price: keeps ? before.price : price, at: keeps ? before.at : at, last: at });
+    }
+    advised.set(accountId, known);
   }
 
   // → null (no such account) | { ironman: true } | { noPrices: what the page is told of the market } | { locked: true }
   //   | { accountId, asOf, prices: { fetchedAt: ms|null, stale }, averages: { fetchedAt: ms|null, expiresAt: ms|null, stale, failed },
   //       volumes: { fetchedAt: ms|null, stale, failed }, rows: [Opportunity], prefs, counts: { ranked, watched },
-  //       best: { state, best, alternatives, checked, refused, reason }, openItems: [item id], openTrades: how many, tradesFailed,
+  //       best: { state, best, alternatives, avoid, against, checked, refused, reason, renewing }, openItems: [item id], openTrades: how many, tradesFailed,
   //       alerts: the settings of the trade alerts, recentAlerts: [alertOf()], the newest first, introSeen: whether the introduction was closed }
   // prices is the state of the latest prices, averages that of the 5-minute averages (prices-5m;
   // expiresAt: when they are out of date), volumes that of the hourly figures (prices-1h). failed: the
@@ -221,8 +280,9 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   // is null and rows is empty too: the averages alone are no list of flips.
   // best.state: 'ready' (there is one), 'none' (nothing is good enough, reason says why), 'checking' (the
   // histories are on their way; 'trading-checked' follows), 'unavailable' (they could not be fetched),
-  // 'paused' (there is no list to choose from, or no hourly volumes yet to choose by). best and
-  // alternatives: describeTrade() of best.js.
+  // 'paused' (there is no list to choose from, or no hourly volumes yet to choose by). best, alternatives and avoid: of
+  // pickTrades() of best.js. checked: how many the rounds of the last half hour looked at. renewing: the next round is on its
+  // way, and what is here is what passed the last one, at the prices of now; 'trading-checked' follows then too.
   // The same object until the prices, their state, the preferences, the watchlist, the trades or the
   // checks change, or a minute passes; the price lists themselves stay here.
   const view = (accountId, { patienceMs = waitMs } = {}) => gate.settled(accountId, (prices) => viewBy(prices, accountId, patienceMs));
@@ -250,18 +310,22 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     ]);
 
     const kept = viewCache?.key === key ? viewCache : null;
-    if (kept !== null && kept.view.best.state !== 'checking') return kept.view;
+    if (kept !== null && kept.view.best.state !== 'checking' && !kept.view.best.renewing) return kept.view;
     const { rows, asOf } = !ranks ? { rows: [], asOf: at } : kept?.view ?? rankOpportunities(pricesFor(market, { prefs, watchlist, used }));
     let best = { state: 'paused', ...NOTHING };
     // Without the hourly volumes every row is worth 0, which would read as a market without a good trade.
     if (ranks && volumes.fetchedAt !== null) {
-      const checking = check(JSON.stringify([standing, averages.fetchedAt, fetchedAt(data.mapping)]), rows, { open, accountId, least: prefs.minTradeProfit, prices: pricesNow, old: [...(prices.stale ? ['prices'] : []), ...(volumes.stale ? ['volumes'] : [])] });
+      const seen = roundsOf(JSON.stringify([standing, fetchedAt(data.mapping)]));
+      const checking = check(JSON.stringify([standing, averages.fetchedAt, fetchedAt(data.mapping)]), rows, { open, accountId, seen, at, prices: pricesNow, old: [...(prices.stale ? ['prices'] : []), ...(volumes.stale ? ['volumes'] : [])] });
       if (!checking.over) await atMost(checking.done, patienceMs);
-      if (checking.over) best = pick(rows, checking, { open, prefs, at, prices: pricesNow });
+      const given = { open, prefs, at, prices: pricesNow, seen };
+      if (checking.over) best = { ...pick(rows, checking.ids, { ...given, isRound: checking.old.length === 0 }), renewing: false };
       else {
         checking.told = true;
-        best = { state: 'checking', ...NOTHING };
+        const known = pick(rows, [...seen.passed], given);
+        best = known.state === 'ready' ? { ...known, renewing: true } : { state: 'checking', ...NOTHING };
       }
+      if (best.state === 'ready') noteAdvice(account.id, market, best);
     }
     const made = {
       accountId: account.id,
@@ -299,6 +363,24 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     return found.best.state === 'ready' ? [found.best.best, ...found.best.alternatives] : [];
   }
 
+  // What was recommended in the last day and costs clearly less now, for the alerts, the deepest fall first; [] while that cannot be told, and
+  // for an account that may not trade. An item the player has bought since is among them: that is who has to know.
+  // → [{ id, name, icon, kind: 'sinking', before, price, fall: a share, since: ms }]
+  const sinking = (accountId) => gate.settled(accountId, (prices) => sinkingBy(prices, accountId));
+
+  async function sinkingBy(pricesNow, accountId) {
+    if (!admit(accountId).account) return [];
+    const market = await readPrices(pricesNow, PATIENT_MS);
+    if (!admit(accountId).account || !market.ranks) return [];
+    return [...adviceOf(accountId, market.at)].flatMap(([id, { name, icon, price: before, at }]) => {
+      const prices = averagedPrices(market, id);
+      const price = Math.max(...prices);
+      if (prices.length === 0 || before - price < 1) return [];
+      const fall = (before - price) / before;
+      return fall >= SINKING ? [{ id, name, icon, kind: 'sinking', before, price, fall, since: at }] : [];
+    }).sort((a, b) => b.fall - a.fall || a.id - b.id);
+  }
+
   // The items whose price fell unusually far, for the alerts, as describeDrop() gives them: those the budget could make the least
   // profit of a trade with, were the price to come back halfway. [] while that cannot be told: without the prices of now or of
   // a day ago, and for an account that may not trade.
@@ -316,7 +398,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const given = pricesFor(market, { prefs, used });
     const least = prefs.minTradeProfit;
     const found = await Promise.all(dropCandidates({ ...given, before: before.prices, least, open }).map(async (itemId) => {
-      const days = await pricesNow.series.get(itemId, DAYS, { maxAgeMs: DAYS_AGE_MS }).catch(() => null);
+      const days = await pricesNow.series.get(itemId, HISTORY, { maxAgeMs: HISTORY_AGE_MS }).catch(() => null);
       const drop = days === null ? null : dropOf({ points: days.points, now: market.at });
       return drop === null ? null : describeDrop({ row: describeItem(itemId, given), drop, budget: budgetOf(prefs), maxPerItem: maxPerItemOf(prefs) });
     }));
@@ -329,17 +411,17 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     alerted.set(accountId, [alert, ...(alerted.get(accountId) ?? [])].slice(0, ALERTS_KEPT));
   }
 
-  // The last day of one item, or null where it cannot be fetched and none is held that the list would go
+  // The last week of one item, or null where it cannot be fetched and none is held that the list would go
   // by either (pick). The page of an item is loaded every half minute, so one that failed is not asked
   // for again at once.
-  async function lastDay(series, itemId) {
+  async function lastWeek(series, itemId) {
     const before = () => series.held(itemId, HISTORY, { maxAgeMs: OLD_HISTORY_MS });
     const since = now() - (failedAt.get(itemId) ?? -Infinity);
     if (since >= 0 && since < RETRY_MS) return before();
     try {
-      const day = await series.get(itemId, HISTORY, { maxAgeMs: HISTORY_AGE_MS });
+      const week = await series.get(itemId, HISTORY, { maxAgeMs: HISTORY_AGE_MS });
       failedAt.delete(itemId);
-      return day;
+      return week;
     } catch (error) {
       // The market changed. That is no reason not to ask for it when the answer is worked out anew.
       if (error?.code === 'no-prices') throw error;
@@ -376,7 +458,7 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const { open, used } = commitments(ledger, market.at);
     const prefs = readTradingPrefs(settings.get());
     const row = market.ranks ? describeItem(itemId, pricesFor(market, { prefs, used })) : null;
-    const series = row === null ? null : await lastDay(pricesNow.series, itemId);
+    const series = row === null ? null : await lastWeek(pricesNow.series, itemId);
     // Refused after the wait as before it.
     const { account, answer } = admit(accountId);
     if (!account) return answer;
@@ -384,8 +466,8 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
     const about = { id: itemId, name: entry.name, icon: entry.icon ?? null, geLimit: row?.geLimit ?? entry.limit ?? null, limitLeft: row?.limitLeft ?? null };
     if (row === null) return { accountId, item: about, prices: null, trade: null, verdict: NO_PRICE, noPrices: null };
     const check = series === null ? undefined : checkOf(row, series.points, prefs, market.at);
-    const verdict = judge(row, check, { budget: budgetOf(prefs), open, least: prefs.minTradeProfit });
-    return { accountId, item: about, prices: { buy: (check ?? row).buy, sell: (check ?? row).sell }, trade: check ? describeTrade(row, check, verdict) : null, verdict, noPrices: null };
+    const verdict = judge(row, check, { budget: budgetOf(prefs), open });
+    return { accountId, item: about, prices: { buy: (check ?? row).buy, sell: (check ?? row).sell }, trade: check ? describeTrade(row, check, verdict, { least: prefs.minTradeProfit }) : null, verdict, noPrices: null };
   }
 
   // Items by a part of their name, those that start with it first. → as view(), or [{ id, name, icon }]
@@ -528,5 +610,5 @@ export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store,
   const reopen = (accountId, { tradeId }) => change(accountId, (ledger) => reopenTrade(ledger, tradeId));
   const remove = (accountId, { tradeId }) => change(accountId, (ledger) => deleteTrade(ledger, tradeId));
 
-  return { refusal, view, look, drops, noteAlert, item, search, series, trades: list, start, record, takeBack, finish, reopen, remove };
+  return { refusal, view, look, sinking, drops, noteAlert, item, search, series, trades: list, start, record, takeBack, finish, reopen, remove };
 }

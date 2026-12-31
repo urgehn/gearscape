@@ -161,6 +161,35 @@
 
 .getrade-other { gap: 10px; }
 
+.getrade-facts {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.getrade-fact { display: flex; gap: 8px; }
+.getrade-fact dt { flex: 0 0 104px; font-size: 12px; line-height: 1.6; color: var(--text-muted); }
+.getrade-fact dd { margin: 0; min-width: 0; }
+.getrade-fact strong { color: var(--gold); }
+
+/* Those that did not pass the checks: one line each, with why. */
+.getrade-avoid {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  list-style: none;
+}
+.getrade-avoided {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.getrade-paper { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.getrade-avoided-why { flex: 1 1 280px; min-width: 0; color: var(--text-secondary); }
+
 .getrade-other-facts {
   margin: 0;
   font-size: 12px;

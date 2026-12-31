@@ -428,7 +428,7 @@ async function openIn(dir, { market, prices, unlocked }) {
     notify: async (alert) => notified.push(alert) > 0,
   };
   const tradeAlerts = createTradeAlerts({
-    ...alertParts, look: engines.trading.look, drops: engines.trading.drops,
+    ...alertParts, look: engines.trading.look, sinking: engines.trading.sinking, drops: engines.trading.drops,
     onAlert: (accountId, alert) => {
       engines.trading.noteAlert(accountId, alert);
       emit('trading-alert', { accountId, alert });

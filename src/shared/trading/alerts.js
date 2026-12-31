@@ -1,5 +1,6 @@
 // What the player is told of while GearScape runs, and in what words: a trade that passes every demand of the recommendation
-// (best.js), a price that fell unusually far, and one that has steadied after such a fall (drops.js). The limits below are the
+// (best.js), one of those whose price falls after it was recommended, a price that fell unusually far, and one that has steadied
+// after such a fall (drops.js). The limits below are the
 // player's own on top of those. A fall is never worded as a reason to buy. Pure: the timer and the notification are the main
 // process's (main/trading/alerts.js).
 
@@ -12,6 +13,13 @@ export const ALERT_CONFIDENCE = Object.freeze(['medium', 'high']);
 // On until the player turns them off. minutes: how often is looked. drops: whether falls are told of as well. minProfit: of the
 // profit to expect. minRoi: a share, as in the trading preferences. minVolume: trades an hour on the side that trades least.
 export const ALERT_DEFAULTS = Object.freeze({ enabled: true, drops: true, minutes: 15, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 });
+
+// The profit to expect from which a trade is worth a notification, where the player set no limit for the alerts. What they want
+// a trade to bring is a goal: held to that alone, they would hear of nothing on most days.
+export const WORTH_TELLING = 100_000;
+
+// goal: the profit wanted of a trade (prefs.js). → the least profit to expect that an alert is sent for
+export const leastToTell = ({ minProfit }, goal) => (minProfit > 0 ? minProfit : Math.min(goal, WORTH_TELLING));
 
 // An item is told of once for as long as it stays what it was told as. Once it was gone in between, it is told of again after
 // this long: a flip when its buy limit is new, a fall a day later.
@@ -54,7 +62,7 @@ const isOver = (before, ms, now) => now - before.at < 0 || now - before.at >= ms
 
 // --- What was told -------------------------------------------------------------------------------
 
-// told: { [item id]: { kind, at, gone } }, of flips and of falls apart. → the same with `gone` set for those that are not among
+// told: { [item id]: { kind, at, gone } }, of flips, of recommended items that fall and of falls apart. → the same with `gone` set for those that are not among
 // `current` any more, as trades or as falls of that kind.
 export function stillTold(told, current) {
   const there = new Set(current.map(({ id, kind }) => `${id} ${kind ?? 'flip'}`));
@@ -72,6 +80,13 @@ export function tradesToTell(trades, settings, told, now) {
     const before = told[trade.id];
     return before === undefined || (before.gone && isOver(before, REPEAT_MS, now));
   });
+}
+
+// sinking: recommended items that fall, as the desk gives them. told: of those. → those to tell of now. The player may have
+// bought them, so none of the limits but on and off counts here.
+export function sinkingToTell(sinking, settings, told, now) {
+  if (!settings.enabled) return [];
+  return sinking.filter(({ id }) => told[id] === undefined || (told[id].gone && isOver(told[id], REPEAT_MS, now)));
 }
 
 // drops: as describeDrop() gives them. told: of falls. → those to tell of now. A price that falls again after it was called
@@ -96,8 +111,12 @@ const whole = (share) => `${Math.round(share * 100)}%`;
 const RISK_WORDS = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
 const tradesAnHour = (subject) => `About ${formatNumber(slowSide(subject))} trades an hour`;
 
+// Between two whole prices a cheap item can stand at half a gp.
+const price = (value) => (value < 100 ? String(Number(value.toFixed(1))) : formatNumber(value));
+
 const TITLES = {
   flip: (trade) => `${trade.name}: about ${gp(trade.expectedProfit)} expected`,
+  sinking: (item) => `${item.name} is down ${whole(item.fall)} since it was recommended`,
   falling: (drop) => `${drop.name} fell ${whole(drop.fall)} and is still falling`,
   steady: (drop) => `${drop.name} has steadied after falling ${whole(drop.fall)}`,
 };
@@ -107,6 +126,10 @@ const LINES = {
     deal(trade),
     `If all of it sells: ${gp(trade.potentialProfit)}. ROI ${percent(trade.roi)}.`,
     `${tradesAnHour(trade)}. ${RISK_WORDS[trade.riskLevel.level]}: ${trade.riskLevel.why}`,
+  ],
+  sinking: (item) => [
+    `From about ${price(item.before)} to ${price(item.price)} gp.`,
+    'The plan you were shown no longer holds. Look at the item before you buy more of it, or sell what you have.',
   ],
   falling: (drop) => [
     `From about ${formatNumber(drop.before)} to ${formatNumber(drop.price)} gp within two days.`,
@@ -130,9 +153,10 @@ export function alertText(subject) {
 // → { key, kind, itemId, name, icon, at, title, buy, sell, netPerUnit, quantity, capital, expectedProfit, potentialProfit, roi,
 //     volumePerHour, riskLevel: { level, why }, reason }
 export function alertOf(subject, at) {
-  const { id, kind = 'flip', name, icon = null, buy, sell, netPerUnit, quantity, capital, expectedProfit, potentialProfit, roi, volumePerHour, riskLevel, why } = subject;
+  const { id, kind = 'flip', name, icon = null, why = LINES[kind](subject) } = subject;
+  const figures = ['buy', 'sell', 'netPerUnit', 'quantity', 'capital', 'expectedProfit', 'potentialProfit', 'roi', 'volumePerHour', 'riskLevel'];
   return {
     key: `${kind}-${id}-${at}`, kind, itemId: id, name, icon, at, title: alertText(subject).title,
-    buy, sell, netPerUnit, quantity, capital, expectedProfit, potentialProfit, roi, volumePerHour, riskLevel, reason: why.join(' '),
+    ...Object.fromEntries(figures.map((figure) => [figure, subject[figure] ?? null])), reason: why.join(' '),
   };
 }

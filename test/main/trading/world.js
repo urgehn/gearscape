@@ -6,13 +6,13 @@ import { addFill, emptyLedger, startTrade } from '../../../src/shared/trading/le
 import { marketView } from '../../../src/shared/market/view.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { playsIn as playsAt } from '../../shared/market/playsIn.js';
-import { MINUTE, NOW, avg, inputs, series } from '../../shared/trading/data.js';
+import { MINUTE, NOW, avg, inputs, series, week } from '../../shared/trading/data.js';
 import { openGate } from '../market/open.js';
 
 export const ID = 'hash:1';
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-// Items that trade the same all day long, at 1,000 and 1,200, the first ones the most often.
+// Items that trade the same all week long, at 1,000 and 1,200, the first ones the most often.
 export const specs = (count) => Array.from({ length: count }, (_, i) => {
   const units = 500 - i;
   return { id: i + 1, name: `Item ${i + 1}`, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, units, units), avg1h: avg(1200, 1000, units * 12, units * 12) };
@@ -21,7 +21,7 @@ export const specs = (count) => Array.from({ length: count }, (_, i) => {
 export const playsIn = (...markets) => playsAt(NOW, ...markets);
 
 // day: what the items cost a day ago, { [id]: { high, low } }, or null for a world that does not know. An item can bring the last
-// days of its price as `days`. file: the market file of the account, that of one that always played in the main game unless told otherwise. The gate goes by
+// days of its price as `days`, and what it traded at all week as `past`, where that is not what it trades at now. file: the market file of the account, that of one that always played in the main game unless told otherwise. The gate goes by
 // `market`, which is that of the last period.
 export function world({ items = specs(3), mode = 'main', unlocked = true, prefs = {}, ledger = emptyLedger(), hold = false, source, file = playsIn(['main']), day = null } = {}) {
   const clock = { now: NOW };
@@ -40,14 +40,15 @@ export function world({ items = specs(3), mode = 'main', unlocked = true, prefs 
   const fetchSeries = async (id, lookback) => {
     if (hold) await new Promise((resolve) => waiting.push(resolve));
     if (state.broken.has(id)) throw new Error('offline');
-    if (lookback === '7d') return { timestep: 3600, points: items.find((item) => item.id === id).days ?? [] };
-    // past: what it traded at during the day, where that is not what it trades at now.
-    const { low, high, avg5m, past = { low, high } } = items.find((item) => item.id === id);
-    const answer = { timestep: 300, points: series(() => avg(past.high, past.low, avg5m?.highPriceVolume ?? 0, avg5m?.lowPriceVolume ?? 0), clock.now) };
-    held.set(id, answer);
+    const { low, high, avg5m, days, past = { low, high } } = items.find((item) => item.id === id);
+    const [bought, sold] = [avg5m?.highPriceVolume ?? 0, avg5m?.lowPriceVolume ?? 0];
+    const answer = lookback === '7d'
+      ? { timestep: 3600, points: days ?? week(() => avg(past.high, past.low, bought * 12, sold * 12), clock.now) }
+      : { timestep: 300, points: series(() => avg(past.high, past.low, bought, sold), clock.now) };
+    held.set(`${id} ${lookback}`, answer);
     return answer;
   };
-  const timeseries = { get: vi.fn(fetchSeries), held: vi.fn((id) => held.get(id) ?? null) };
+  const timeseries = { get: vi.fn(fetchSeries), held: vi.fn((id, lookback) => held.get(`${id} ${lookback}`) ?? null) };
   let ids = 0;
   const trades = {
     get: vi.fn(async () => state.ledger),

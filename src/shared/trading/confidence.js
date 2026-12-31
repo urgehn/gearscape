@@ -17,14 +17,20 @@ const THIN_VOLUME = 30;
 const LOPSIDED = 5;
 // The 5-minute averages leave less than half of the margin of the latest prices.
 const WIDE_GAP = 0.5;
-// The price is this far below what it was earlier in the day: a trade that buys now buys into a fall. The check
-// against the last 24 hours cannot see that, since its tries began before the fall did.
+// The last trade on a side may be this old for an item to be recommended. An offer waits for hours anyway, and its
+// price is one of the last day, but after a longer silence nobody knows what the item costs now.
+export const OLD_MS = 2 * 60 * MINUTE_MS;
+// The price is this far below what it was before: a trade that buys now buys into a fall. The check
+// against the last week cannot see that, since its tries began before the fall did.
 export const FALLING = -0.03;
 
-// What the check against the last 24 hours has to give for a label.
+// What the check against the last week has to give for a label. won: of the tries that bought something, those that made a
+// profit. kept: of the profit planned now, what all tries made on average. acted: of all tries, those that bought
+// something. sold: of those, the ones that sold everything again. Walked forward over the week to 30 December 2026, trades
+// that met the lower ones made 96% of what was expected of them, and 9 in 10 a profit (docs/DATA-SOURCES.md).
 export const DEMANDS = Object.freeze({
-  high: Object.freeze({ won: 0.8, kept: 0.5, filled: 0.8, sold: 0.7 }),
-  medium: Object.freeze({ won: 0.6, kept: 0.35, filled: 0.5, sold: 0.5 }),
+  high: Object.freeze({ won: 0.9, kept: 0.4, acted: 0.8, sold: 0.8 }),
+  medium: Object.freeze({ won: 0.7, kept: 0.1, acted: 0.5, sold: 0.5 }),
 });
 
 export const atLeast = (level, wanted) => LEVELS.indexOf(level) >= LEVELS.indexOf(wanted);
@@ -33,7 +39,7 @@ const stepDown = (level) => LEVELS[Math.max(0, LEVELS.indexOf(level) - 1)];
 
 const factor = (good, text) => ({ good, text });
 const percent = (share) => `${Math.round(share * 100)}%`;
-const UNCHECKED = factor(false, 'Its last 24 hours have not been checked');
+const UNCHECKED = factor(false, 'Its last week has not been checked');
 
 // --- What both readings share -------------------------------------------------------------------
 
@@ -109,42 +115,44 @@ function listFill({ volumes, low, high, quantity, limit, limitLeft, affordable, 
   return { level: quantity < 1 || thin || lopsided(low, high) ? 'low' : 'medium', factors };
 }
 
-// --- From the check against the last 24 hours (check.js) ----------------------------------------
+// --- From the check against the last week (check.js) ----------------------------------------------
 
 function levelOf(meets) {
   if (meets(DEMANDS.high)) return 'high';
   return meets(DEMANDS.medium) ? 'medium' : 'low';
 }
 
-// ages, gap, averaged, limit, limitLeft: of the row (signals.js). check: what checkTrade() gives.
-export function checkedConfidence({ ages, gap, averaged = true, limit, limitLeft = limit, affordable = true }, check) {
-  const { tries, wins, kept, traded, filled, soldOut, volumePerHour: { low, high }, trend, quantity, netPerUnit } = check;
-  const won = tries > 0 ? wins / tries : 0;
-  const sold = traded > 0 ? soldOut / traded : 0;
+const shareIn = (part, whole) => (whole > 0 ? part / whole : 0);
+
+// How the tries of the check ended, as the shares the demands are made of.
+export const sharesOf = ({ tries, acted, wins, kept, soldOut }) => ({ won: shareIn(wins, acted), kept, acted: shareIn(acted, tries), sold: shareIn(soldOut, acted) });
+
+// ages, averaged, limit, limitLeft: of the row (signals.js). check: what checkTrade() gives.
+export function checkedConfidence({ ages, averaged = true, limit, limitLeft = limit, affordable = true }, check) {
+  const { tries, acted, wins, kept, soldOut, volumePerHour: { low, high }, trend, quantity, netPerUnit } = check;
+  const shares = sharesOf(check);
   const age = worstAge(ages);
 
-  let profit = levelOf((demand) => won >= demand.won && kept >= demand.kept);
-  if (age > USABLE_MS || !averaged) profit = 'low';
-  else if (age > FRESH_MS) profit = lowerLevel(profit, 'medium');
-  if (gap >= WIDE_GAP) profit = stepDown(profit);
+  let profit = levelOf((demand) => shares.won >= demand.won && kept >= demand.kept);
+  if (age > OLD_MS) profit = 'low';
+  else if (age > FRESH_MS || !averaged) profit = lowerLevel(profit, 'medium');
   if (trend <= FALLING) profit = stepDown(profit);
 
-  let fill = quantity < 1 ? 'low' : levelOf((demand) => filled >= demand.filled && sold >= demand.sold);
-  if (lopsided(low, high)) fill = stepDown(fill);
-  if (limit === null || isTight(netPerUnit)) fill = lowerLevel(fill, 'medium');
+  let fill = quantity < 1 ? 'low' : levelOf((demand) => shares.acted >= demand.acted && shares.sold >= demand.sold);
+  if (limit === null || isTight(netPerUnit) || lopsided(low, high)) fill = lowerLevel(fill, 'medium');
 
   return {
     profit: { level: profit, factors: [
-      factor(won >= DEMANDS.medium.won, `Started at ${formatNumber(tries)} moments of the last 24 hours, this trade would have made a profit ${formatNumber(wins)} times`),
+      factor(shares.won >= DEMANDS.medium.won, `Of ${formatNumber(acted)} such trades in the last week, ${formatNumber(wins)} would have made a profit`),
       ...(netPerUnit > 0 ? [factor(kept >= DEMANDS.medium.kept, kept < 0 ? 'On average they lost money' : `On average they made ${percent(kept)} of the profit planned now`)] : []),
       ageFactor(ages),
-      ...averagesFactors(averaged, gap),
-      ...(trend <= FALLING ? [factor(false, `The price is falling: ${percent(-trend)} lower than earlier in the day`)] : []),
+      ...averagesFactors(averaged, null),
+      ...(trend <= FALLING ? [factor(false, `The price is falling: ${percent(-trend)} lower than it was`)] : []),
     ] },
     fill: { level: fill, factors: [
       ...(quantity < 1 ? [emptyFactor(limitLeft, affordable)] : [
-        factor(filled >= DEMANDS.medium.filled, `On average ${percent(filled)} of the quantity could be bought in time`),
-        factor(sold >= DEMANDS.medium.sold, `Everything was sold again in ${formatNumber(soldOut)} of ${formatNumber(traded)} tries`),
+        factor(shares.acted >= DEMANDS.medium.acted, `An offer at this kind of price was met in ${formatNumber(acted)} of ${formatNumber(tries)} tries`),
+        factor(shares.sold >= DEMANDS.medium.sold, `Everything was sold again in time in ${formatNumber(soldOut)} of those ${formatNumber(acted)}`),
       ]),
       ...(lopsided(low, high) ? [sidesFactor(low, high)] : []),
       ...(quantity >= 1 && netPerUnit > 0 && isTight(netPerUnit) ? [tightFactor] : []),

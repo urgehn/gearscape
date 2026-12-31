@@ -30,6 +30,12 @@ describe('the notice of a trade alert', () => {
     expect(said).not.toMatch(/Buy at|Sell at|Quantity|Expected profit|ROI|null|NaN/);
   });
 
+  it('says of a recommended item that falls from where to where, and nothing it does not know', () => {
+    const said = textOf(alertBanner([payload({ id: 4, kind: 'sinking', name: 'Air rune', icon: null, before: 1100, price: 990, fall: 0.1, since: NOW })], NOW));
+    for (const part of ['Air rune is down 10% since it was recommended', 'Falling', 'From about 1,100 to 990 gp.']) expect(said).toContain(part);
+    expect(said).not.toMatch(/Buy at|Quantity|Traded per hour|Risk|null|NaN|undefined/);
+  });
+
   it('calls one that has steadied a possible buy of high risk, with what is counted on beside what it can be', () => {
     const said = textOf(alertBanner([payload(steady)], NOW));
     for (const part of ['Possible buy', 'Expected profit about 3.2M', 'If it climbs halfway back 6.96M', 'Risk High']) expect(said).toContain(part);

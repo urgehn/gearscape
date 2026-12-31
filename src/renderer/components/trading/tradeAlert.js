@@ -1,12 +1,12 @@
 // One trade alert in GearScape itself: on top of whichever page is open when it comes, in the list on the Alerts tab, and on the
 // page of its item. What it says was settled in the main process (alertOf() of shared/trading/alerts.js). A price that still falls
-// has no figures of a trade, and none are shown.
+// has no figures of a trade, and none are shown; one of a recommended item that falls has no more than the two prices in its words.
 import { formatAge, formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
 import { itemIcon } from '../itemIcon.js';
 import { exact, gp, percent } from './parts.js';
 
-const KINDS = { flip: ['Flip', 'badge-green'], steady: ['Possible buy', 'badge-orange'], falling: ['Price drop, not a buy', 'badge-muted'] };
+const KINDS = { flip: ['Flip', 'badge-green'], steady: ['Possible buy', 'badge-orange'], falling: ['Price drop, not a buy', 'badge-muted'], sinking: ['Falling', 'badge-orange'] };
 const RISKS = { low: 'Low', medium: 'Medium', high: 'High' };
 
 const fact = (label, value) => html`<span class="trade-alert-fact"><span class="trade-alert-label">${label}</span> ${value}</span>`;
@@ -25,8 +25,8 @@ const plan = (alert) => (alert.buy === null ? [] : [
 // actions: what stands at its end, '' for nothing.
 export function tradeAlert(alert, now, actions = '') {
   const [word, badge] = KINDS[alert.kind] ?? KINDS.flip;
-  const { low, high } = alert.volumePerHour;
-  return html`<div class="trade-alert">${itemIcon({ name: alert.name, image: alert.icon })}<div class="trade-alert-body"><div class="trade-alert-top"><strong>${alert.title}</strong> <span class="badge ${badge}">${word}</span> <span class="trade-alert-label">${formatAge(alert.at, now)}</span></div><div class="trade-alert-facts">${plan(alert)}${fact('Traded per hour', `${formatNumber(low)} sold, ${formatNumber(high)} bought`)}${fact('Risk', html`<span title="${alert.riskLevel.why}">${RISKS[alert.riskLevel.level] ?? RISKS.high}</span>`)}</div><p class="trade-alert-why">${alert.reason}</p></div>${actions}</div>`;
+  const { volumePerHour: volume, riskLevel: risk } = alert;
+  return html`<div class="trade-alert">${itemIcon({ name: alert.name, image: alert.icon })}<div class="trade-alert-body"><div class="trade-alert-top"><strong>${alert.title}</strong> <span class="badge ${badge}">${word}</span> <span class="trade-alert-label">${formatAge(alert.at, now)}</span></div><div class="trade-alert-facts">${plan(alert)}${volume === null ? '' : fact('Traded per hour', `${formatNumber(volume.low)} sold, ${formatNumber(volume.high)} bought`)}${risk === null ? '' : fact('Risk', html`<span title="${risk.why}">${RISKS[risk.level] ?? RISKS.high}</span>`)}</div><p class="trade-alert-why">${alert.reason}</p></div>${actions}</div>`;
 }
 
 // alerts: those that came since the player last put one away, the newest first. '' without any.

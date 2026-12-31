@@ -310,7 +310,7 @@ describe('the portfolio in src/main/index.js', () => {
   it('opens Bank when an alert of the gear is clicked, and GE Trading when one of a trade is', () => {
     expect(main()).toMatch(/createTradeAlerts\(\{[^}]*notify: notifierFor\('trading-open'\)/);
     // Every alert is noted for the list on the page, and shown on whichever page is open.
-    expect(main()).toMatch(/createTradeAlerts\(\{[^}]*drops: engines\.trading\.drops,[^}]*onAlert: \(accountId, alert\) => \{\s*engines\.trading\.noteAlert\(accountId, alert\);\s*sendToWindow\('trading-alert', \{ accountId, alert \}\);/);
+    expect(main()).toMatch(/createTradeAlerts\(\{[^}]*sinking: engines\.trading\.sinking,\s*drops: engines\.trading\.drops,[^}]*onAlert: \(accountId, alert\) => \{\s*engines\.trading\.noteAlert\(accountId, alert\);\s*sendToWindow\('trading-alert', \{ accountId, alert \}\);/);
     expect(main()).toMatch(/createPortfolioAlerts\(\{[^}]*notify: notifierFor\('portfolio-open'\)/);
   });
 

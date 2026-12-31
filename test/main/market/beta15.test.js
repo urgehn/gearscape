@@ -2,10 +2,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as engines from '../../../src/main/engines.js';
-import { NOW, answersOf, hasNewField } from './beta15.js';
+import { NOW, RECOMMENDED, answersOf, hasNewField } from './beta15.js';
 
 const FILE = new URL('./beta15.json', import.meta.url);
 const isRecording = process.env.GEARSCAPE_RECORD_BETA15 === '1';
+const isRenewing = process.env.GEARSCAPE_RECORD_BETA15 === 'recommended';
 // Where a held item of Zamorak is put on against his followers (src/shared/setup/aggression.js), which the version before did not do.
 const PROTECTED = 'an ironman without the Wilderness rule: setup boss:kril-tsutsaroth';
 
@@ -33,6 +34,17 @@ describe('a character of the main game', () => {
   it.runIf(isRecording)('is recorded', () => {
     expect(Object.keys(found.answers).filter((name) => hasNewField(found.answers[name]))).toEqual([]);
     writeFileSync(FILE, `${JSON.stringify(found.names, null, 2)}\n`);
+  });
+
+  it.runIf(isRenewing)('has what it recommends recorded again', () => {
+    const before = JSON.parse(readFileSync(FILE, 'utf8'));
+    writeFileSync(FILE, `${JSON.stringify(Object.fromEntries(Object.keys(before).map((name) => [name, RECOMMENDED.test(name) ? found.names[name] : before[name]])), null, 2)}\n`);
+  });
+
+  it('is recommended trades, so that their names say something', () => {
+    const { best } = found.answers['GE Trading: view'];
+    expect(best).toMatchObject({ state: 'ready', best: { id: 1 } });
+    expect(best.alternatives.length).toBeGreaterThan(5);
   });
 
   it.skipIf(isRecording)('has the answers of 2.4.2-beta.15 on every page', () => {
