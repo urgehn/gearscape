@@ -169,7 +169,7 @@ describe('next view', () => {
     }
     // The order of the list, quietly at the head of the view.
     const markup = render(nextSample('list'));
-    expect(markup).toMatch(/^<div class="stack">\s*<div class="next-order"><div class="reason reason-quiet reason-info"><span class="reason-text">Ordered by GearScape&#39;s estimate/);
+    expect(markup).toMatch(/^<div class="stack">\s*<div class="next-order"><div class="reason reason-quiet reason-info"><span class="reason-text">Ordered by PvMCore&#39;s estimate/);
     expect(sentence(nextStepsView().order)).toContain('never stands under Do now');
   });
 
@@ -276,7 +276,7 @@ describe('next view', () => {
     const failed = { accountId: ACCOUNT, goal: NEXT_GOALS.quest };
     const data = await next.load(fakeApi({ goal: new Error('no page') }), failed);
     expect(data).toMatchObject({ detail: null, detailFailed: true });
-    expect(render(data, failed)).toContain('<div class="note-box">This step could not be shown because of an error in GearScape. The rest of the page is not affected.</div>');
+    expect(render(data, failed)).toContain('<div class="note-box">This step could not be shown because of an error in PvMCore. The rest of the page is not affected.</div>');
     expect(render(data, failed)).toContain('next-group');
     // The age of the sections is no reason to fail.
     expect(await next.load(fakeApi({ account: new Error('no account') }), {})).toMatchObject({ account: null });
@@ -450,7 +450,7 @@ describe('next view', () => {
     expect(markup).toContain(toString(setupPanel(data.setup, panelState)));
     expect(markup).toMatch(new RegExp(`data-variant="${TAB}" aria-pressed="true"><span class="setup-pick-label">Ranged · Void Knight</span>`));
     expect(markup).toContain('<span class="setup-pick-tabs">+2 setups</span>');
-    expect(markup).toContain('<span class="setup-pick-word">full set · made by GearScape</span>');
+    expect(markup).toContain('<span class="setup-pick-word">full set · made by PvMCore</span>');
     // Choosing the other tab stores its id through setup.choose, as the Bosses view does, and closes
     // the list.
     const ctx = fakeContext(vi, { api: fakeApi(), data, state });

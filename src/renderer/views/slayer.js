@@ -33,7 +33,7 @@ const NO_ACCOUNT_TEXT = 'The Slayer task of an account is shown here once an acc
 const CHOICES_TITLE = 'Setup for this task';
 // The label of the row of the setups the task offers, as "Killing" labels the row of its monsters.
 const CHOICES_LABEL = 'Setup';
-const SETUP_FAILED = 'The setup of this task could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const SETUP_FAILED = 'The setup of this task could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -66,7 +66,7 @@ export function slayerNotice(view) {
   const withoutSetup = view.state === 'task' && activeTask(view) === null;
   return html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. ${
     withoutSetup
-      ? 'Without it GearScape cannot tell which monsters this task is for, so no setup is shown.'
+      ? 'Without it PvMCore cannot tell which monsters this task is for, so no setup is shown.'
       : 'Parts of this page may be incomplete.'
   } Check the connection, then use Update wiki data under Settings.</div>`;
 }

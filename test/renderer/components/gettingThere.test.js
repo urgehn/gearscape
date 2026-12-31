@@ -269,7 +269,7 @@ describe('gettingThere', () => {
     // The place stands, without a route and without a sentence that there is none.
     expect(markup).toContain('Taverley Dungeon</button>');
     expect(markup).not.toContain('travel-route');
-    expect(markup).not.toContain('GearScape reads no wiki page');
+    expect(markup).not.toContain('PvMCore reads no wiki page');
     expect(markup).not.toContain(sentence(reason('ROUTE_NONE_OPEN')));
     // A place whose page GearScape reads none of says so, in its row.
     const grouped = draw(travelSample('grouped'));
@@ -456,7 +456,7 @@ describe('gettingThere', () => {
     }
   });
 
-  it('gettingThere: shows no time, distance or rank that GearScape computed', () => {
+  it('gettingThere: shows no time, distance or rank that PvMCore computed', () => {
     for (const kind of TRAVEL_KINDS) {
       const view = travelSample(kind);
       // What the card writes beside the wiki's own words (a way, a note, the opening words): the
@@ -475,7 +475,7 @@ describe('gettingThere', () => {
 
   it('gettingThere: a failure is one notice in the card, and no view no card', () => {
     const failed = draw(null, {}, { failed: true });
-    expect(failed).toBe('<section class="card travel-card"><div class="card-header"><div class="card-title">Getting there</div></div><div class="travel-body"><div class="note-box">Getting there could not be shown because of an error in GearScape. The rest of the page is not affected.</div></div></section>');
+    expect(failed).toBe('<section class="card travel-card"><div class="card-header"><div class="card-title">Getting there</div></div><div class="travel-body"><div class="note-box">Getting there could not be shown because of an error in PvMCore. The rest of the page is not affected.</div></div></section>');
     expect(draw(travelSample('boss'), {}, { failed: true })).toBe(failed);
     expect(draw(null)).toBe('');
     expect(draw(undefined)).toBe('');

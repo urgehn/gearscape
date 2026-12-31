@@ -80,8 +80,8 @@ export const RISK_SWITCH = 'Wilderness risk mode';
 // What stands in the place of a Wilderness setup that is held back, since nobody could check what
 // it would cost to lose (result.withheld of buildSetup()): by why there are no prices, and below it
 // the one way to a setup all the same. A reason that is not named here is said as the first is.
-const NO_CHECK_TEXT = "There's no setup here, because GearScape can't check what you'd lose without prices.";
-const NOT_LOADED_TEXT = "The prices haven't loaded yet, so GearScape can't check what you'd lose. The setup comes when they have.";
+const NO_CHECK_TEXT = "There's no setup here, because PvMCore can't check what you'd lose without prices.";
+const NOT_LOADED_TEXT = "The prices haven't loaded yet, so PvMCore can't check what you'd lose. The setup comes when they have.";
 const WITHOUT_CHECK_TEXT = `To see a setup without that check, turn off ${RISK_SWITCH}.`;
 // The label of the fold of the wiki's rules of a death in the Wilderness, with how many it holds.
 const RISK_RULES_LABEL = 'Wilderness rules';
@@ -203,7 +203,7 @@ function displaySwitch(details) {
 // and its 5.6): a set tab wears a full set, "Void with switches" carries switches, and neither is
 // the wiki's. A tab is never "default": nothing can say a set is worth more without a damage
 // calculation, so a tab never opens by itself.
-const TAB_WORDS = Object.freeze({ set: Object.freeze(['full set', 'made by GearScape']), switches: Object.freeze(['switches', 'made by GearScape']) });
+const TAB_WORDS = Object.freeze({ set: Object.freeze(['full set', 'made by PvMCore']), switches: Object.freeze(['switches', 'made by PvMCore']) });
 
 // What the badges of a setup said, as quiet words: the style where it says more than the label,
 // "default" for the setup that opens while the user has chosen none, "wiki general" for a table

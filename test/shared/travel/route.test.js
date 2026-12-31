@@ -559,19 +559,19 @@ describe('evaluateRoute', () => {
     const assault = wayAt(viewOf(routeOfText('* Use the [[Minigame Teleport]] to [[Barbarian Assault]] and run west.'), account()), 0);
     expect(assault.status).toBe('notChecked');
     expect(assault.reasons).toEqual([reason('ROUTE_UNKNOWN_DESTINATION', { method: 'Minigame Teleport', place: 'Barbarian Assault' })]);
-    expect(sentence(assault.reasons[0])).toBe('GearScape does not know Barbarian Assault as a destination of Minigame Teleport, so this way is not checked.');
+    expect(sentence(assault.reasons[0])).toBe('PvMCore does not know Barbarian Assault as a destination of Minigame Teleport, so this way is not checked.');
     // The words after a method, linked or not, up to a mark or a joining word.
     const crash = wayAt(viewOf(routeOfText('* A [[Gnome glider]] teleport to Lemanto Andra, then run east.'), account()), 0);
     expect(crash.reasons).toEqual([reason('ROUTE_UNKNOWN_DESTINATION', { method: 'Gnome glider', place: 'Lemanto Andra' })]);
     // Words that say no place after the method: GearScape cannot tell which destination is meant.
     const none = wayAt(viewOf(routeOfText('* Use a [[Gnome glider]] and run north.'), account()), 0);
     expect(none.reasons).toEqual([reason('ROUTE_NO_DESTINATION', { method: 'Gnome glider' })]);
-    expect(sentence(none.reasons[0])).toBe('GearScape cannot tell which destination of Gnome glider this way uses, so it is not checked.');
+    expect(sentence(none.reasons[0])).toBe('PvMCore cannot tell which destination of Gnome glider this way uses, so it is not checked.');
     // Slayer Tower's "[[Kharyrll teleport]]": the row is validated, only the link's spelling is not checked.
     const spelling = wayAt(viewOf(routeOfText('* Cast [[Kharyrll teleport]] to Canifis and run west.'), account()), 0);
     expect(spelling.status).toBe('notChecked');
     expect(spelling.reasons).toEqual([reason('ROUTE_OTHER_SPELLING', { method: 'Kharyrll Teleport', link: 'Kharyrll teleport' })]);
-    expect(sentence(spelling.reasons[0])).toBe('The wiki links Kharyrll teleport here; GearScape has not checked that it is the page of Kharyrll Teleport, so this way is not checked.');
+    expect(sentence(spelling.reasons[0])).toBe('The wiki links Kharyrll teleport here; PvMCore has not checked that it is the page of Kharyrll Teleport, so this way is not checked.');
     // A row that is not validated, linked in another spelling, is said as not validated.
     const both = wayAt(viewOf(routeOfText('* Cast [[Kharyrll teleport]] to Canifis.', unvalidated(['spell:kharyrll teleport'])), account()), 0);
     expect(both.reasons).toEqual([reason('ROUTE_NOT_VALIDATED', { method: 'Kharyrll Teleport' })]);
@@ -677,7 +677,7 @@ describe('evaluateRoute', () => {
     expect(routeOf('Barrows/Strategies').ways[0].applied).toEqual([]);
   });
 
-  it('route: a suggested way whose words hold a requirement GearScape does not read says so (review finding 3)', () => {
+  it('route: a suggested way whose words hold a requirement PvMCore does not read says so (review finding 3)', () => {
     // Two methods: the level may be one alternative's, so it is not read, and the suggestion says
     // the account can use the way only as far as GearScape checks it.
     const route = routeOfText('* Break a [[Barrows teleport (tablet)|tablet]] or a [[Games necklace]], then use the shortcut that requires 70 [[Agility]].');
@@ -685,7 +685,7 @@ describe('evaluateRoute', () => {
     const view = viewOf(route, account({ skills: skillsAt(50), bank: items(TRAVEL_IDS.barrowsTablet) }));
     expect(view.suggested.index).toBe(0);
     expect(view.suggestReason).toEqual(reason('ROUTE_SUGGESTED', { before: 0, unread: true }));
-    expect(sentence(view.suggestReason)).toBe("The wiki lists this way first, and your account can use it as far as GearScape checks it. The wiki's words below name a requirement GearScape does not check.");
+    expect(sentence(view.suggestReason)).toBe("The wiki lists this way first, and your account can use it as far as PvMCore checks it. The wiki's words below name a requirement PvMCore does not check.");
     expect(view.suggested).not.toHaveProperty('unreadWords');
     // A sentence of a choice keeps a one-method way's level unread too, as do words that are no list.
     expect(routeOfText('* Break a [[Barrows teleport (tablet)|tablet]], then climb the wall (requires 70 [[Agility]]) or walk around.').ways[0]).toMatchObject({ applied: [], unread: true });
@@ -762,9 +762,9 @@ describe('evaluateRoute', () => {
     expect(sentence(view.suggestReason)).toBe("The first way on the wiki's list that your account can use. The 2 ways listed before it are not known to be open to your account.");
     expect(view.others.map(brief)).toEqual([
       [0, 'unknown', []],
-      [1, 'notChecked', ["GearScape has not checked what Mort'ton teleport needs against the wiki."]],
+      [1, 'notChecked', ["PvMCore has not checked what Mort'ton teleport needs against the wiki."]],
       [5, 'unknown', []],
-      [8, 'notChecked', ['GearScape does not know what this way uses, so it is not checked.']],
+      [8, 'notChecked', ['PvMCore does not know what this way uses, so it is not checked.']],
     ]);
     expect(view.others[0].steps[0].methods.map((method) => [method.id, method.status])).toEqual([
       ['spell:barrows teleport', 'unmet'],

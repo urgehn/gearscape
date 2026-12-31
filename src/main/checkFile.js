@@ -6,7 +6,7 @@ import { CHECK_SPAN_MS, checkFile } from '../shared/exchange/checkFile.js';
 import { inLog } from './inLog.js';
 
 // Without a date, since the name of a file goes along with it.
-const FILE_NAME = 'gearscape-check.json';
+const FILE_NAME = 'pvmcore-check.json';
 
 // read({ from, to }): that of the notes (exchange/notes.js).
 // books(accountIds) → Promise of Map(account id → the offers of Bank's book, each with `mark`, its state).

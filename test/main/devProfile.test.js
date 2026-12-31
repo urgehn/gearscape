@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { APP_FOLDER, PROFILE_ENV, PROFILE_MARK, isInstalledBuild, profileReport, useDevProfile } from '../../src/main/devProfile.js';
+import { APP_FOLDER, PROFILE_ENV, PROFILE_MARK, appIdOf, isInstalledBuild, profileReport, useDevProfile } from '../../src/main/devProfile.js';
 
 const WINDOWS = process.platform === 'win32';
 
@@ -182,10 +182,20 @@ describe('the profile of a development run', () => {
     expect(profileReport({ app, dir: null })).not.toMatch(/NORMAL profile/);
   });
 
-  it('goes by the name the app is installed under', () => {
+  // A notification makes a shortcut named after the running program, which is Electron in a development run.
+  // With the id of the installed app on it, Windows calls the installed app Electron from then on.
+  it('has an id of its own, so that Windows never takes it for the installed app', () => {
+    const installed = appIdOf(fakeApp({ isPackaged: true }), undefined);
+    expect(readFileSync(new URL('../../electron-builder.yml', import.meta.url), 'utf8')).toMatch(new RegExp(`^appId: ${installed}$`, 'm'));
+    for (const run of [[fakeApp(), true], [fakeApp(), undefined], [fakeApp({ isPackaged: true }), true]]) {
+      expect(appIdOf(...run)).toBe(`${installed}.dev`);
+    }
+    expect(readFileSync(new URL('../../src/main/index.js', import.meta.url), 'utf8')).toContain('app.setAppUserModelId(appIdOf(app));');
+  });
+
+  it('goes by the name the data of the installed app is stored under', () => {
     const file = (name) => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
     expect(JSON.parse(file('package.json')).productName).toBe(APP_FOLDER);
-    expect(file('electron-builder.yml')).toMatch(new RegExp(`^productName: ${APP_FOLDER}$`, 'm'));
   });
 
   it.runIf(WINDOWS)('refuses a drive that leads to a network folder', () => {

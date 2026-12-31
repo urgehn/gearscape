@@ -40,9 +40,9 @@ import {
 // The id of the sample account, which every sample of the Dashboard is of.
 const ACCOUNT = '-1234567890123456789';
 const OPEN_SETUP = '<button type="button" class="btn btn-primary btn-sm" data-action="open-slayer">Open setup</button>';
-const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in GearScape. The rest of the page is not affected.';
-const LIST_FAILED = 'The ready bosses could not be shown because of an error in GearScape. The rest of the page is not affected.';
-const NEXT_FAILED = 'The next steps could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in PvMCore. The rest of the page is not affected.';
+const LIST_FAILED = 'The ready bosses could not be shown because of an error in PvMCore. The rest of the page is not affected.';
+const NEXT_FAILED = 'The next steps could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 
 const render = (data, state = {}) => toString(dashboard.render(data, { now: NOW, ...state }));
 const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
@@ -213,7 +213,7 @@ describe('dashboard view', () => {
   it('dashboard: says on the card of a first start that accounts are hidden, with the way to them', () => {
     const hidden = dashboardData({ account: null, settings: appSettings({ hiddenAccountIds: ['7300000000000000001', 'rsn:legacy one'] }) });
 
-    expect(render(hidden)).toContain('<div class="connect-hidden">2 accounts GearScape knows are hidden and not shown. <button type="button" class="link" data-action="account-manage">Manage accounts</button></div>');
+    expect(render(hidden)).toContain('<div class="connect-hidden">2 accounts PvMCore knows are hidden and not shown. <button type="button" class="link" data-action="account-manage">Manage accounts</button></div>');
     // Settings that could not be loaded say nothing about hidden accounts.
     expect(render(dashboardData({ account: null, settings: null }))).not.toContain('connect-hidden');
   });
@@ -411,7 +411,7 @@ describe('dashboard view', () => {
     const missing = cardOf(render(dashboardData({ list })), 'Ready bosses');
     const notice = toString(listNotices(list));
     expect(notice).toContain('Some wiki data is not downloaded yet: Wiki gear tables, Item names. Rows may be incomplete.');
-    expect(notice).toContain('2 bosses could not be shown because of an error in GearScape.');
+    expect(notice).toContain('2 bosses could not be shown because of an error in PvMCore.');
     expect(missing).toContain(notice);
     expect(missing.indexOf(notice)).toBeLessThan(missing.indexOf('<section class="boss-row">'));
     // And none while nothing is missing.
@@ -629,7 +629,7 @@ describe('dashboard view', () => {
   it('says once after an update what is new, above everything else, and puts it away for good', async () => {
     const updated = appSettings({ installed: { version: pkg.version, builtAt: NOW - 1000, since: NOW, previous: null } });
     const markup = render(dashboardData({ settings: updated }));
-    expect(markup.indexOf(`GearScape is updated to ${pkg.version}`)).toBeGreaterThan(-1);
+    expect(markup.indexOf(`PvMCore is updated to ${pkg.version}`)).toBeGreaterThan(-1);
     expect(markup.indexOf('id="app-news"')).toBeLessThan(markup.indexOf('task-strip'));
     // Before an account is chosen as well.
     expect(render(dashboardData({ account: null, settings: updated }))).toContain('id="app-news"');

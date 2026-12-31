@@ -150,7 +150,7 @@ describe('the words of an alert', () => {
   it('never word a price that falls as something to buy', () => {
     const { title, body } = alertText(drop(1, 'falling'));
     expect(title).toBe('Item 1 fell 15% and is still falling');
-    expect(body.split('\n')).toEqual(['From about 1,000,000 to 846,000 gp within two days.', 'Not a reason to buy. GearScape tells you if it steadies.', 'About 40 trades an hour. High risk.']);
+    expect(body.split('\n')).toEqual(['From about 1,000,000 to 846,000 gp within two days.', 'Not a reason to buy. PvMCore tells you if it steadies.', 'About 40 trades an hour. High risk.']);
     expect(`${title} ${body.replace('Not a reason to buy', '')}`).not.toMatch(/buy|sell|profit|expected|ROI/i);
   });
 

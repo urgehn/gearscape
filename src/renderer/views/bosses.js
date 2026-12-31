@@ -66,7 +66,7 @@ const NO_ACCOUNT_TEXT = 'The bosses an account is ready for are listed here once
 const GROUPS = [['blockers', 'Missing'], ['unknowns', 'Unknown'], ['cautions', 'Watch out']];
 const POSITIVES_TITLE = 'In your favour';
 const NO_GEAR_TABLE = 'The wiki has no gear table for this boss.';
-const SETUP_FAILED = 'The setup of this boss could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const SETUP_FAILED = 'The setup of this boss could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -217,7 +217,7 @@ export function listNotices(list) {
   }${
     errors === 0
       ? ''
-      : html`<div class="note-box">${errors === 1 ? '1 boss' : `${formatNumber(errors)} bosses`} could not be shown because of an error in GearScape. The other rows are not affected.</div>`
+      : html`<div class="note-box">${errors === 1 ? '1 boss' : `${formatNumber(errors)} bosses`} could not be shown because of an error in PvMCore. The other rows are not affected.</div>`
   }`;
 }
 

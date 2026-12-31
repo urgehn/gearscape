@@ -137,7 +137,7 @@ export function whyNoMissing(view) {
 }
 
 const worthWords = ({ settings }) => `${formatGp(settings.minValue)} or more`;
-const cannotTell = (reason, isEarly = false) => `GearScape can't tell${isEarly ? ' yet' : ''}: ${reason[0].toLowerCase()}${reason.slice(1)}.`;
+const cannotTell = (reason, isEarly = false) => `PvMCore can't tell${isEarly ? ' yet' : ''}: ${reason[0].toLowerCase()}${reason.slice(1)}.`;
 const none = (view) => `None of your gear is worth ${worthWords(view)}.`;
 
 function noChangeText(view, filter) {
@@ -164,8 +164,8 @@ function noIdleText(view) {
   if (high.length === 0) return none(view);
   const seen = high.filter(({ key }) => view.items[key].use.state !== 'unknown').length;
   const have = `You have ${formatNumber(high.length)} ${high.length === 1 ? 'item' : 'items'} worth ${worthWords(view)}.`;
-  if (seen === 0) return `${have} GearScape knows of none of them whether you use it.`;
-  return seen === high.length ? `${have} GearScape saw ${seen === 1 ? 'it' : 'all of them'} in use.` : `${have} GearScape saw ${formatNumber(seen)} of them in use, and does not know of the rest.`;
+  if (seen === 0) return `${have} PvMCore knows of none of them whether you use it.`;
+  return seen === high.length ? `${have} PvMCore saw ${seen === 1 ? 'it' : 'all of them'} in use.` : `${have} PvMCore saw ${formatNumber(seen)} of them in use, and does not know of the rest.`;
 }
 
 function noLookText(view) {
@@ -173,7 +173,7 @@ function noLookText(view) {
   if (why !== null) return cannotTell(why);
   if (view.unread.includes('book')) return cannotTell('What you marked could not be read');
   if (view.premium && view.needs === 'failed') return cannotTell('Which bosses need your gear could not be worked out');
-  if (view.premium && view.needs !== 'ready') return 'GearScape is still working out which bosses need your gear.';
+  if (view.premium && view.needs !== 'ready') return 'PvMCore is still working out which bosses need your gear.';
   return idleUnknownText(view) ?? 'Nothing stands out right now.';
 }
 

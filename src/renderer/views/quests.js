@@ -45,7 +45,7 @@ const CHIP_SECTIONS = {
 };
 
 const NO_ACCOUNT_TEXT = 'The quests, diaries and Combat Achievements of an account are shown here once an account is connected.';
-const DETAIL_FAILED = 'This page could not be shown because of an error in GearScape. The rest of the view is not affected.';
+const DETAIL_FAILED = 'This page could not be shown because of an error in PvMCore. The rest of the view is not affected.';
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

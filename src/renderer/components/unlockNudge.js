@@ -14,5 +14,5 @@ const BUY_URL = 'https://urge.gumroad.com/l/gearscape';
 export function unlockNudge(what, extra = '') {
   const tryFirst = extra === '' ? '' : html`<div class="note-box">${extra}</div>`;
   const action = html`${tryFirst}<button type="button" class="btn" data-action="open-external" data-url="${BUY_URL}">Buy</button><div class="note-box">Already bought it? <button type="button" class="link" data-action="nav" data-view="settings">Enter your license key in Settings</button>. New here? <button type="button" class="link" data-action="nav" data-view="help">How unlocking works</button>.</div>`;
-  return emptyState(html`Unlock ${what}`, html`${what} is part of the paid version of GearScape.`, action);
+  return emptyState(html`Unlock ${what}`, html`${what} is part of the paid version of PvMCore.`, action);
 }

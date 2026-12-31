@@ -395,7 +395,7 @@ function ownGrids(call, roles) {
 }
 
 // The grid GearScape packs a whole trip in, where the wiki gives none for a setup.
-const TRIP_GRID = Object.freeze({ ...TOOL_GRID, label: 'Packed by GearScape', composed: true });
+const TRIP_GRID = Object.freeze({ ...TOOL_GRID, label: 'Packed by PvMCore', composed: true });
 // The words that name each combat class in a label ("Range Role", "Mage/Freezer Role").
 const CLASS_WORDS = { melee: ['melee'], ranged: ['ranged', 'range'], magic: ['magic', 'mage'] };
 // The page's inventories for a setup that has none (the rulings of part B, 6), in this order: the grid
@@ -1549,7 +1549,7 @@ export function checkSetup(result, given, call) {
   // the source the bank came from: the source decides how its time is worded.
   const has = (test) => reasons.some(([, entry]) => test(entry));
   if (isComposed(call) && has((entry) => ['VARIANT_DEFAULT', 'WIKI_TOP', 'WIKI_RANK', 'WIKI_EQUAL_ALT'].includes(entry.code))) {
-    fault('notes', 'the general setup of a skill, which GearScape puts together, is said to be an order of the wiki');
+    fault('notes', 'the general setup of a skill, which PvMCore puts together, is said to be an order of the wiki');
   }
   if (result.context?.bankKnown !== true && has((entry) => entry.code === 'VARIANT_DEFAULT')) {
     fault('variant reason', 'VARIANT_DEFAULT while the bank is not known');

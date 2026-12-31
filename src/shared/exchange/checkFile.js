@@ -58,7 +58,7 @@ export function checkFile({ accounts, unread, books }, { from, to, nameOf, world
     throw new TypeError('checkFile: expected two times, the first before the second and at most seven days apart');
   }
   if ([nameOf, worldAt, isShown].some((given) => typeof given !== 'function')) throw new TypeError('checkFile: nameOf, worldAt and isShown must be functions');
-  if (typeof version !== 'string' || version === '') throw new TypeError('checkFile: expected the version of GearScape');
+  if (typeof version !== 'string' || version === '') throw new TypeError('checkFile: expected the version of PvMCore');
   if (!Array.isArray(accounts) || accounts.some((account) => typeof account?.id !== 'string' || !Array.isArray(account.sights))) {
     throw new TypeError('checkFile: expected the sights of each account');
   }

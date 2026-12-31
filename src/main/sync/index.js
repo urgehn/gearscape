@@ -964,7 +964,7 @@ export function createSync({
   async function conceal(ids) {
     const saved = settings.get();
     const hidden = new Set([...saved.hiddenAccountIds, ...ids]);
-    if (hidden.size > MAX_HIDDEN) throw new RangeError(`GearScape keeps at most ${MAX_HIDDEN} hidden accounts`);
+    if (hidden.size > MAX_HIDDEN) throw new RangeError(`PvMCore keeps at most ${MAX_HIDDEN} hidden accounts`);
     const names = { ...saved.hiddenAccountNames };
     for (const id of ids) {
       const rsn = store.get(id)?.rsn;

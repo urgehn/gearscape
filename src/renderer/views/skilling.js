@@ -39,8 +39,8 @@ const CHOICES_TITLE = 'Setup for this skill';
 const MORE_PLACES = 'More places';
 const SHOW_GENERAL = 'Show the general setup';
 const NO_GEAR_TABLE = 'The wiki has no gear table for this boss.';
-const SKILL_FAILED = 'This skill could not be shown because of an error in GearScape. The other skills are not affected.';
-const SETUP_FAILED = 'The setup of this skill could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const SKILL_FAILED = 'This skill could not be shown because of an error in PvMCore. The other skills are not affected.';
+const SETUP_FAILED = 'The setup of this skill could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);

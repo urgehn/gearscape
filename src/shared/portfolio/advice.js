@@ -29,12 +29,12 @@ const NAMED = 3;
 // What a boss is to the player, in the order it is spoken of.
 const WANTED = Object.freeze({ focus: 'your focus', doing: "which you're doing", planned: 'which you plan to do', favourite: 'one of your favourites' });
 const BLIND = Object.freeze({
-  wilderness: "It's made for the Wilderness, and GearScape doesn't look there.",
-  skilling: "It's a skilling tool, and GearScape can't tell when you use one of those.",
+  wilderness: "It's made for the Wilderness, and PvMCore doesn't look there.",
+  skilling: "It's a skilling tool, and PvMCore can't tell when you use one of those.",
   collectible: "It's a collector's item, so not wearing it says little.",
-  plain: "It has no combat stats, so GearScape can't tell what you keep it for.",
+  plain: "It has no combat stats, so PvMCore can't tell what you keep it for.",
 });
-const BLIND_AMMO = "It gets used up, and GearScape can't see what's loaded in a quiver or a blowpipe.";
+const BLIND_AMMO = "It gets used up, and PvMCore can't see what's loaded in a quiver or a blowpipe.";
 const SCOPE = 'Only bosses and Slayer are looked at, not the Wilderness, skilling, clues or quests.';
 
 const daysWords = (count) => (count === 1 ? '1 day' : `${count} days`);
@@ -74,7 +74,7 @@ function lastUse({ lastWorn, lastFight }) {
 
 // → why it stays, or null
 function keepLine({ use, boughtDaysAgo, needs }, { idleDays }) {
-  if (use.state === 'worn') return 'You had it on when GearScape last looked.';
+  if (use.state === 'worn') return 'You had it on when PvMCore last looked.';
   if (use.state === 'often') return 'You often bring it to a fight.';
   if (use.state === 'recent') return `You ${lastUse(use).wasWorn ? 'wore it' : 'had it with you in a fight'} within the last ${idleDays} days.`;
   if (boughtDaysAgo !== null && boughtDaysAgo <= NEW_DAYS) return 'You only just bought it.';
@@ -95,7 +95,7 @@ function callFor({ use, needs, saved, today }) {
 // What is not known, or no longer sure, each as the end of a sentence.
 function gapsOf({ use, needs, isRenewing, unchecked, isRecorded, inTrade, sale, bankAgeMs }, { idleDays }) {
   return [
-    use.state === 'idle' && use.thin && `GearScape watched only ${use.windowWatched} of the last ${idleDays} days`,
+    use.state === 'idle' && use.thin && `PvMCore watched only ${use.windowWatched} of the last ${idleDays} days`,
     needs === null && "which bosses need it isn't known yet",
     needs !== null && isRenewing && 'which bosses need it is being checked again',
     unchecked.length > 0 && `${listed(unchecked)} could not be checked`,
@@ -138,7 +138,7 @@ function verdictOn(facts, settings) {
 
   const but = callFor(facts) ?? gapsOf(facts, settings)[0] ?? (isDear(sale) ? lossWords(sale) : null);
   if (but !== null) return { state: 'review', line: `Not seen in use lately, but ${but}.` };
-  return { state: 'sell', line: "Not seen in use lately, and GearScape wouldn't pick it for any boss it checked." };
+  return { state: 'sell', line: "Not seen in use lately, and PvMCore wouldn't pick it for any boss it checked." };
 }
 
 // --- the reasons -----------------------------------------------------------------------------------
@@ -155,8 +155,8 @@ function useReason({ use, today }, { idleDays }) {
   const lastSeen = day === null ? null : `Last seen ${wasWorn ? 'worn' : 'with you in a fight'} on ${shortDay(day, today)}.`;
   if (state === 'idle') {
     return con(lastSeen === null
-      ? `Not seen in use on any of the ${daysWords(use.watchedDays)} GearScape watched since ${shortDay(watchedFrom(use), today)}.`
-      : `${lastSeen} GearScape watched ${use.windowWatched} of the last ${idleDays} days.`);
+      ? `Not seen in use on any of the ${daysWords(use.watchedDays)} PvMCore watched since ${shortDay(watchedFrom(use), today)}.`
+      : `${lastSeen} PvMCore watched ${use.windowWatched} of the last ${idleDays} days.`);
   }
   if (state === 'unknown') return lastSeen === null ? null : fact(lastSeen);
   if (state === 'recent') return pro(lastSeen);
@@ -170,11 +170,11 @@ const boughtWords = (daysAgo) => (daysAgo <= 0 ? 'Bought today.' : daysAgo === 1
 // That no boss needed it from a bank that has changed since says nothing: what was better may be gone.
 function needReasons({ needs, isRenewing }) {
   if (needs === null || (needs.length === 0 && isRenewing)) return [];
-  if (needs.length === 0) return [con("From your bank, GearScape wouldn't pick it for any boss it checked, or for Slayer.")];
+  if (needs.length === 0) return [con("From your bank, PvMCore wouldn't pick it for any boss it checked, or for Slayer.")];
   return [['worn', 'wear'], ['brought', 'bring']]
     .map(([how, verb]) => [verb, needs.filter((need) => need.how === how).map(({ name }) => name)])
     .filter(([, names]) => names.length > 0)
-    .map(([verb, names]) => pro(`From your bank, GearScape would ${verb} it for ${listed(names)}.`));
+    .map(([verb, names]) => pro(`From your bank, PvMCore would ${verb} it for ${listed(names)}.`));
 }
 
 function saleReasons(sale) {
@@ -218,11 +218,11 @@ function tooEarly({ use, today }, { idleDays }) {
   if (lacks === 'off') return 'Noting which gear you use is turned off.';
   if (lacks === 'new') {
     return first === null
-      ? "GearScape hasn't noted anything about its use yet. That starts when you play with RuneLite and GearScape open."
-      : `GearScape has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(judgedFrom(use, idleDays), today)}.`;
+      ? "PvMCore hasn't noted anything about its use yet. That starts when you play with RuneLite and PvMCore open."
+      : `PvMCore has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(judgedFrom(use, idleDays), today)}.`;
   }
   // Also where the plugin leaves out a part of it every time: the player may well have played.
-  if (lacks === 'stopped') return "GearScape hasn't had a full look at what you wear and carry for over a week.";
+  if (lacks === 'stopped') return "PvMCore hasn't had a full look at what you wear and carry for over a week.";
   const fought = `You were seen fighting on ${windowFights === 0 ? 'none' : windowFights} of the last ${idleDays} days`;
   return lacks === 'fights'
     ? `${fought}. It takes at least ${PROOF_DAYS}.`
@@ -233,7 +233,7 @@ function tooEarly({ use, today }, { idleDays }) {
 // than setups that were not read.
 function noSetup(saved) {
   if (saved === null) return "Your RuneLite setups weren't read.";
-  return saved.length === 0 ? 'GearScape knows of no RuneLite setup with it.' : null;
+  return saved.length === 0 ? 'PvMCore knows of no RuneLite setup with it.' : null;
 }
 
 function missingOf(facts, settings) {

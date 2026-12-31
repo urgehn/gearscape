@@ -45,7 +45,7 @@ const BOSS_STATES = [['ready', 'Ready', 'badge-green'], ['caution', 'Caution', '
 // Written out in full: the stylesheet check looks for each class name in the source.
 const DEPTH_CLASSES = ['goal-depth-1', 'goal-depth-2', 'goal-depth-3'];
 const OTHER_REWARDS = (n) => `Other rewards (${n})`;
-const SETUP_FAILED = 'The setup of this step could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const SETUP_FAILED = 'The setup of this step could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 const NO_GEAR_TABLE = 'The wiki has no gear table for this boss.';
 // Without one of these two the main process builds no setup, whatever the wiki has.
 const SETUP_SOURCES = ['gear-tables', 'equipment'];

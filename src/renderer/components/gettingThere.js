@@ -35,7 +35,7 @@ const UNDO = 'Undo';
 // The control of a place whose route has no other way, but the section's opening words or closing
 // notes: "Other ways (0)" would read as an empty list.
 const NOTES_LABEL = 'Wiki notes';
-const FAILED = 'Getting there could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const FAILED = 'Getting there could not be shown because of an error in PvMCore. The rest of the page is not affected.';
 
 // The status of a way, as a dot and a word (L§1: never by colour alone). Written out in full: the
 // stylesheet check looks for each class name in the source.

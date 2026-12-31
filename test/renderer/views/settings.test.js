@@ -85,7 +85,7 @@ describe('settings view', () => {
     const CHECKBOX = /<input type="checkbox" data-input="slayer-auto-open"([^>]*)>/;
     const EXPLAINED =
       'With the Account Data Exporter plugin a new task is seen within seconds and the view opens by itself. ' +
-      'A task read from RuneLite&#39;s own settings can be up to five minutes old, so GearScape then shows a banner and leaves the view alone.';
+      'A task read from RuneLite&#39;s own settings can be up to five minutes old, so PvMCore then shows a banner and leaves the view alone.';
 
     it('settings view: the Slayer card shows the setting and says what happens for each source', () => {
       const on = card(render(settingsData()), 'Slayer');
@@ -304,7 +304,7 @@ describe('settings view', () => {
       expect(at('id="settings-wilderness-limit"')).toBeGreaterThan(at(help[1]));
       expect(at(help[2])).toBeGreaterThan(at('id="settings-wilderness-limit"'));
       // No sentence of its own: every text of the section is a label, an option or a reason line.
-      expect(section.replace(/<span class="reason-text">[^<]*<\/span>/g, '')).not.toMatch(/GearScape|wiki says/i);
+      expect(section.replace(/<span class="reason-text">[^<]*<\/span>/g, '')).not.toMatch(/PvMCore|wiki says/i);
 
       // Between the Slayer card and the wiki data.
       const markup = render(settingsData());
@@ -585,7 +585,7 @@ describe('the Wiki data section', () => {
 describe('the About section', () => {
   it('shows the version of the app', () => {
     expect(version).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
-    expect(card(render(settingsData()), 'About')).toContain(`<div class="setting-line"><strong>GearScape ${version}</strong></div>`);
+    expect(card(render(settingsData()), 'About')).toContain(`<div class="setting-line"><strong>PvMCore ${version}</strong></div>`);
   });
 
   it('says when it was updated, and behind a fold what each version brought', () => {
@@ -841,7 +841,7 @@ describe('the Accounts section', () => {
 
     // Its head takes the keyboard focus when the account menu leads here.
     expect(render(withAccounts())).toContain('<div class="card-header" id="settings-accounts-title" tabindex="-1"><div class="card-title">Accounts</div></div>');
-    expect(markup).toContain('<span>2 of 5 accounts shown in GearScape</span>');
+    expect(markup).toContain('<span>2 of 5 accounts shown in PvMCore</span>');
     expect(markup).toContain('A hidden account is left out of the account menu, is never shown by itself and is not synced.');
     expect(markup).toContain('<span class="settings-sub">Hidden (3)</span><button type="button" class="btn btn-sm" id="settings-show-all" data-action="accounts-show-all">Show all</button>');
     // By name, the name kept with it, else the one in its id.
@@ -859,7 +859,7 @@ describe('the Accounts section', () => {
     expect(one).not.toContain('accounts-show-all');
 
     const none = section(withAccounts({ settings: appSettings() }));
-    expect(none).toContain('<span>2 of 2 accounts shown in GearScape</span>');
+    expect(none).toContain('<span>2 of 2 accounts shown in PvMCore</span>');
     expect(none).not.toContain('settings-hidden');
     expect(none).not.toContain('Show again');
   });
@@ -872,13 +872,13 @@ describe('the Accounts section', () => {
     expect(section(withAccounts({ accounts: [summary({ id: MAIN, rsn: 'Test Main' })] }))).not.toContain(button);
   });
 
-  it('has a box "Show in GearScape" for every account it knows behind "Choose accounts", by name, ticked for those it shows', () => {
+  it('has a box "Show in PvMCore" for every account it knows behind "Choose accounts", by name, ticked for those it shows', () => {
     const closed = section(withAccounts());
     expect(closed).toContain('id="fold-account-list" data-action="fold" data-fold="account-list" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Choose accounts (5)</button>');
     expect(checks(closed)).toEqual([]);
 
     const open = section(withAccounts(), opened('account-list'));
-    expect(open).toContain('<fieldset class="settings-account-checks"><legend class="settings-sub">Show in GearScape</legend>');
+    expect(open).toContain('<fieldset class="settings-account-checks"><legend class="settings-sub">Show in PvMCore</legend>');
     expect(checks(open)).toEqual([
       ['Alt Account', ALT, 'false', false],
       ['Iron Tester', IRON, 'true', true],
@@ -894,7 +894,7 @@ describe('the Accounts section', () => {
   it('counts an account that is in both lists, for a moment while it is hidden, once and as hidden', () => {
     const markup = section(withAccounts({ settings: appSettings({ hiddenAccountIds: [IRON], hiddenAccountNames: { [IRON]: 'Iron Tester' } }) }), opened('account-list'));
 
-    expect(markup).toContain('<span>1 of 2 accounts shown in GearScape</span>');
+    expect(markup).toContain('<span>1 of 2 accounts shown in PvMCore</span>');
     expect(checks(markup)).toEqual([
       ['Iron Tester', IRON, 'false', false],
       ['Test Main', MAIN, 'true', true],
@@ -976,10 +976,10 @@ describe('the Accounts section', () => {
 
     // The main process keeps at most 500 hidden accounts and refuses a change past that as a whole.
     it('says so when the main process refused to hide accounts, until the next change of the accounts', async () => {
-      const refused = new Error("Error invoking remote method 'gs:accounts:hide': RangeError: GearScape keeps at most 500 hidden accounts");
+      const refused = new Error("Error invoking remote method 'gs:accounts:hide': RangeError: PvMCore keeps at most 500 hidden accounts");
       const failing = { accounts: { hide: vi.fn(async () => { throw refused; }), show: vi.fn(async () => null) } };
       const ctx = fakeContext(vi, { api: failing, data: withAccounts() });
-      const note = '<div class="form-message"><span class="form-error" role="alert">Nothing was hidden: GearScape keeps at most 500 hidden accounts. Show some of them again first.</span></div>';
+      const note = '<div class="form-message"><span class="form-error" role="alert">Nothing was hidden: PvMCore keeps at most 500 hidden accounts. Show some of them again first.</span></div>';
 
       await expect(settingsView.actions['accounts-hide-others'](ctx)).rejects.toBe(refused);
       expect(ctx.state.hideRefused).toBe(true);

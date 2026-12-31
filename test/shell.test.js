@@ -37,11 +37,12 @@ function codeOf(file) {
 }
 
 describe('package metadata', () => {
-  it('names the app GearScape, with the version its list of releases begins with', () => {
+  it('keeps the name the data of the app is stored under, with the version its list of releases begins with', () => {
     const pkg = require(fromRoot('package.json'));
 
     // These two decide where the installed app keeps its data: app.getName() reads
     // the bundled package.json, so a change here orphans %AppData%\GearScape.
+    // The name people see, PvMCore, is the productName of electron-builder.yml.
     expect(pkg.name).toBe('gearscape');
     expect(pkg.productName).toBe('GearScape');
     expect(pkg.version).toBe(require(fromRoot('src/shared/releases.json'))[0].version);

@@ -12,10 +12,10 @@ describe('another save than the own one of the account', () => {
     [of('experience'), OTHER],
     [of('hardcore-on-main'), OTHER],
     [of('two-names'), 'Two of your accounts had the name Test Main. Is this one playing now?'],
-    [of('first-sight', { isKnown: false }), "GearScape hasn't seen Test Main before and can't tell whose save this is yet."],
-    [of('first-sight'), "GearScape can't tell yet if RuneLite shows Test Main's own save, so nothing of it is counted here."],
-    [of('in-doubt'), "GearScape can't tell yet if RuneLite shows Test Main's own save, so nothing of it is counted here."],
-    [of('no-experience'), "RuneLite doesn't show Test Main's experience yet, so GearScape waits with it."],
+    [of('first-sight', { isKnown: false }), "PvMCore hasn't seen Test Main before and can't tell whose save this is yet."],
+    [of('first-sight'), "PvMCore can't tell yet if RuneLite shows Test Main's own save, so nothing of it is counted here."],
+    [of('in-doubt'), "PvMCore can't tell yet if RuneLite shows Test Main's own save, so nothing of it is counted here."],
+    [of('no-experience'), "RuneLite doesn't show Test Main's experience yet, so PvMCore waits with it."],
   ])('is told by why it is none, %o', (otherSave, text) => {
     expect(otherSaveText(otherSave)).toBe(text);
     expect(toString(otherSaveLine(otherSave, {}))).toContain(toString([text]).replaceAll("'", '&#39;'));
@@ -36,7 +36,7 @@ describe('another save than the own one of the account', () => {
   // Where a character that was never seen plays is asked in the same breath, and the answer says both.
   it('has none where the page asks something that settles it too', () => {
     const markup = toString(otherSaveLine(of('first-sight', { canClaim: true, isKnown: false }), {}, { isAsked: true }));
-    expect(markup).toContain("GearScape hasn't seen Test Main before".replace("'", '&#39;'));
+    expect(markup).toContain("PvMCore hasn't seen Test Main before".replace("'", '&#39;'));
     expect(markup).not.toContain('<button');
   });
 
@@ -73,7 +73,7 @@ describe('the word of the player that it is their own', () => {
 describe('a bank that was kept out as an old copy', () => {
   it('is told with what brings it in, and no other part is', () => {
     expect(leftOutText(['inventory', 'bank'])).toBe(
-      'Your bank may be from another save, such as a League, so GearScape waits for a new look. Open your bank in RuneLite with GearScape running.',
+      'Your bank may be from another save, such as a League, so PvMCore waits for a new look. Open your bank in RuneLite with PvMCore running.',
     );
     for (const parts of [[], ['skills'], null, undefined]) expect(leftOutText(parts)).toBe('');
   });

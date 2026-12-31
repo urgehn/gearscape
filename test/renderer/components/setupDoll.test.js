@@ -229,7 +229,7 @@ describe('From my bank', () => {
       expect(sentencesIn(card), slot).toEqual([sentence(primary), ...warnings.map(sentence)]);
     }
     // The ammunition carries its warning; its details do not come with it.
-    expect(sentencesIn(cardOf(markup, 'tip-doll-ammo'))[1]).toBe('GearScape has not checked that Rune crossbow can fire Ruby bolts (e).');
+    expect(sentencesIn(cardOf(markup, 'tip-doll-ammo'))[1]).toBe('PvMCore has not checked that Rune crossbow can fire Ruby bolts (e).');
     expect(cardOf(markup, 'tip-doll-ammo')).not.toContain('Wiki note:');
   });
 

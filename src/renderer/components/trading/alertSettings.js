@@ -8,7 +8,7 @@ import { button, field } from './parts.js';
 const CONFIDENCE_WORDS = { medium: 'Medium or high', high: 'High only' };
 const TESTED = {
   shown: 'Test alert sent. If you did not see it, look in the notification centre, and check that Do not disturb is off.',
-  failed: 'Windows did not show it. Turn on notifications for GearScape under Settings, System, Notifications in Windows.',
+  failed: 'Windows did not show it. Turn on notifications for PvMCore under Settings, System, Notifications in Windows.',
 };
 
 const FIELDS = [
@@ -50,7 +50,7 @@ const choice = (id, label, options, chosen) => html`<label class="getrade-filter
 export function alertSettings(alerts, state) {
   const draft = state.alertDraft ?? {};
   const shown = (key) => draft[key] ?? shownValue(key, alerts[key]);
-  return html`<section class="card getrade-alerts"><div class="getrade-best-top"><h2 class="card-title">${alerts.enabled ? 'Alerts are on' : 'Alerts are off'}</h2>${button('alert-toggle', alerts.enabled ? 'Turn off' : 'Turn on', { primary: !alerts.enabled })}</div><p>GearScape tells you when a trade passes every check, brings the least profit you set under Find trades, and stays within your limits below. You get a Windows notification and a notice on the page you are on, also while GearScape is minimised.</p><p>${alerts.drops ? 'You also hear of items whose price fell unusually far, and again if one steadies. A fall is not a reason to buy.' : 'You do not hear of prices that fell.'} ${button('alert-drops', alerts.drops ? 'Turn off price drops' : 'Turn on price drops', { small: true })}</p><p class="getrade-hint">Nothing is checked while GearScape is closed. You hear of the same chance once, and again only if it went away and came back after at least 4 hours. While alerts are on, GearScape asks the OSRS Wiki for prices as often as you choose here.</p><div class="getrade-filters" role="group" aria-label="Limits of the alerts">${[
+  return html`<section class="card getrade-alerts"><div class="getrade-best-top"><h2 class="card-title">${alerts.enabled ? 'Alerts are on' : 'Alerts are off'}</h2>${button('alert-toggle', alerts.enabled ? 'Turn off' : 'Turn on', { primary: !alerts.enabled })}</div><p>PvMCore tells you when a trade passes every check, brings the least profit you set under Find trades, and stays within your limits below. You get a Windows notification and a notice on the page you are on, also while PvMCore is minimised.</p><p>${alerts.drops ? 'You also hear of items whose price fell unusually far, and again if one steadies. A fall is not a reason to buy.' : 'You do not hear of prices that fell.'} ${button('alert-drops', alerts.drops ? 'Turn off price drops' : 'Turn on price drops', { small: true })}</p><p class="getrade-hint">Nothing is checked while PvMCore is closed. You hear of the same chance once, and again only if it went away and came back after at least 4 hours. While alerts are on, PvMCore asks the OSRS Wiki for prices as often as you choose here.</p><div class="getrade-filters" role="group" aria-label="Limits of the alerts">${[
     choice('alert-minutes', 'Look every', ALERT_MINUTES.map((minutes) => [minutes, `${minutes} minutes`]), shown('minutes')),
     ...FIELDS.map(({ id, key, label }) => field({ id, label, value: shown(key), enter: 'alert-apply' })),
     choice('alert-confidence', 'Confidence', ALERT_CONFIDENCE.map((level) => [level, CONFIDENCE_WORDS[level]]), shown('minConfidence')),

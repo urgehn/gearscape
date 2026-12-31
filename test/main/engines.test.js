@@ -2410,7 +2410,7 @@ describe('engines: the Slayer task', () => {
     const first = await engines.setup(id, ask(BLUE_DRAGONS));
     // From the bank GearScape packs the trip of the general table, with the account's Sharks (trip.js).
     const sharks = (result) => result.inventories[0].cells.filter((cell) => cell?.status === 'trip' && cell.chosen.wikiName === 'Shark').length;
-    expect(first.result.inventories[0].label).toBe('Packed by GearScape');
+    expect(first.result.inventories[0].label).toBe('Packed by PvMCore');
     expect(sharks(first.result)).toBeGreaterThan(0);
 
     store.byId.set(id, afterKill(account, { stack: SHARK }));
@@ -4126,7 +4126,7 @@ describe('engines: the skills', () => {
     }
   });
 
-  it('engines: a composed table is shown as one of GearScape, and none of its sentences speaks of a choice of the wiki', async () => {
+  it('engines: a composed table is shown as one of PvMCore, and none of its sentences speaks of a choice of the wiki', async () => {
     const { engines, id, settings } = skilling();
     for (const mode of MODES) {
       settings.mode = mode;

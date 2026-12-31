@@ -136,8 +136,8 @@ describe('release workflow wiring', () => {
     expect(r).toContain('RELEASE_TYPE" = prerelease');
     expect(r).toContain('--prerelease');
     // All three assets, including the channel-matched update file (beta.yml / latest.yml).
-    expect(r).toContain('out/GearScape-Setup.exe');
-    expect(r).toContain('out/GearScape-Setup.exe.blockmap');
+    expect(r).toContain('out/PvMCore-Setup.exe');
+    expect(r).toContain('out/PvMCore-Setup.exe.blockmap');
     expect(r).toContain('out/${CHANNEL}.yml');
     // Exactly one create across the whole workflow — no second publisher anywhere.
     expect((allRun.match(/gh release create/g) || []).length).toBe(1);

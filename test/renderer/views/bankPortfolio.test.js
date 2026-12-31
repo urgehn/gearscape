@@ -32,7 +32,7 @@ describe('a plugin that is missing', () => {
 
   it('is asked for once, for what is worn and for what is used', () => {
     const text = plain(render(gearView({ held: { bank: [[WHIP]] }, ...unseen })));
-    expect(text).toContain(`${PLUGIN} It also shows GearScape which gear you use.`);
+    expect(text).toContain(`${PLUGIN} It also shows PvMCore which gear you use.`);
     expect(text.match(/Account Data Exporter/g)).toHaveLength(1);
   });
 
@@ -129,7 +129,7 @@ describe('the top of the page', () => {
   it('says so where there are no prices, or nothing was written down yet', () => {
     expect(paidLine(render(gearView({ latest: null, past: null })))).toBe("You paid 605M for 6 items. What they are worth now isn't known without prices.");
     const none = render(gearView(nothingWritten));
-    expect(paidLine(none)).toBe('No purchase prices yet. GearScape writes down what you buy from now on. You can add what you paid before.');
+    expect(paidLine(none)).toBe('No purchase prices yet. PvMCore writes down what you buy from now on. You can add what you paid before.');
     expect(none).toContain('id="gear-add-prices" data-action="gear-filter" data-filter="missing"');
     expect(paidLine(render(gearView({ book: null, unread: ['book'] })))).toBe('');
   });
@@ -198,9 +198,9 @@ describe('the top of the page', () => {
 
   it('names what could not be read and what that leaves unknown', () => {
     const text = (over) => plain(render(gearView(over)));
-    expect(text({ book: null, unread: ['book'] })).toContain('GearScape could not read your purchases and marks, so what you paid is unknown and there is nothing under Worth a look.');
-    expect(text({ use: null, unread: ['use'] })).toContain('GearScape could not read the days you used your gear, so its use is unknown.');
-    expect(text({ trades: null, unread: ['trades'] })).toContain('GearScape could not read My Trades, so purchases recorded there are missing.');
+    expect(text({ book: null, unread: ['book'] })).toContain('PvMCore could not read your purchases and marks, so what you paid is unknown and there is nothing under Worth a look.');
+    expect(text({ use: null, unread: ['use'] })).toContain('PvMCore could not read the days you used your gear, so its use is unknown.');
+    expect(text({ trades: null, unread: ['trades'] })).toContain('PvMCore could not read My Trades, so purchases recorded there are missing.');
   });
 
   it('says what is still being worked out, and what could not be', () => {
@@ -220,8 +220,8 @@ describe('the top of the page', () => {
   it('says once, in a box and in place of how far the noting has come, that RuneLite shows another save of this character', () => {
     const markup = elsewhere(LEAGUE);
     expect(count(markup, 'RuneLite shows another save of Test Main, so nothing of it is counted here.</span></div>')).toBe(1);
-    expect(plain(markup)).not.toContain('GearScape started noting');
-    expect(plain(elsewhere(false))).toContain('GearScape started noting');
+    expect(plain(markup)).not.toContain('PvMCore started noting');
+    expect(plain(elsewhere(false))).toContain('PvMCore started noting');
     expect(elsewhere(false)).not.toContain('another save');
   });
 
@@ -238,8 +238,8 @@ describe('the top of the page', () => {
   it('asks for no plugin meanwhile', () => {
     const view = gearView({ use: emptyUse(), leftOut: null, held: { bank: [[WHIP]] } });
     const shown = (otherSave) => render({ ...view, watch: { ...view.watch, otherSave } });
-    expect(shown(false)).toContain('It also shows GearScape which gear you use.');
-    expect(shown(LEAGUE)).not.toContain('It also shows GearScape');
+    expect(shown(false)).toContain('It also shows PvMCore which gear you use.');
+    expect(shown(LEAGUE)).not.toContain('It also shows PvMCore');
     expect(shown(LEAGUE)).toContain('RuneLite shows another save of Test Main');
   });
 
@@ -259,7 +259,7 @@ describe('the top of the page', () => {
 
   it('has the line on the recording, with the way to turn it on', () => {
     expect(render(gearView())).not.toContain('gear-watch-line');
-    expect(plain(render(gearView(nothingNoted)))).toContain('GearScape started noting which days you use your gear today. From 11 Nov');
+    expect(plain(render(gearView(nothingNoted)))).toContain('PvMCore started noting which days you use your gear today. From 11 Nov');
     expect(render(gearView({ settings: { ...PORTFOLIO_DEFAULTS, watch: false } }))).toContain('id="gear-watch-on" data-action="gear-watch-on"');
   });
 });
@@ -270,7 +270,7 @@ describe('worth a look', () => {
   it('names the gear with its reason, its badge and its value, the way to it by its name', () => {
     const markup = render(gearView());
     expect(rows(markup)).toEqual([
-      "Berserker ring Consider selling Not seen in use lately, and GearScape wouldn't pick it for any boss it checked. 2M",
+      "Berserker ring Consider selling Not seen in use lately, and PvMCore wouldn't pick it for any boss it checked. 2M",
       'Dragon claws × 2 Review You can wear one. The other is worth 40M. 80M',
     ]);
     expect(markup).toContain('id="gear-look-dragon-claws" data-action="gear-open" data-key="dragon claws" data-from="look"');
@@ -279,7 +279,7 @@ describe('worth a look', () => {
   it('has without premium the valuable gear that was not seen in use, with no advice to sell', () => {
     expect(rows(render(gearView({ access: 'free' })))).toEqual([
       'Dragon claws × 2 Last seen with you in a fight on 6 Sep 2026. 80M',
-      'Berserker ring Not seen in use on any of the 38 days GearScape watched since 5 Sep 2026. 2M',
+      'Berserker ring Not seen in use on any of the 38 days PvMCore watched since 5 Sep 2026. 2M',
     ]);
   });
 
@@ -313,7 +313,7 @@ describe('the filters over the list', () => {
     expect(markup).not.toContain('class="slot-title"');
     expect(count(markup, 'class="gear-slot item-card"')).toBe(8);
     const empty = render(gearView(nothingNoted), { gearFilter: 'idle' });
-    expect(empty).toContain("GearScape can&#39;t tell yet: from 11 Nov.");
+    expect(empty).toContain("PvMCore can&#39;t tell yet: from 11 Nov.");
     expect(count(empty, 'class="gear-slot item-card"')).toBe(0);
   });
 
@@ -417,13 +417,13 @@ describe('what was bought and sold', () => {
     expect(said({ market: null, earned: null })).toBe('Not counted, market not known');
   });
 
-  it('says what GearScape is not sure of', () => {
+  it('says what PvMCore is not sure of', () => {
     expect(rowsOf(render(deals([{ ...sold, state: 'twice' }])))[0]).toContain('May be there twice.');
-    expect(rowsOf(render(deals([{ ...sold, state: 'missing' }])))[0]).toContain('More may have gone through after GearScape last looked.');
+    expect(rowsOf(render(deals([{ ...sold, state: 'missing' }])))[0]).toContain('More may have gone through after PvMCore last looked.');
   });
 
   it('says when there are none yet, and how many there are when not all are listed', () => {
-    expect(plain(render(deals([])))).toContain('None yet. GearScape writes down what you buy and sell on the Grand Exchange while RuneLite and GearScape are both open.');
+    expect(plain(render(deals([])))).toContain('None yet. PvMCore writes down what you buy and sell on the Grand Exchange while RuneLite and PvMCore are both open.');
     expect(plain(render(deals(Array(6).fill(sold), 900), open))).toContain('These are the newest 6 of 900.');
   });
 
@@ -482,7 +482,7 @@ describe('limits and alerts', () => {
     expect(markup).toMatch(/id="gear-min-value"[^>]*value="1,000,000"/);
     expect(markup).toContain('<option value="30" selected>30 days</option>');
     expect(markup).toMatch(/<input type="checkbox" id="gear-alerts" data-input="gear-alerts">/);
-    expect(plain(markup)).toContain('GearScape looks at what you wear, and at what you carry in a fight. Of your gear it notes the days only, on this computer.');
+    expect(plain(markup)).toContain('PvMCore looks at what you wear, and at what you carry in a fight. Of your gear it notes the days only, on this computer.');
   });
 
   it('have the alerts and their limits with premium alone', () => {
@@ -522,7 +522,7 @@ describe('an account that gets no prices', () => {
   it.each([['hardcore', 'premium'], ['hardcore', 'free'], ['unknown', 'premium'], ['unknown', 'ironman']])('says why (%s, %s), and draws no figure in its place', (market, access) => {
     const markup = render(view(market, { access }));
     const text = plain(markup.split('<section class="gear-fold')[0]).replace('so it shows no prices until you choose', '');
-    expect(text).toContain(market === 'hardcore' ? 'GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.' : 'Where does Test Main play?');
+    expect(text).toContain(market === 'hardcore' ? 'PvMCore has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.' : 'Where does Test Main play?');
     expect(NOT_THERE.filter((word) => text.includes(word))).toEqual([]);
     expect(figure(markup, 'Not seen in use')).toBeNull();
     expect(markup).not.toMatch(/value-bar|gs-price|gear-paid|class="gear-lines"|gear-look/);
@@ -561,7 +561,7 @@ describe('an account that gets no prices', () => {
   });
 
   it('says what could not be read all the same', () => {
-    expect(plain(render(view('hardcore', { book: null, unread: ['book'] })))).toContain('GearScape could not read your purchases and marks');
+    expect(plain(render(view('hardcore', { book: null, unread: ['book'] })))).toContain('PvMCore could not read your purchases and marks');
   });
 
   it('keeps the question open, says what came of an answer, and says nothing to an account that has prices', () => {

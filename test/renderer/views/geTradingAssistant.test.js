@@ -693,7 +693,7 @@ describe('the alerts', () => {
     const { text, markup } = await page({}, { tradingTab: 'alerts' });
     expect(text()).toContain('Alerts are on');
     expect(text()).toContain('A fall is not a reason to buy.');
-    expect(text()).toContain('Nothing is checked while GearScape is closed');
+    expect(text()).toContain('Nothing is checked while PvMCore is closed');
     expect(inputOf(markup(), 'alert-minutes')).not.toBe('');
   });
 
@@ -753,7 +753,7 @@ describe('the alerts that were sent', () => {
 
   it('are listed on their tab, the newest first, each a way to its item', async () => {
     const { ctx, desk, text, markup, act } = await page({}, { tradingTab: 'alerts' });
-    expect(text()).toContain('None since GearScape was started.');
+    expect(text()).toContain('None since PvMCore was started.');
     desk.noteAlert(ID, alertOf(steady, NOW - 20 * MINUTE));
     desk.noteAlert(ID, alertOf((await desk.view(ID)).best.best, NOW - MINUTE));
     await ctx.reload();

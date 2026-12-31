@@ -59,7 +59,7 @@ describe('accountMenu', () => {
     const markup = draw(data({ accounts: [] }), 'the way to add one');
     expect(markup).toBe(
       '<div class="account-menu" role="group" aria-label="Account shown"><div class="account-menu-title">Account shown</div>' +
-        '<div class="account-menu-status">No account is known yet. GearScape shows the account logged in to RuneLite, or one you add by name.</div>the way to add one</div>',
+        '<div class="account-menu-status">No account is known yet. PvMCore shows the account logged in to RuneLite, or one you add by name.</div>the way to add one</div>',
     );
     expect(choices(markup)).toEqual([]);
     expect(markup).not.toContain('data-input');
@@ -123,15 +123,15 @@ describe('the controls of the menu', () => {
 // the menu itself, and the way to the accounts that were removed.
 describe('removing an account', () => {
   const REMOVE = /<button type="button" class="account-remove" id="account-remove-([\w-]+)" data-action="account-remove-ask" data-id="([^"]*)" aria-label="([^"]*)" title="([^"]*)"><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg><\/button>/g;
-  const QUESTION = 'It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, the days you used your gear and the Grand Exchange offers GearScape saw stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.';
+  const QUESTION = 'It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, the days you used your gear and the Grand Exchange offers PvMCore saw stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.';
 
   it('gives each account a control that removes it, named for a screen reader, beside its way to choose it', () => {
     const markup = draw(data());
     const controls = [...markup.matchAll(REMOVE)].map(([, part, id, label, title]) => [part, id, label, title]);
 
     expect(controls).toEqual([
-      ['_2d1234567890123456789', MAIN, 'Remove Test Main from GearScape', 'Remove Test Main from GearScape'],
-      ['rsn_3airon_20tester', IRON, 'Remove Iron Tester from GearScape', 'Remove Iron Tester from GearScape'],
+      ['_2d1234567890123456789', MAIN, 'Remove Test Main from PvMCore', 'Remove Test Main from PvMCore'],
+      ['rsn_3airon_20tester', IRON, 'Remove Iron Tester from PvMCore', 'Remove Iron Tester from PvMCore'],
     ]);
     // Each in the row of its account, after the way to choose it. Following RuneLite has none.
     expect(markup).toMatch(/<div class="account-row"><button type="button" class="account-choice" id="account-use-rsn_3airon_20tester"[^>]*>Iron Tester<\/button><button type="button" class="account-remove" id="account-remove-rsn_3airon_20tester"/);
@@ -170,7 +170,7 @@ describe('removing an account', () => {
 
     expect(markup).not.toContain('<img');
     expect(markup).toContain(`Remove <strong>${escapeHtml(HOSTILE)}</strong>?`);
-    expect(markup).toContain(`aria-label="Remove ${escapeHtml(HOSTILE)} from GearScape"`);
+    expect(markup).toContain(`aria-label="Remove ${escapeHtml(HOSTILE)} from PvMCore"`);
   });
 
   it('leads to the accounts in Settings at its foot, and says how many are hidden', () => {
@@ -186,7 +186,7 @@ describe('removing an account', () => {
 
     expect(markup).toBe(
       '<div class="account-menu" role="group" aria-label="Account shown"><div class="account-menu-title">Account shown</div>' +
-        '<div class="account-menu-status">Every account GearScape knows is hidden. Show one again under Manage accounts, or add one by name.</div>' +
+        '<div class="account-menu-status">Every account PvMCore knows is hidden. Show one again under Manage accounts, or add one by name.</div>' +
         'the way to add one<button type="button" class="link account-menu-manage" id="account-manage" data-action="account-manage">Manage accounts (2 hidden)</button></div>',
     );
     expect(choices(markup)).toEqual([]);
