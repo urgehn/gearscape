@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
 import geTrading from '../../../src/renderer/views/geTrading.js';
+import { momentWords } from '../../../src/shared/format.js';
 import { ALERT_DEFAULTS, alertOf } from '../../../src/shared/trading/alerts.js';
 import { ID, bookOf, buying, holding, selling, specs, world } from '../../main/trading/world.js';
 import { MINUTE, NOW, avg, week } from '../../shared/trading/data.js';
@@ -387,7 +388,8 @@ describe('my trades', () => {
     expect(text()).toMatch(/Today \+17.6K/);
     const rows = (id) => [...markup().match(new RegExp(`id="${id}".*?<tbody>(.*?)</tbody>`, 's'))[1].matchAll(/<tr.*?<\/tr>/gs)].map(([row]) => textOf(row).trim());
     expect(rows('trades-items')).toEqual([expect.stringMatching(/^I1 Item 1 100 100 0 \+17.6K$/)]);
-    expect(rows('trades-log')).toEqual([expect.stringMatching(/22:43 I1 Item 1 Sold 100 1,200 gp 120K 2.4K \+17.6K$/), expect.stringMatching(/22:13 I1 Item 1 Bought 100 1,000 gp 100K$/)]);
+    // On the clock of this computer, whichever that is.
+    expect(rows('trades-log')).toEqual([`${momentWords(NOW - 30 * MINUTE)} I1 Item 1 Sold 100 1,200 gp 120K 2.4K +17.6K`, `${momentWords(NOW - HOUR)} I1 Item 1 Bought 100 1,000 gp 100K`]);
     await type('trades-item', '1');
     expect(api.geTrading.trades.mock.calls.at(-1)).toEqual([{ itemId: 1, all: false }]);
     expect(markup()).toMatch(/<option value="1" selected>/);
