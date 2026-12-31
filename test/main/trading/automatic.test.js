@@ -85,6 +85,8 @@ describe('a trade that is made in the game', () => {
     const news = told();
     await looks([offer(0, 'BUYING', ESSENCE, 0, 1000, 1000)]);
     expect(told()).toBe(news + 1);
+    // An alert that recommended it goes from the page by this.
+    expect(app.sent.filter(({ event }) => event === 'trades-seen').at(-1).payload).toEqual({ accountId: expect.any(String), itemIds: [ESSENCE] });
     const asked = await page();
     expect(recommended(asked)).not.toContain(ESSENCE);
     expect(recommended(asked)[0]).toBe(RUNE);

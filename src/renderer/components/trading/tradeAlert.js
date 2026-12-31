@@ -48,3 +48,12 @@ export function alertsAfter(shown, payload, accountId) {
   if (accountId === null || payload?.accountId !== accountId || typeof payload.alert?.key !== 'string') return shown;
   return [payload, ...shown].slice(0, KEPT);
 }
+
+// The banner once there are offers for itemIds in the game. Those that said to buy one of them go, since the player did. A price
+// that falls is told of all the same.
+const TO_BUY = ['flip', 'steady'];
+export function alertsLeft(shown, itemIds) {
+  if (!Array.isArray(itemIds)) return shown;
+  const left = shown.filter(({ alert }) => !(TO_BUY.includes(alert.kind) && itemIds.includes(alert.itemId)));
+  return left.length === shown.length ? shown : left; // the same list redraws nothing
+}

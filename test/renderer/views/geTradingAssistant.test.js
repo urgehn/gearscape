@@ -623,7 +623,7 @@ describe('the parts of the page', () => {
     expect(code).toContain("if (reloadsOn(loader.shown().view, 'trading-checked') && !renewal.holds()) loader.reloadSoon();");
     // And as soon as something is bought or sold in the game.
     expect(geTrading.reloadOn).toContain('trades-seen');
-    expect(code).toMatch(/api\.on\('trades-seen', \(\{ accountId \}\) => \{\s*if \(accountId !== store\.get\(\)\.account\?\.id\) return;\s*if \(reloadsOn\(loader\.shown\(\)\.view, 'trades-seen'\) && !renewal\.holds\(\)\) loader\.reloadSoon\(\);/);
+    expect(code).toMatch(/api\.on\('trades-seen', \(\{ accountId, itemIds \}\) => \{\s*if \(accountId !== store\.get\(\)\.account\?\.id\) return;\s*store\.set\(\{ tradeAlerts: alertsLeft\(store\.get\(\)\.tradeAlerts, itemIds\) \}\);\s*if \(reloadsOn\(loader\.shown\(\)\.view, 'trades-seen'\) && !renewal\.holds\(\)\) loader\.reloadSoon\(\);/);
     expect(code).toContain("api.on('trading-open', ({ itemId }) => showAlert(itemId));");
     expect(code).toMatch(/function showAlert\(itemId\) \{\s*store\.set\(\{ tradeAlerts: \[\] \}\);\s*return navigate\('ge-trading', viewById\(VIEWS, 'ge-trading'\)\.opened\(itemId\)\)/);
     // An alert stands in the frame, over whichever page is open, and goes with the account or the market it is for.
