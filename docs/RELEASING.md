@@ -16,7 +16,7 @@ Releases are published only by the `release` GitHub Actions workflow. It runs wh
 - A manual dispatch is only accepted when it is started from the tag itself. The "Use workflow from" ref must be a tag, and it must equal the tag you type in. A branch dispatch, or a tag that differs from the selected ref, is rejected in the first step. This guarantees the built commit is the tagged commit.
 - A beta is published as a GitHub **prerelease**. A stable is published as a normal **release**. The workflow passes this to electron-builder as `-c.publish.releaseType=...`. It also passes the electron-builder publish channel derived from the version: beta maps to `beta` (publishes `beta.yml`) and stable maps to `latest` (publishes `latest.yml`), so a beta install reads `beta.yml` directly and stable reads `latest.yml`.
 
-Because every beta is a prerelease, `https://github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe` (the README stable link, under the name the newest stable release has) can never resolve to a beta. GitHub's `releases/latest` skips prereleases. The updater is unchanged: beta users get prereleases, stable users get only stable releases, and downgrades stay disabled.
+The README links to the installer of one version by its tag, a beta as long as no stable release is as new. After a release, put the new tag in both links. An older one still works: the app updates itself. Because every beta is a prerelease, GitHub's `releases/latest` skips it and still resolves to 2.4.1. The updater is unchanged: beta users get prereleases, stable users get only stable releases, and downgrades stay disabled.
 
 Local `npm run publish` is blocked for a beta version: it exits before building and points the maintainer to the `release` GitHub Actions workflow, so a beta can never be published without the prerelease flag. For a stable version it still creates only a draft (the default in `electron-builder.yml`), which is not public.
 
@@ -45,7 +45,7 @@ The installer is available from that specific release page. `releases/latest` do
 2. Commit it.
 3. Create the tag `v2.4.2`.
 4. Push the tag, or start the workflow by hand with "Use workflow from" set to that tag, the same tag typed in, and channel `stable`.
-5. The workflow validates the contract, runs the tests and the build, then publishes a normal release. `releases/latest/download/PvMCore-Setup.exe` now resolves to it. The first stable release under that name ends the old link, so change `GearScape-Setup.exe` in the README on `main` right after it.
+5. The workflow validates the contract, runs the tests and the build, then publishes a normal release. `releases/latest/download/PvMCore-Setup.exe` now resolves to it. From then on the README can link to that address, which needs no tag.
 
 ## The update check
 
